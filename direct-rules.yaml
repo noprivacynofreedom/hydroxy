@@ -1,0 +1,19 @@
+# Rules Droxy puts first. DIRECT means the traffic skips the Pi.
+prepend-rules:
+  - PROCESS-NAME,cs2.exe,DIRECT
+  - PROCESS-NAME,League of Legends.exe,DIRECT
+  - PROCESS-NAME,LeagueClient.exe,DIRECT
+  - PROCESS-NAME,LeagueClientUx.exe,DIRECT
+  - PROCESS-NAME,RiotClientServices.exe,DIRECT
+  - PROCESS-NAME,RiotClientUx.exe,DIRECT
+  - PROCESS-NAME,RustClient.exe,DIRECT
+  - PROCESS-NAME,Rust.exe,DIRECT
+  - PROCESS-NAME,EasyAntiCheat.exe,DIRECT
+  - PROCESS-NAME,EasyAntiCheat_EOS.exe,DIRECT
+  - PROCESS-NAME,steam.exe,DIRECT
+  - PROCESS-NAME,steamwebhelper.exe,DIRECT
+  - PROCESS-NAME,steamservice.exe,DIRECT
+  - PROCESS-NAME,ssh.exe,DIRECT
+  - IP-CIDR,192.168.1.0/24,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve

@@ -1,0 +1,867 @@
+"""Droxy: native Windows window for the proxy status. Standard library only (tkinter).
+
+Speed and quiet rules:
+- The window never waits on a system command or a network probe. Every job runs in a
+  background thread; results come back through a queue, so the UI stays responsive.
+- Local checks refresh every 30 seconds and send nothing outside this PC.
+- Network tests run only when you press the button, and all probes run in parallel.
+- Router and port details load only when their tab is opened.
+"""
+from __future__ import annotations
+
+import ctypes
+import dataclasses
+import queue
+import shutil
+import sys
+import threading
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import messagebox
+
+from . import actions, editor, home, modes, routing, services, startup, tray, vpn, vpnview
+from .audit import build_report
+from .config import Config, load_config
+from .core import CoreManager
+from .install import chosen_icon, choose_icon, icon_file, install
+from .router import router_overview
+from .system import WindowsFacts
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, OK, SMALL, TITLE, WAIT
+from .ui import button as _button, label as _label
+
+try:
+    from .build_info import BUILD  # written by build.py into the packed app
+except ImportError:
+    BUILD = "from source"
+
+REFRESH_MS = 30_000
+SUPERVISE_MS = 5_000  # core health and restart checks: local port test only
+
+POLL_MS = 50
+LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished jobs
+LIVE_MS = 1_000       # dashboard numbers: asks only Droxy's own core, on this PC
+LIVE_TABS = ("home", "connections")
+
+MAIN_TABS = [("home", "Overview"), ("setup", "Route"), ("vpn", "VPN"), ("connections", "Connections"),
+             ("core", "Logs"), ("settings", "Settings")]
+WIDE_PX = 1220        # from here the Overview uses two columns
+DETAIL_TABS = [("status", "Checks"), ("route", "Hop test"), ("leaks", "Leaks"), ("apps", "Apps"),
+               ("control", "Control"), ("history", "History"), ("ports", "Ports")]
+TABS = MAIN_TABS + DETAIL_TABS
+DETAIL_KEYS = tuple(key for key, _ in DETAIL_TABS)
+
+
+class Tip:
+    """Small hover tooltip."""
+
+    def __init__(self, widget: tk.Widget, text: str):
+        self.widget, self.text, self.win = widget, text, None
+        widget.bind("<Enter>", self.show, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<Destroy>", self.hide, add="+")
+
+    def show(self, _event=None):
+        if self.win or not self.text:
+            return
+        x = self.widget.winfo_rootx()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self.win = tk.Toplevel(self.widget)
+        self.win.wm_overrideredirect(True)
+        self.win.wm_geometry(f"+{x}+{y}")
+        tk.Label(self.win, text=self.text, bg="#262b35", fg=FG, font=SMALL,
+                 padx=8, pady=5, wraplength=320, justify="left").pack()
+
+    def hide(self, _event=None):
+        if self.win:
+            self.win.destroy()
+            self.win = None
+
+
+class App(tk.Tk):
+    def __init__(self, cfg: Config, facts=None):
+        super().__init__()
+        self.cfg = cfg
+        self.facts = facts or WindowsFacts()
+        self.fns = services.NetFns.for_config(cfg)
+        self.monitor = services.Monitor(cfg.data_dir)
+        self.core = CoreManager(cfg, self.facts)
+        self.data: dict = {}          # local snapshot
+        self.net: dict | None = None  # last network snapshot
+        self.extra: dict = {}         # lazily loaded: router, ports
+        self.tab = "home"
+        self.live = home.LiveState()
+        self.view = None  # the Home or Connections view, updated in place
+        self.tray: tray.Tray | None = None
+        self.tray_events: queue.Queue = queue.Queue()
+        self.told_about_tray = False
+        self.lite = False  # in the tray: nothing is drawn and nothing is polled for the screen
+        self.map_move = not (Path(cfg.data_dir) / "map_move_off").exists()
+        self.map_animate = not (Path(cfg.data_dir) / "map_animate_off").exists()
+        self.proxy_state: tuple[bool, str] = (False, "")
+        self.jobs: queue.Queue = queue.Queue()
+        self.busy: set[str] = set()
+        self.shown: str | None = None  # what is on screen; redraw only when it changes
+        self.core_log: tk.Text | None = None
+        self.say_checked = False
+
+        self.title("Droxy")
+        self.apply_icon()  # replaces the default feather in the title bar and taskbar
+        self.configure(bg=BG)
+        self.icon_var = tk.StringVar(self, value=chosen_icon(cfg.data_dir))
+        self.route_var = tk.StringVar(self)  # one for the window's life, never freed mid-run
+        self.geometry("1060x800")
+        self.minsize(940, 560)
+        self._build_chrome()
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.after(60, self._poll)
+        self.refresh_local()
+        self.after(REFRESH_MS, self._tick)
+        self.after(SUPERVISE_MS, self._supervise_tick)
+        self._read_proxy()
+        self.render()
+        self.after(LIVE_MS, self._live_tick)
+
+    # ---------- built-in core ----------
+    def _core_toggle(self) -> None:
+        if self.core.running or self.core.want_running:
+            if not messagebox.askokcancel("Stop the core",
+                    "Stop the Clash core that Droxy started? Only that process will be stopped."):
+                return
+            self.footer.configure(text=self.core.stop())
+            self.live.forget()
+            if self._proxy_points_here() and messagebox.askokcancel("Windows proxy",
+                    "The Windows system proxy still points at the stopped core, so apps using it have "
+                    "no internet. Turn the Windows proxy off?"):
+                self._proxy_off()
+            self.refresh_local()
+        else:
+            if not messagebox.askokcancel("Start the core",
+                    "Start the Clash core as your normal user, listening only on 127.0.0.1:"
+                    f"{self.cfg.clash_mixed_port}. No admin rights, no service, no TUN. "
+                    "The profile is copied into Droxy's folder and tested first."):
+                return
+            self.live.forget()
+            message = self.core.start()
+            self.footer.configure(text=message)
+            if not self.core.running:
+                messagebox.showwarning("Core not started", message)
+            self.refresh_local()
+        self.render()
+
+    def _live_tick(self) -> None:
+        if not self.lite and self.state() not in ("withdrawn", "iconic"):
+            home.poll(self)
+            self.render()
+        self.after(LIVE_MS, self._live_tick)
+
+    def _read_proxy(self) -> None:
+        try:
+            self.proxy_state = self.facts.system_proxy()
+        except OSError:
+            self.proxy_state = (False, "")
+
+    def _proxy_points_here(self) -> bool:
+        self._read_proxy()
+        enabled, server = self.proxy_state
+        return enabled and server == f"127.0.0.1:{self.cfg.clash_mixed_port}"
+
+    def _proxy_off(self) -> None:
+        actions.run_action("clear_system_proxy", "clear_system_proxy", self.cfg)
+        self._read_proxy()
+
+    def apply_icon(self) -> None:
+        icon = icon_file(choice=chosen_icon(self.cfg.data_dir))
+        if icon:
+            try:
+                self.iconbitmap(default=str(icon))
+            except tk.TclError:
+                pass  # a missing icon must never stop the app
+
+    def set_icon(self, name: str) -> None:
+        """Remember the colour, change this window now and update the Desktop shortcut."""
+        choose_icon(self.cfg.data_dir, name)
+        self.icon_var.set(name)
+        self.apply_icon()
+        icon = icon_file(choice=name)
+        if self.tray is not None and icon:
+            self.tray.set_icon(icon)
+        self.footer.configure(text="Updating the Desktop shortcut...")
+        self._run("icon", lambda: install(name), lambda message: self.footer.configure(
+            text="Icon changed. Desktop shortcut updated." if message == "Desktop shortcut created."
+            else f"Window icon changed. Shortcut: {message}"))
+
+    def set_map_option(self, name: str, on: bool) -> None:
+        """Remember a map switch ("move" or "animate"). A marker file means off."""
+        setattr(self, f"map_{name}", on)
+        marker = Path(self.cfg.data_dir) / f"map_{name}_off"
+        try:
+            if on:
+                marker.unlink(missing_ok=True)
+            else:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+        except OSError:
+            self.footer.configure(text="That setting could not be saved.")
+
+    # ---------- one switch: proxy, VPN, both or neither ----------
+    def connection_mode(self) -> str:
+        return modes.current(self.core.running, self._proxy_points_here_cached(), self.data.get("mullvad"))
+
+    def _proxy_points_here_cached(self) -> bool:
+        enabled, server = self.proxy_state
+        return enabled and server == f"127.0.0.1:{self.cfg.clash_mixed_port}"
+
+    def set_connection_mode(self, mode: str) -> None:
+        self._read_proxy()
+        status = self.data.get("mullvad")
+        if status is None:
+            self.footer.configure(text="The VPN state is not known yet. Try again in a moment.")
+            return
+        steps = modes.plan(mode, self.core.running, self._proxy_points_here_cached(), status)
+        if not steps:
+            self.footer.configure(text=f"Already set to {modes.MODES[mode]}.")
+            return
+        text = (modes.ABOUT[mode] + "\n\nDroxy will:\n"
+                + "\n".join(f"{n}. {modes.STEP_WORDS[s]}" for n, s in enumerate(steps, 1)))
+        if "vpn_disconnect" in steps:
+            text += "\n\nIf the VPN's kill switch (lockdown mode) is on, disconnecting blocks all internet."
+        if not messagebox.askokcancel(f"Switch to {modes.MODES[mode]}", text):
+            return
+        if "core_start" in steps:           # on this thread: it updates the window's own state
+            self.live.forget()
+            message = self.core.start()
+            if not self.core.running:
+                messagebox.showwarning("Core not started", message + "\n\nNothing else was changed.")
+                return
+            steps = [s for s in steps if s != "core_start"]
+        self.footer.configure(text=f"Switching to {modes.MODES[mode]}...")
+        self._run("connection", lambda: modes.run(steps, self._mode_step),
+                  lambda result: self._mode_done(mode, result))
+
+    def _mode_step(self, step: str) -> tuple[bool, str]:
+        """One step, off the window's thread. The VPN steps check that the VPN really got there."""
+        if step in ("proxy_on", "proxy_off"):
+            action = "set_system_proxy_clash" if step == "proxy_on" else "clear_system_proxy"
+            result = actions.run_action(action, action, self.cfg)
+            return bool(result.get("ok")), result.get("message", "")
+        verb = "connect" if step == "vpn_connect" else "disconnect"
+        ok, text = vpn.run(vpn.command(verb))
+        if not ok:
+            return False, text.strip()[:140]
+        wanted = "connected" if verb == "connect" else "disconnected"
+        for _ in range(40):
+            _, status = vpn.run([vpn.TOOL, "status"])
+            if status.strip().lower().startswith(wanted):
+                return True, ""
+            time.sleep(0.5)
+        return False, f"the VPN did not report {wanted} within 20 seconds"
+
+    def _mode_done(self, mode: str, result: tuple[bool, str]) -> None:
+        ok, message = result
+        self._read_proxy()
+        self.live.sites.clear()
+        self.live.ip = None
+        self.extra.pop("vpn", None)
+        self.footer.configure(text=f"Now: {modes.MODES[mode]}." if ok else message)
+        if not ok:
+            messagebox.showwarning("Not switched", message)
+        self.refresh_local()
+        self.render()
+
+    def run_startup(self) -> None:
+        """Close an older Droxy and its core, then make sure a core is running."""
+        core_name = Path(self.cfg.core_path).name
+        cfg_file = self.core.work_dir.resolve() / "config.yaml"
+        self.footer.configure(text="Starting...")
+
+        def work():
+            try:
+                return startup.clean_up(core_name, cfg_file)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                # the check failing must not stop the core from starting
+                return startup.Cleanup(f"Could not check for an older Droxy ({type(exc).__name__}).", False)
+
+        self._run("startup", work, self._on_startup)
+
+    def _on_startup(self, result: startup.Cleanup) -> None:
+        text = result.message
+        if not self.core.running:
+            self.live.forget()
+            text = f"{text} {self.core.start()}".strip()
+        self.footer.configure(text=text)
+        self.refresh_local()
+        self.render()
+
+    # ---------- tray, closing and exiting ----------
+    def enable_tray(self) -> bool:
+        icon = icon_file(choice=chosen_icon(self.cfg.data_dir))
+        if not icon:
+            return False
+        icon_tray = tray.Tray(icon, self.tray_events, on_session_end=self._session_end)
+        if not icon_tray.start_and_wait():
+            return False
+        self.tray = icon_tray
+        return True
+
+    def destroy(self) -> None:
+        if self.tray is not None:
+            self.tray.stop()  # removes the tray icon
+            self.tray = None
+        for timer in self.tk.splitlist(self.tk.call("after", "info")):
+            self.tk.call("after", "cancel", timer)  # no timer may fire into a closed window
+        super().destroy()
+
+    def close(self) -> None:
+        """The X button. Droxy and its core keep running; only the window is hidden."""
+        if self.tray is None or not self.tray.ok:
+            # Without a tray icon a hidden window could never be reached again.
+            if messagebox.askokcancel("Close Droxy", "The tray icon is not available. Exit Droxy and stop its core?"):
+                self.exit_app()
+            return
+        self.withdraw()
+        self.enter_lite()
+        if not self.told_about_tray:
+            self.told_about_tray = True
+            self.tray.notice("Droxy is still running",
+                             "Click the tray icon to open it. Right-click it and choose Exit to quit.")
+
+    def enter_lite(self) -> None:
+        """Throw the screen away. The core keeps running; Droxy only waits for the tray."""
+        self.lite = True
+        for widget in self.inner.winfo_children():
+            widget.destroy()
+        self.view = None
+        self.core_log = None
+        self.shown = None
+
+    def leave_lite(self) -> None:
+        if self.lite:
+            self.lite = False
+            self.render()
+
+    def show_window(self) -> None:
+        self.leave_lite()
+        self.deiconify()
+        self.lift()
+        self.focus_force()
+        self.refresh_local()
+
+    def exit_app(self) -> None:
+        """A real exit: stop the core Droxy started, and never leave Windows pointing at it."""
+        ours = self._proxy_points_here()
+        self.core.stop()
+        if ours:
+            self._proxy_off()
+        self.destroy()
+
+    def _session_end(self) -> None:
+        """Windows is signing out or shutting down. Runs on the tray thread: no window calls."""
+        enabled, server = self.proxy_state
+        self.core.stop()
+        if enabled and server == f"127.0.0.1:{self.cfg.clash_mixed_port}":
+            actions.run_action("clear_system_proxy", "clear_system_proxy", self.cfg)
+
+    def _read_tray(self) -> bool:
+        """Handle clicks on the tray icon. False once the app has exited."""
+        while not self.tray_events.empty():
+            event = self.tray_events.get_nowait()
+            if event == "exit":
+                self.exit_app()
+                return False
+            self.show_window()
+        return True
+
+    def _supervise_tick(self) -> None:
+        msg = self.core.supervise()
+        if msg:
+            self.footer.configure(text=msg)
+        if self.tab == "core":
+            self.render()
+        self.after(SUPERVISE_MS, self._supervise_tick)
+
+    def _view_core(self) -> None:
+        card = self._card()
+        state = "running" if self.core.health_ok() else ("starting" if self.core.running else "stopped")
+        color = OK if state == "running" else (WAIT if state == "starting" else MUTED)
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x")
+        tk.Label(row, text="●", fg=color, bg=CARD, font=("Segoe UI", 12)).pack(side="left", padx=(0, 10))
+        _label(row, f"Core: {state}", FG, BOLD).pack(side="left")
+        if self.core.pid:
+            _label(row, f"process {self.core.pid}", MUTED, SMALL).pack(side="right")
+        _label(card, f"Listens on 127.0.0.1:{self.cfg.clash_mixed_port} only. {self.core.message}", MUTED, SMALL).pack(fill="x", pady=(6, 8))
+        btns = tk.Frame(card, bg=CARD)
+        btns.pack(anchor="w")
+        running = self.core.running or self.core.want_running
+        _button(btns, "Stop core" if running else "Start core", self._core_toggle, primary=not running).pack(side="left")
+        self.core_log = tk.Text(self.inner, height=16, bg="#0c0e12", fg="#b9c0cc", font=("Consolas", 9),
+                                relief="flat", bd=0, wrap="none", padx=10, pady=8)
+        self.core_log.pack(fill="x", padx=2, pady=(6, 0))
+        self._fill_log()
+
+    def _fill_log(self) -> None:
+        """Update the log text in place so the buttons above it are not rebuilt."""
+        log = self.core_log
+        text = "\n".join(self.core.log_lines()) or "No log yet. Secrets are hidden before they reach this view or the log file."
+        old = log.get("1.0", "end-1c")
+        if old == text:
+            return
+        follow = not old or log.yview()[1] >= 0.99
+        log.configure(state="normal")
+        log.delete("1.0", "end")
+        log.insert("1.0", text)
+        log.configure(state="disabled")
+        if follow:
+            log.see("end")
+
+    # ---------- layout ----------
+    def _build_chrome(self) -> None:
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x", padx=20, pady=(16, 8))
+        self.heading = _label(top, "Droxy", FG, TITLE, bg=BG)
+        self.heading.pack(side="left")
+        # so it is always clear which copy is running
+        _label(top, f"build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
+        # status of the whole connection, with its two main buttons, on every tab
+        self.check_btn = _button(top, "Run full check", self.run_full_check, primary=True)
+        self.check_btn.pack(side="right")
+        self.core_btn = _button(top, "Start core", self._core_toggle)
+        self.core_btn.pack(side="right", padx=8)
+        self.tunnel_btn = _button(top, "Tunnel: checking", lambda: self.do_action("start_ssh_tunnel"))
+        self.tunnel_btn.configure(state="disabled")
+        self.tunnel_btn.pack(side="right")
+        Tip(self.tunnel_btn, "The SSH tunnel to your Pi. PI-DIRECT and PI-WARP need it.")
+        self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
+        self.status_dot.pack(side="left", padx=(22, 8))
+        words = tk.Frame(top, bg=BG)
+        words.pack(side="left")
+        self.status_title = _label(words, "", FG, BOLD, bg=BG)
+        self.status_title.pack(anchor="w")
+        self.status_detail = _label(words, "", MUTED, SMALL, bg=BG)
+        self.status_detail.pack(anchor="w")
+
+        self.summary = _label(self, "", MUTED, SMALL, bg=BG)
+        self.summary.pack(fill="x", padx=20)
+
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(10, 4))
+        self.sub_bar = tk.Frame(self, bg=BG)
+        self.tab_buttons: dict[str, tk.Button] = {}
+        for key, text in MAIN_TABS:
+            self.tab_buttons[key] = self._tab_button(bar, key, text, FONT)
+        self.diag_button = self._tab_button(bar, "status", "Diagnostics", FONT)
+        for key, text in DETAIL_TABS:
+            self.tab_buttons[key] = self._tab_button(self.sub_bar, key, text, SMALL)
+        self.net_btn = _button(self.sub_bar, "Network tests", self.refresh_network)
+        self.net_btn.pack(side="right", padx=(8, 0))
+        Tip(self.net_btn, "Sends requests through your own proxy route to a Cloudflare trace page to check the exit IP, WARP and leaks. Only runs when you press it.")
+        self.refresh_btn = _button(self.sub_bar, "Refresh", self.manual_refresh)
+        self.refresh_btn.pack(side="right")
+        self.bar = bar
+
+        wrap = tk.Frame(self, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=16)
+        self.canvas = tk.Canvas(wrap, bg=BG, highlightthickness=0, bd=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.inner = tk.Frame(self.canvas, bg=BG)
+        self.window_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", self._resized)
+        self.bind_all("<MouseWheel>", lambda e: self.canvas.yview_scroll(int(-e.delta / 120), "units"))
+
+        self.footer = _label(self, "Droxy sends nothing to the internet until you press a test, ping or check button.", MUTED, SMALL, bg=BG)
+        self.footer.pack(fill="x", padx=20, pady=(6, 12))
+
+    def _resized(self, event) -> None:
+        self.canvas.itemconfigure(self.window_id, width=event.width)
+        if self.tab == "home" and self.shown != self._view_state():
+            self.after_idle(self.render)  # crossed between one and two columns
+
+    def wide(self) -> bool:
+        return self.canvas.winfo_width() >= WIDE_PX
+
+    def update_header(self) -> None:
+        running = self.core.running
+        headline, detail, colour = home.verdict(running, self.live)
+        self.status_dot.configure(fg=colour)
+        self.status_title.configure(text=headline)
+        self.status_detail.configure(text=detail)
+        self.core_btn.configure(text="Stop core" if running or self.core.want_running else "Start core")
+        ports = self.data.get("ssh_ports")
+        if ports is not None:   # None: not looked yet
+            up = {self.cfg.socks_port, self.cfg.warp_forward_port} <= set(ports)
+            self.tunnel_btn.configure(text="Tunnel: on" if up else "Start tunnel",
+                                      state="disabled" if up else "normal")
+
+    def run_full_check(self) -> None:
+        if self.tab != "home":
+            self.show_tab("home")
+        self.view.full_check()
+
+    def _tab_button(self, parent, key: str, text: str, font) -> tk.Button:
+        b = tk.Button(parent, text=text, command=lambda: self.show_tab(key), font=font,
+                      relief="flat", bd=0, padx=14, pady=5, cursor="hand2", bg=BG, fg=MUTED,
+                      activebackground=HOVER, activeforeground=FG)
+        b.pack(side="left", padx=2)
+        return b
+
+    def _place_chrome(self) -> None:
+        """Diagnostics tabs and the two test buttons appear only where they apply."""
+        detail = self.tab in DETAIL_KEYS
+        self.diag_button.configure(bg=HOVER if detail else BG, fg=FG if detail else MUTED)
+        if detail:
+            self.sub_bar.pack(fill="x", padx=16, pady=(0, 4), after=self.bar)
+        else:
+            self.sub_bar.pack_forget()
+
+    # ---------- background jobs ----------
+    def _run(self, key: str, fn, on_done) -> None:
+        if key in self.busy:
+            return
+        self.busy.add(key)
+
+        def worker():
+            try:
+                self.jobs.put((key, on_done, fn(), None))
+            except Exception as exc:  # shown in the footer; details never logged
+                self.jobs.put((key, on_done, None, exc))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _poll(self) -> None:
+        if not self._read_tray():
+            return
+        try:
+            while True:
+                key, on_done, result, error = self.jobs.get_nowait()
+                self.busy.discard(key)
+                if error is not None:
+                    self.footer.configure(text=f"Could not finish {key}: {type(error).__name__}. Try Refresh.")
+                    if key == "net":
+                        self._net_button(busy=False)
+                else:
+                    on_done(result)
+        except queue.Empty:
+            pass
+        self.after(LITE_POLL_MS if self.lite else POLL_MS, self._poll)
+
+    def _tick(self) -> None:
+        if not self.lite:  # these checks run Windows commands; not while you are playing
+            self.refresh_local()
+        self.after(REFRESH_MS, self._tick)
+
+    # ---------- data ----------
+    def refresh_local(self) -> None:
+        self._run("local", lambda: services.local_snapshot(self.cfg, self.facts), self._on_local)
+
+    def manual_refresh(self) -> None:
+        self.footer.configure(text="Checking this PC...")
+        self.say_checked = True
+        self.extra.clear()
+        self._load_for_tab(self.tab)
+        self.refresh_local()
+
+    def _net_button(self, busy: bool) -> None:
+        self.net_btn.configure(text="Testing..." if busy else "Network tests",
+                               state="disabled" if busy else "normal")
+
+    def _on_local(self, data: dict) -> None:
+        self.data = data
+        self.monitor.observe_checks(data["checks"])
+        self._read_proxy()
+        if self.say_checked:
+            self.say_checked = False
+            self.footer.configure(text=f"Checked this PC at {time.strftime('%H:%M:%S')}.")
+        self.render()
+
+    def refresh_network(self) -> None:
+        self.footer.configure(text="Running network tests through your own routes...")
+        self._net_button(busy=True)
+        self._run("net", lambda: services.network_snapshot(self.cfg, self.facts, self.fns), self._on_net)
+
+    def _on_net(self, snap: dict) -> None:
+        self.net = snap
+        self._net_button(busy=False)
+        if self.tab not in ("status", "route", "leaks"):
+            self.tab = "route"  # show the results instead of leaving the screen unchanged
+        self.monitor.observe_chain(snap["route"]["chain_ok"], self.data.get("killswitch", {}).get("enabled", False))
+        self.footer.configure(text="Network tests done. Nothing is kept beyond this window.")
+        self.render()
+
+    def _load_extra(self, key: str) -> None:
+        if key == "router":
+            fn = lambda: router_overview(self.cfg, self.facts.tcp_open, self.facts.dns_servers())
+        else:
+            fn = lambda: build_report(self.facts.listeners())
+        self._run(key, fn, lambda r, k=key: (self.extra.__setitem__(k, r), self.render()))
+
+    # ---------- actions ----------
+    def do_action(self, action_id: str) -> None:
+        act = actions.ACTIONS[action_id]
+        if act.kind == "guide":
+            messagebox.showinfo(act.title, "\n".join(f"{i}. {s}" for i, s in enumerate(act.steps, 1)))
+            return
+        if not messagebox.askokcancel(act.title, act.confirm_text):
+            return
+        self._run("action", lambda: actions.run_action(action_id, action_id, self.cfg), self._on_action)
+
+    def _on_action(self, result: dict) -> None:
+        if result.get("ok"):
+            messagebox.showinfo("Done", result.get("message", "Done."))
+            self.after(4000, self.refresh_local)   # show the new state without waiting for the next tick
+        else:
+            messagebox.showwarning("Not changed", result.get("message", "Nothing was changed."))
+        self._read_proxy()
+        self.refresh_local()
+
+    # ---------- views ----------
+    def show_tab(self, key: str) -> None:
+        self.tab = key
+        self._load_for_tab(key)
+        self.render()
+
+    def _load_for_tab(self, tab: str) -> None:
+        key = {"control": "router", "ports": "ports"}.get(tab)
+        if key and key not in self.extra:
+            self._load_extra(key)
+
+    def _view_state(self) -> str:
+        """Everything the current tab draws, so an unchanged screen is left alone."""
+        if self.tab == "home":
+            return repr((self.tab, self.wide()))  # built once, then refreshed in place
+        if self.tab == "connections":
+            return repr((self.tab,))
+        d = self.data
+        if self.tab == "core":
+            parts = (self.core.running, self.core.health_ok(), self.core.want_running,
+                     self.core.pid, self.core.message)
+        else:
+            parts = {
+                "status": (d.get("checks"), self.net),
+                "route": (self.net,),
+                "leaks": (self.net,),
+                "apps": (d.get("apps"),),
+                "control": (d.get("killswitch"), d.get("mullvad"), self.extra.get("router")),
+                "history": (d.get("history"),),
+                "setup": (editor.stored_text(self), self.core.running),
+                "settings": (editor.settings_state(self),),
+                "vpn": (repr({k: v for k, v in (self.extra.get("vpn") or {}).items() if k != "countries"}),
+                        self.connection_mode()),
+                "ports": (self.extra.get("ports"),),
+            }.get(self.tab, ())
+        return repr((self.tab, bool(d), parts))
+
+    def render(self) -> None:
+        if self.lite:
+            return
+        for key, btn in self.tab_buttons.items():
+            active = key == self.tab
+            btn.configure(bg=HOVER if active else BG, fg=FG if active else MUTED)
+        self._place_chrome()
+        self.update_header()
+        # The Windows proxy being switched off is a choice, not a fault. Pointing elsewhere still counts.
+        problems = sum(1 for c in self.data.get("checks", []) if c["ok"] is False
+                       and not (c["id"] == "system_proxy" and not self.proxy_state[0]))
+        self.summary.configure(
+            text="Everything local looks fine." if self.data and problems == 0
+            else (f"{problems} local problem(s) to look at." if self.data else "Checking this PC..."),
+            fg=OK if self.data and problems == 0 else (BAD if problems else MUTED))
+        map_view = getattr(self.view, "scene", None)
+        if map_view is not None and map_view.dragging:
+            return
+        state = self._view_state()
+        if state == self.shown:
+            if self.tab == "core":
+                self._fill_log()
+            elif self.view is not None:
+                self.view.refresh()
+            return
+        new_tab = self.shown is None or not self.shown.startswith(f"({self.tab!r},")
+        self.shown = state
+        self.view = None
+        for w in self.inner.winfo_children():
+            w.destroy()
+        getattr(self, f"_view_{self.tab}")()
+        if new_tab:
+            self.canvas.yview_moveto(0)
+
+    def _card(self, parent=None) -> tk.Frame:
+        # a thin outline round every panel, to match the wireframe map
+        f = tk.Frame(parent or self.inner, bg=CARD, padx=16, pady=12, highlightthickness=1,
+                     highlightbackground="#292929", highlightcolor="#292929")
+        f.pack(fill="x", pady=5, padx=2)
+        return f
+
+    def _empty(self, text: str) -> None:
+        _label(self.inner, text, MUTED, FONT, bg=BG).pack(anchor="w", pady=20, padx=6)
+
+    def _view_status(self) -> None:
+        if not self.data:
+            return self._empty("Checking this PC...")
+        for c in self.data["checks"]:
+            if c["id"] == "warp_route" and self.net:
+                c = self.net["warp"]
+            card = self._card()
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x")
+            color = OK if c["ok"] else (BAD if c["ok"] is False else WAIT)
+            tk.Label(row, text="●", fg=color, bg=CARD, font=("Segoe UI", 12)).pack(side="left", padx=(0, 10))
+            _label(row, c["title"], FG, BOLD).pack(side="left")
+            if c["ok"] is False and c.get("action") in actions.ACTIONS:
+                btn = _button(row, "Fix", lambda a=c["action"]: self.do_action(a))
+                btn.pack(side="right")
+                Tip(btn, actions.ACTIONS[c["action"]].tooltip)
+            _label(card, c["detail"], MUTED, SMALL).pack(fill="x", pady=(4, 0))
+            if c["ok"] is False and c.get("explanation"):
+                _label(card, c["explanation"], FG, FONT).pack(fill="x", pady=(6, 0))
+
+    def _view_route(self) -> None:
+        if not self.net:
+            return self._empty("Press Network tests to see each hop and its exit IP.")
+        route = self.net["route"]
+        _label(self.inner, "Chain is working." if route["chain_ok"] else "Chain is not working.",
+               OK if route["chain_ok"] else BAD, BOLD, bg=BG).pack(anchor="w", padx=6, pady=(4, 2))
+        for hop in route["hops"]:
+            card = self._card()
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x")
+            color = {"up": OK, "down": BAD}.get(hop["status"], WAIT)
+            tk.Label(row, text="●", fg=color, bg=CARD, font=("Segoe UI", 12)).pack(side="left", padx=(0, 10))
+            _label(row, hop["title"], FG, BOLD).pack(side="left")
+            _label(row, hop["exit_ip"] or "no exit IP", MUTED, SMALL).pack(side="right")
+            _label(card, hop["detail"], MUTED, SMALL).pack(fill="x", pady=(4, 0))
+
+    def _view_leaks(self) -> None:
+        if not self.net:
+            return self._empty("Press Network tests to run the leak checks.")
+        colors = {"pass": OK, "fail": BAD, "not_tested": WAIT}
+        names = {"pass": "PASS", "fail": "FAIL", "not_tested": "NOT TESTED"}
+        for t in self.net["leaks"]:
+            card = self._card()
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x")
+            _label(row, t["title"], FG, BOLD).pack(side="left")
+            _label(row, names[t["status"]], colors[t["status"]], BOLD).pack(side="right")
+            _label(card, t["reason"], MUTED, SMALL).pack(fill="x", pady=(4, 0))
+
+    def _view_apps(self) -> None:
+        if not self.data:
+            return self._empty("Checking this PC...")
+        _label(self.inner, "Read-only. Games and Steam are kept direct on purpose.", MUTED, SMALL, bg=BG).pack(anchor="w", padx=6, pady=(4, 6))
+        colors = {"via proxy": ACCENT, "direct": OK, "direct or other": MUTED}
+        for a in self.data["apps"]:
+            card = self._card()
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x")
+            _label(row, a["app"], FG, BOLD).pack(side="left")
+            _label(row, a["route"], colors.get(a["route"], MUTED), SMALL).pack(side="right")
+            _label(card, a["why"], MUTED, SMALL).pack(fill="x", pady=(4, 0))
+
+    def _view_control(self) -> None:
+        ks = self.data.get("killswitch", {}) if self.data else {}
+        card = self._card()
+        _label(card, "Kill switch", FG, BOLD).pack(anchor="w")
+        state = "ON" if ks.get("enabled") else "OFF"
+        blocked = ks.get("would_block", [])
+        _label(card, f"Setting: {state}. Recording only, it blocks nothing by itself.", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
+        _label(card, ("If the route drops, these would be blocked: " + ", ".join(blocked)) if blocked
+               else "No app is using the proxy right now, so none would be blocked.", MUTED, SMALL).pack(anchor="w")
+        btns = tk.Frame(card, bg=CARD)
+        btns.pack(anchor="w", pady=(8, 0))
+        _button(btns, "Turn off" if ks.get("enabled") else "Turn on",
+                lambda: self.do_action("kill_switch_off" if ks.get("enabled") else "kill_switch_on"),
+                primary=True).pack(side="left")
+        _button(btns, "Admin steps", lambda: self.do_action("guide_kill_switch_firewall")).pack(side="left", padx=8)
+
+        if self.cfg.mullvad_enabled:
+            card = self._card()
+            _label(card, "Mullvad", FG, BOLD).pack(anchor="w")
+            _label(card, f"Status: {self.data.get('mullvad') or 'unknown'}", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
+            btns = tk.Frame(card, bg=CARD)
+            btns.pack(anchor="w")
+            _button(btns, "Connect", lambda: self.do_action("mullvad_connect"), primary=True).pack(side="left")
+            _button(btns, "Disconnect", lambda: self.do_action("mullvad_disconnect")).pack(side="left", padx=8)
+
+        card = self._card()
+        _label(card, "Router and DNS", FG, BOLD).pack(anchor="w")
+        r = self.extra.get("router")
+        if r is None:
+            _label(card, "Reading...", MUTED, SMALL).pack(anchor="w", pady=(2, 0))
+        else:
+            _label(card, f"Router {r['router_ip']}: admin page {'reachable' if r['router_admin_reachable'] else 'not reachable'}. "
+                         f"Pi DNS {'answers' if r['pi_dns_reachable'] else 'does not answer'}. "
+                         f"Windows DNS: {', '.join(r['windows_dns_servers']) or 'none'}.", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
+        btns = tk.Frame(card, bg=CARD)
+        btns.pack(anchor="w")
+        _button(btns, "Open router page", lambda: self.do_action("open_router_admin"), primary=True).pack(side="left")
+        _button(btns, "DNS steps", lambda: self.do_action("guide_router_dns")).pack(side="left", padx=8)
+
+    def _view_home(self) -> None:
+        self.view = home.HomeView(self)
+
+    def _view_connections(self) -> None:
+        self.view = home.ConnectionsView(self)
+
+    def _view_setup(self) -> None:
+        self.view = editor.RouteTab(self)
+
+    def _view_vpn(self) -> None:
+        vpnview.view(self)
+
+    def _view_settings(self) -> None:
+        editor.settings_view(self)
+
+    def restart_core(self) -> None:
+        """Apply the saved setup: stop Droxy's core (if running) and start it again."""
+        if not messagebox.askokcancel("Apply setup",
+                "Restart the core with this setup? Connections through port "
+                f"{self.cfg.clash_mixed_port} drop for a moment."):
+            return
+        if self.core.running or self.core.want_running:
+            self.core.stop()
+        self.live.forget()
+        message = self.core.start()
+        self.footer.configure(text=message)
+        if not self.core.running:
+            messagebox.showwarning("Core not started", message)
+        self.refresh_local()
+        self.render()
+
+    def _view_history(self) -> None:
+        events = self.data.get("history", []) if self.data else []
+        if not events:
+            return self._empty("No events yet. Failures, recoveries and actions appear here with UTC times.")
+        for e in events:
+            card = self._card()
+            _label(card, f"{e['ts']}   {e['event']}", FG if "failed" not in e["event"] and "down" not in e["event"] else BAD, BOLD).pack(anchor="w")
+            _label(card, e["detail"], MUTED, SMALL).pack(anchor="w", pady=(2, 0))
+
+    def _view_ports(self) -> None:
+        rows = self.extra.get("ports")
+        if rows is None:
+            return self._empty("Reading this PC's listening ports...")
+        _label(self.inner, "Ports reachable beyond this PC are marked red. Close the ones you do not need.", MUTED, SMALL, bg=BG).pack(anchor="w", padx=6, pady=(4, 6))
+        for r in rows:
+            card = self._card()
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x")
+            _label(row, f"{r['port']}  {r['proto']}  {r['process']}", BAD if r["flagged"] else FG, BOLD).pack(side="left")
+            _label(row, r["address"], MUTED, SMALL).pack(side="right")
+            _label(card, "Reachable beyond this PC." if r["flagged"] else "Only this PC can reach it.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
+
+
+def main() -> int:
+    if sys.platform == "win32":  # its own taskbar button and icon, not Python's
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Droxy")
+    cfg = load_config()
+    if not cfg.mullvad_enabled and shutil.which("mullvad"):
+        cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
+    window = App(cfg)
+    window.enable_tray()
+    window.run_startup()
+    try:
+        window.mainloop()
+    finally:
+        window.core.stop()  # however the window ends, Droxy's core does not outlive it
+    return 0
