@@ -1,0 +1,5 @@
+﻿Test 1 run: 2026-12-02 08:28
+Ordinary run: elevated=False sees=True loadAttempts=1 exit=12
+Elevated run: elevated=False sees=False loadAttempts=1 exit=-1073741510
+Settings removed afterwards: True
+Result: NOT RUN (the test program did not finish normally)

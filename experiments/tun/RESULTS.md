@@ -1,5 +1,12 @@
 # TUN first tests: results
 
+**Latest, 2 December 2026 (owner's runs):** test 1 **FAIL** (`e1/result.txt`, 08:11): the elevated .NET probe
+tried to load code named in a user setting (1 attempt; the ordinary-rights control also showed 1). The settings
+were removed afterwards. So, as the design says, the service and approval tool must be **native code**, and a
+compiler has to be chosen. The restart check of test 4 was **skipped by the owner** ("im not restarting"): that a
+restart clears the rules is Windows' documented behaviour for such rules, but it is not tested here. Rows below
+that say otherwise are older.
+
 Plan: `docs/superpowers/plans/2026-12-02-tun-first-tests.md`. Core: Mihomo Meta v1.19.33, built `with_gvisor`.
 
 | Test | Result |
@@ -7,7 +14,7 @@ Plan: `docs/superpowers/plans/2026-12-02-tun-first-tests.md`. Core: Mihomo Meta 
 | 1. Elevated .NET question | **NOT RUN** (step 1 only: the Windows C# compiler is present) |
 | 2. Control pipe permissions | **INCOMPLETE**: the restriction is not proven yet |
 | 3. SSH from the core | **PASS** against the Pi (see below) |
-| 4. Blocking and recovery | **NOT RUN** |
+| 4. Blocking and recovery | **INCOMPLETE**: steps 1-5 passed; restart check not run (see below) |
 | 5. TUN, DNS, leaks | **NOT RUN** |
 
 ## Test 2, 2 December 2026
@@ -103,3 +110,41 @@ began.
   and write. What the service then checks (`auth.rs` and related) was **not read**, so this does not show a flaw.
 
 Droxy's core uses a password-protected loopback controller and no pipe.
+
+## Test 4, 2 December 2026, 07:56: steps 1-5 PASS, incomplete
+
+Run by the owner with `run-tests.ps1`; output in `results/result-test4.txt`. All checks said ok.
+
+- The removal tool said `removed 0 filters` twice on the clean PC.
+- While blocked: an ordinary program and one tied to the real network adapter could not connect; the allowed
+  program, the router and the Pi could be reached.
+- The internet came back after: the block ending by itself, a killed self-removing block, the removal tool
+  (13 rules removed) and the safety timer alone. The final cleanup found 0 rules.
+- A connection opened before the block stopped working during it (one outbound TCP connection). Whether it works
+  again afterwards was not checked.
+
+**Not tested:** restart of Windows (step 6 of the plan), sleep and wake, a network adapter change, and
+**IPv6 blocking** (this PC had no working IPv6 before the block). UDP was not probed.
+
+Test 1: `run-tests.ps1` should have started it afterwards. No `e1/result.txt` exists, so it has no result.
+
+## TUN trial (a first, timed tunnel; part of test 5)
+
+Built 2 December 2026: `tunnel-trial.ps1`, `e5/`. Checked: 8 settings tests pass; the core accepts `e5/trial.json`;
+the updated blocking programs compile and the layout self-check passes. **Not checked:** the two PowerShell scripts
+(the app permission check blocked a syntax check earlier), and the tunnel has **not run**.
+It uses the existing SSH tunnel (127.0.0.1:1082), not the core SSH link from test 3, so no key is added to the Pi.
+Not covered: a packet capture, the system-account pipe check, IPv6, UDP DNS captured on the wire.
+
+### Trial result, 2 December 2026, 08:48: PASS (run by the owner)
+
+Core v1.19.33 with `e5/trial.json`, the blocking rules (17), through the existing SSH tunnel on 127.0.0.1:1082.
+All checks said ok: tunnel adapter up; an ordinary program reached the internet; `warp=on`; a fresh name was
+answered with a tunnel address (198.18.x); a program tied to the real network card was blocked; a UDP packet got
+no answer; the Pi answered; the core listened on no TCP port and held no UDP socket. With the core killed on
+purpose, an ordinary program and a bound program stayed blocked. Afterwards the adapter was gone and the internet
+worked.
+
+**Skipped by the script:** the router lookup checks (this PC's router did not answer the test lookup before the
+trial), so "lookups to the router do not leak" is **not shown**. Not tested: IPv6, packet capture, long runs,
+sleep, another VPN. Programs using Droxy's own local proxy would still reach the Pi after the tunnel dies.

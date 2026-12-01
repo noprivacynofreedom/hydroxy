@@ -1,0 +1,21 @@
+﻿TUN trial: 2026-12-02 08:46
+Before: internet=True warp=off routerDns=False routerTcp53=True udp=True pi=True
+Step 1: start the tunnel
+  ok    the Droxy tunnel adapter is up
+Step 2: with the tunnel and blocking on
+  ok    an ordinary program reaches the internet (through the tunnel)
+  ok    websites are reached through the Pi and WARP (warp=on)
+  ok    name lookups are answered by the tunnel
+  ok    a program tied to the real network card is blocked
+  ok    UDP is refused, not sent around the tunnel
+  ok    the Pi still answers
+  ok    the core listens on no TCP port ()
+  note: UDP sockets held by the core: none
+Step 3: the tunnel dies on purpose; nothing may leak
+  ok    with the tunnel dead, an ordinary program stays blocked
+  ok    with the tunnel dead, a program tied to the network card stays blocked
+Step 4: take everything down
+  removed 0 filters
+  ok    the tunnel adapter is gone
+  ok    the internet works normally again
+TUN trial result: PASS

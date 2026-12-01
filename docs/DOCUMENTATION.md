@@ -428,6 +428,16 @@ administrators (installed version not matched); its service's own pipe also admi
 with further checks not read. Details in the results file. Droxy now removes every
 `external-...` and extra listener key from a copied Clash profile (214 tests pass; apply the new build).
 
+**Later results (2 December 2026, run by the owner; details in the results file).** Test 1 **failed**: an elevated
+.NET program on this PC tries to load code named in a user setting, so the real service and approval tool must be
+native code (a compiler is still to be chosen and downloaded with the owner's approval). Test 4, steps 1-5,
+**passed**: blocking rules that Droxy adds and removes itself, with the removal tool and a safety timer always
+getting the internet back (restart check skipped by the owner). A **timed tunnel trial passed** (`experiments/tun/tunnel-trial.ps1`):
+the core's gvisor tunnel with the blocking rules sent websites through the Pi and WARP (warp=on), answered
+lookups itself, refused UDP, had no listening TCP port, and left traffic blocked when the tunnel was killed.
+Not covered: router lookups (this PC's router did not answer the test lookup before the trial, so that check was
+skipped), IPv6, a packet capture, the system-only pipe, and a long run. **Droxy has no TUN button yet.**
+
 **Live display requirement:** realtime and accurate without lag or weight; targets are in the TUN design. Not
 built.
 

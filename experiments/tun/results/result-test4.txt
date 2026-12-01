@@ -1,0 +1,40 @@
+﻿Test 4 run: 2026-12-02 07:56
+Step 1: the removal tool on a clean PC, twice
+  ok    run 1 says removed 0 filters (removed 0 filters)
+  ok    run 2 says removed 0 filters (removed 0 filters)
+Before blocking: internet=True bound=True allowed=True ipv6=False router=True pi=True
+Step 2: self-removing rules, left to finish on their own (45 s)
+  ok    dynamic : ordinary program is blocked
+  ok    dynamic : program tied to the real network card is blocked
+  ok    dynamic : the allowed program still gets out
+  ok    dynamic : the router still answers
+  ok    dynamic : the Pi still answers
+  ok    after it finished : internet is back
+Step 3: self-removing rules, program killed
+  ok    dynamic : ordinary program is blocked
+  ok    dynamic : program tied to the real network card is blocked
+  ok    dynamic : the allowed program still gets out
+  ok    dynamic : the router still answers
+  ok    dynamic : the Pi still answers
+  ok    after the kill : internet is back
+Step 4: lasting rules, program killed, removed by the removal tool
+  ok    after the kill : ordinary program is blocked
+  ok    after the kill : program tied to the real network card is blocked
+  ok    after the kill : the allowed program still gets out
+  ok    after the kill : the router still answers
+  ok    after the kill : the Pi still answers
+  ok    removal tool succeeds (removed 13 filters)
+  ok    after removal : internet is back
+Step 5: lasting rules, program killed, removed by the safety timer alone (about 70 s)
+  ok    after the kill : ordinary program is blocked
+  ok    after the kill : program tied to the real network card is blocked
+  ok    after the kill : the allowed program still gets out
+  ok    after the kill : the router still answers
+  ok    after the kill : the Pi still answers
+  ok    after the timer : internet is back
+  ok    the timer left nothing behind (removed 0 filters)
+Step 6: a connection opened before blocking (information, not pass or fail)
+  old connection: worked before=True, still worked while blocked=False
+Final cleanup: removed 0 filters
+  ok    at the end the internet works
+Test 4 result: PASS for steps 1-5. Restart check not run yet.

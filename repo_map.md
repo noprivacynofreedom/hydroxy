@@ -9,7 +9,8 @@ Windows desktop app. Python 3.12, standard library only (tkinter). No packages t
 Clash Verge, then A traffic record + B bypass watch, then Clash Verge / mihomo parity. A, B and C are not built.
 Approved design for A + B (needs an update for Droxy's TUN):
 [docs/superpowers/specs/2026-12-02-traffic-record-design.md](docs/superpowers/specs/2026-12-02-traffic-record-design.md).
-First tests plan (test 3 passed, test 2 incomplete, 1, 4 and 5 not run; see `experiments/tun/RESULTS.md`):
+First tests plan (3 and a timed tunnel trial passed, 4 steps 1-5 passed, 1 failed, 2 incomplete; one-command
+scripts `experiments/tun/run-tests.ps1` and `tunnel-trial.ps1`; see `experiments/tun/RESULTS.md`):
 [docs/superpowers/plans/2026-12-02-tun-first-tests.md](docs/superpowers/plans/2026-12-02-tun-first-tests.md).
 TUN design (approved, nothing built):
 [docs/superpowers/specs/2026-12-02-tun-service-design.md](docs/superpowers/specs/2026-12-02-tun-service-design.md).
