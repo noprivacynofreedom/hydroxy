@@ -7,11 +7,12 @@ IP tests run only when you press a button.
 from __future__ import annotations
 
 import time
+from urllib.parse import urlsplit
 import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, api, exposure, modes, routing, scene
+from . import actions, activity, api, exposure, modes, routing, scene, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -21,6 +22,28 @@ BIG = ("Segoe UI Semibold", 17)
 HERO = ("Segoe UI Semibold", 14)
 SLOW_MS = 800
 AUTO_PING_S = 10
+
+
+def mode_label(mode: str, route: str) -> str:
+    """The button text. "global" and "rule" are the core's names; these say where traffic goes."""
+    if mode == "global":
+        # never "All via DIRECT"; a very long chain name would push the other controls off the row
+        return f"All via {route}" if route and route != "DIRECT" and len(route) <= 16 else "All via route"
+    return {"rule": "My rules", "direct": "Skip route"}[mode]
+
+
+def mode_text(mode: str, route: str) -> str:
+    """What the selected mode does, in plain words."""
+    if route == "DIRECT" and mode in ("rule", "global"):
+        return "Your chosen route is DIRECT, so traffic goes straight to the internet."
+    via = route or "your chosen route"
+    return {
+        "rule": f"My rules: items on your direct list skip {via}. Items with their own route use it. "
+                f"Everything else goes through {via}.",
+        "global": f"Everything Droxy receives goes through {via}. Your direct list and route rules are ignored.",
+        "direct": "Everything Droxy receives goes straight to the internet. "
+                  + ("No route is used." if route in ("", "DIRECT") else f"{route} is not used."),
+    }.get(mode, "")
 
 
 class LiveState:
@@ -41,6 +64,7 @@ class LiveState:
         self.auto_at = 0.0
         self.ip: dict | None = None
         self.ip_shown = False
+        self.activity = activity.Activity()   # the requests Droxy itself is sending
 
     def note_delay(self, name: str, ms: int | None) -> None:
         self.delays.setdefault(name, deque(maxlen=60)).append(ms)
@@ -115,11 +139,16 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
     return "Route answers", f"{live.route} replied in {ping} ms. Run full check to test websites.", OK
 
 
+ACTIVITY_ROWS = 4
+DIRECT_STAYS_S = 6   # the straight-out line stays this long after use, so it does not blink
+
+
 class HomeView:
     def __init__(self, app):
         self.app = app
         self._signature: dict[str, str] = {}
         self.hover_x: int | None = None
+        self._direct_seen = float("-inf")
         self._routes(app.inner)           # the proxy in use comes first
         self._path()
         left, right = self._columns()
@@ -212,55 +241,36 @@ class HomeView:
         self.motion_btn = button(head, "", self.toggle_motion)
         self.motion_btn.configure(pady=2)
         self.motion_btn.pack(side="right")
-        self.move_btn = button(head, "", self.toggle_move)
-        self.move_btn.configure(pady=2)
-        self.move_btn.pack(side="right", padx=(0, 8))
-        small = {"font": SMALL, "relief": "flat", "bd": 0, "cursor": "hand2", "bg": CARD, "fg": MUTED,
-                 "activebackground": CARD, "activeforeground": FG}
-        self.reset_btn = tk.Button(head, text="Reset view", command=lambda: self.scene.reset_view(), **small)
-        self.move_help = label(head, "", MUTED, SMALL)
-        self.move_help.pack(side="right", padx=10)
         self._controls(card)
         self.scene = scene.SceneView(card)
         self.scene.pack(fill="x", pady=(8, 4))
-        self.scene.on_view_change = self._show_move_state
-        self.scene.set_move_enabled(self.app.map_move)
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
+        self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
-        foot.pack(fill="x")
+        foot.pack(fill="x", pady=(6, 0))
         self.lane_text = label(foot, "", MUTED, SMALL)
-        self.lane_text.pack(side="left")
-        key = tk.Canvas(foot, height=18, bg=CARD, highlightthickness=0)
-        key.pack(side="right")
-        self._draw_key(key)
+        self.lane_text.pack(anchor="w")
+        self.legend = tk.Canvas(foot, height=18, bg=CARD, highlightthickness=0)
+        self.legend.pack(anchor="w")
+        self._draw_key(self.legend)
 
     def _draw_key(self, c):
         """The legend is drawn with the same marks the map uses."""
         x = 2
-        for text, colour, dash in (("works", scene.MAP_OK, ()), ("untested", scene.MAP_WAIT, (2, 4)),
-                                   ("failed", scene.MAP_BAD, (8, 4)), ("download", DOWN_COLOUR, ()),
-                                   ("upload", UP_COLOUR, ())):
+        for text, status, colour in (("works", "ok", ""), ("not tested", "unknown", ""), ("failed", "bad", ""),
+                                     ("off or unused", "off", ""), ("download", "", DOWN_COLOUR),
+                                     ("upload", "", UP_COLOUR)):
             if text.endswith("load"):
-                c.create_polygon(x + 4, 9, x + 8, 5, x + 12, 9, x + 8, 13, fill=colour, outline="")
-            else:
-                c.create_line(x, 9, x + 18, 9, fill=colour, width=2, dash=dash)
+                c.create_rectangle(x + 6, 6, x + 12, 12, fill=colour, outline="")
+            else:   # the same line and slash the map draws
+                colour, slash = scene.line_look(status)
+                c.create_line(x, 9, x + 18, 9, fill=colour, width=2)
+                if slash:
+                    c.create_line(x + 6, 14, x + 12, 4, fill=slash, width=2, capstyle="round")
             item = c.create_text(x + 21, 9, text=text, anchor="w", fill=MUTED, font=SMALL)
             x = c.bbox(item)[2] + 14
         c.configure(width=x)
-
-    def toggle_move(self):
-        self.app.set_map_option("move", not self.app.map_move)
-        self.scene.set_move_enabled(self.app.map_move)
-
-    def _show_move_state(self):
-        on = self.scene.move_enabled
-        self.move_btn.configure(text=f"Move map: {'On' if on else 'Off'}", bg=ACCENT if on else HOVER)
-        self.move_help.configure(text="Drag to turn. After dragging, the wheel zooms." if on else "")
-        if on and (self.scene.moved or self.scene.engaged):
-            self.reset_btn.pack(side="right", padx=(0, 14), after=self.move_btn)
-        else:
-            self.reset_btn.pack_forget()
 
     def toggle_motion(self):
         self.app.set_map_option("animate", not self.app.map_animate)
@@ -379,8 +389,8 @@ class HomeView:
                 b = button(top, title, lambda k=key: self.app.set_connection_mode(k))
                 b.pack(side="left", padx=1)
                 self.connection_btns[key] = b
-            self.connection_help = label(top, "", MUTED, SMALL, wraplength=620)
-            self.connection_help.pack(side="left", padx=12)
+            self.connection_help = label(card, "", MUTED, SMALL, wraplength=840)   # its own line: never clipped
+            self.connection_help.pack(anchor="w", pady=(4, 0))
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
         label(row, "System proxy", FG, BOLD).pack(side="left")
@@ -389,7 +399,7 @@ class HomeView:
         label(row, "Mode", FG, BOLD).pack(side="left", padx=(0, 8))
         self.mode_btns = {}
         for mode in api.MODES:
-            b = button(row, mode.capitalize(), lambda m=mode: self.set_mode(m))
+            b = button(row, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
         label(row, "TUN", FG, BOLD).pack(side="left", padx=(22, 8))
@@ -520,7 +530,93 @@ class HomeView:
             self.app.live.sites[name] = result
             self.app.render()
 
-        self.app._run(f"site:{name}", lambda: api.site_test(url, port), done)
+        host = urlsplit(url).hostname or ""
+        route, mapped = self._way_to(host)
+        self._send(f"site:{name}", lambda: api.site_test(url, port), done,
+                   lambda result, took: result["ms"] if result["ok"] else None,
+                   kind="site", route=route, name=name, host=host, mapped=mapped)
+
+    def _map_route(self) -> str:
+        """The route whose path the map is drawing."""
+        live = self.app.live
+        return "DIRECT" if live.mode == "direct" else live.route
+
+    def _way_to(self, host: str) -> tuple[str, bool]:
+        """(route a page request through Droxy's port should take, whether the map draws that path).
+        A website rule can send one host elsewhere in My rules mode."""
+        live = self.app.live
+        if live.mode == "rule":
+            data = self._saved_setup() or {}
+            rules = [(rule, "DIRECT") for rule in data.get("direct_rules", [])]
+            rules += [(entry["match"], entry["via"]) for entry in data.get("route_rules", [])]
+            for rule, via in rules:
+                kind, _, value = rule.partition(",")
+                value = value.split(",")[0].strip().lower()
+                if kind == "DOMAIN-SUFFIX" and (host == value or host.endswith("." + value)):
+                    return via, via == self._map_route()
+        return self._map_route(), True
+
+    def _send(self, key: str, fn, done, ms_of, **request):
+        """Run one request in the background, recording when it really goes and what really came back."""
+        log = self.app.live.activity
+
+        def work():
+            sent = log.sent(**request)
+            try:
+                result = fn()
+            except Exception:
+                log.answered(sent, None)
+                raise
+            log.answered(sent, ms_of(result, int((log.clock() - sent.sent_at) * 1000)))
+            return result
+
+        self.app._run(key, work, done)   # does nothing if the same request is still running
+        self.app.after(80, self._draw_activity)
+
+    def _on_map(self, request) -> bool:
+        return request.mapped and request.route == self._map_route()
+
+    def _flights(self) -> list:
+        log = self.app.live.activity
+        now = log.clock()
+        found = (activity.flight(r, now) for r in log.recent() if self._on_map(r))
+        return [f for f in found if f]
+
+    def _activity_panel(self, card):
+        box = self.activity_box = tk.Frame(card, bg=CARD)
+        box.pack(fill="x")
+        label(box, "What Droxy is sending", FG, BOLD).pack(anchor="w")
+        self.activity_note = label(box, "Each envelope is one request Droxy made (not individual network packets: "
+                                   "each takes several). It is slowed down; where it is on the way is only an "
+                                   "illustration.", MUTED, SMALL, wraplength=900)
+        self.activity_note.pack(anchor="w")
+        self.activity_rows = []
+        for _ in range(ACTIVITY_ROWS):
+            title, detail = label(box, "", FG, SMALL), label(box, "", MUTED, SMALL)
+            title.pack(anchor="w")
+            detail.pack(anchor="w")
+            self.activity_rows.append((title, detail))
+
+    def _draw_activity(self):
+        """Newest first. Only the words change; nothing is rebuilt."""
+        rows = getattr(self, "activity_rows", None)
+        if not rows or not rows[0][0].winfo_exists():
+            return
+        latest = self.app.live.activity.recent()[::-1][:len(rows)]
+        for index, (title, detail) in enumerate(rows):
+            if index < len(latest):
+                words = activity.explain(latest[index], self._on_map(latest[index]))
+            elif index == 0:
+                words = ("Nothing yet. Press Ping, Compare, Measure delay or Test all to see what your PC sends.", "")
+            else:
+                words = ("", "")
+            if (title.cget("text"), detail.cget("text")) != words:
+                title.configure(text=words[0])
+                detail.configure(text=words[1])
+
+    def activity_text(self) -> str:
+        parts = [self.activity_note] + [widget for row in self.activity_rows for widget in row]
+        return "\n".join(widget.cget("text") for widget in parts)
 
     def test_sites(self):
         for name, url in api.SITES:
@@ -537,7 +633,8 @@ class HomeView:
             self.app.live.note_delay(name, ms)
             self.app.render()
 
-        self.app._run(f"ping:{name}", lambda: controller.delay(name), done)
+        self._send(f"ping:{name}", lambda: controller.delay(name), done, lambda ms, took: ms,
+                   kind="ping", route=name)
 
     def ping_all(self):
         for name in self.app.live.options:
@@ -565,7 +662,9 @@ class HomeView:
                          f"{result['first']} ms for a new connection and first page.")
             self.app.render()
 
-        self.app._run("timing", lambda: api.timing(port), done)
+        watch = live.activity.watcher("delay", name)
+        self.app._run("timing", lambda: api.timing(port, watch=watch), done)
+        self.app.after(80, self._draw_activity)
 
     def compare_all(self):
         controller = self._controller()
@@ -581,7 +680,9 @@ class HomeView:
                 self.app.footer.configure(text="Compared. Lower is quicker; a small +/- is steadier.")
                 self.app.render()
 
-            self.app._run(f"compare:{name}", lambda n=name: controller.compare(n), done)
+            watch = self.app.live.activity.watcher("compare", name)
+            self.app._run(f"compare:{name}", lambda n=name, w=watch: controller.compare(n, watch=w), done)
+        self.app.after(80, self._draw_activity)
 
     def check_ip(self):
         if not self._controller():
@@ -592,7 +693,9 @@ class HomeView:
             self.app.live.ip = info
             self.app.render()
 
-        self.app._run("ip", lambda: api.ip_info(port), done)
+        route, mapped = self._way_to(activity.KINDS["ip"][1])
+        self._send("ip", lambda: api.ip_info(port), done, lambda info, took: took if info else None,
+                   kind="ip", route=route, mapped=mapped)
 
     def toggle_ip(self):
         self.app.live.ip_shown = not self.app.live.ip_shown
@@ -683,13 +786,15 @@ class HomeView:
         ours = self._proxy_is_ours()
         self.proxy_btn.configure(text="On" if ours else "Off", bg=ACCENT if ours else HOVER)
         for mode, b in self.mode_btns.items():
-            b.configure(bg=ACCENT if running and live.mode == mode else HOVER)
-        self.mode_help.configure(text={
-            "rule": "Rule: your direct rules skip the proxy, everything else uses the current proxy.",
-            "global": "Global: everything sent to Droxy uses the current proxy. Direct rules are ignored.",
-            "direct": "Direct: nothing uses a proxy.",
-        }.get(live.mode if running else "", "") + ("" if ours else "  System proxy is off, so only programs set to use "
-                                                    f"127.0.0.1:{app.cfg.clash_mixed_port} go through Droxy."))
+            b.configure(text=mode_label(mode, live.route if running else ""),
+                        bg=ACCENT if running and live.mode == mode else HOVER)
+        does = mode_text(live.mode, live.route) if running else "Droxy's core is stopped, so nothing goes through it."
+        # second line, always shown: which apps any of this applies to
+        covers = ("Which apps: those that follow the Windows proxy. Warning: apps that ignore it, like many games, "
+                  "are not covered." if ours else
+                  "Which apps: Windows proxy is not set to Droxy, so only apps you set up yourself "
+                  f"(127.0.0.1:{app.cfg.clash_mixed_port}) use it.")
+        self.mode_help.configure(text=f"{does}\n{covers}")
         meter = live.meter
         fresh = running and live.updated is not None and time.monotonic() - live.updated < 4
         self.pulse.configure(text="● live" if fresh else "waiting for the core", fg=OK if fresh else MUTED)
@@ -810,8 +915,62 @@ class HomeView:
     def _draw_scene(self):
         running = self.app.core.running
         hops = self._hops() if running else ["Proxy"]
-        self.scene.show(*scene.build_state(running, self.app.live, hops, exposure.link_tags(self._facts())))
+        live = self.app.live
+        if running and live.meter.lanes.get("direct", (0, 0, 0))[2]:
+            self._direct_seen = time.monotonic()
+        self.scene.on_eye = self._toggle_map_eye
+        self.scene.flights = self._flights
+        self._draw_activity()
+        self.scene.show(*scene.build_state(
+            running, live, hops, exposure.link_tags(self._facts()), pc_path=self._pc_path(running),
+            vpn=self._vpn_shields(), first_down=self._tunnel_down(), recent_direct=time.monotonic() - self._direct_seen < DIRECT_STAYS_S,
+            eye="shown" if "map" in self.app.vpn_shown else "hidden"))
         self.lane_text.configure(text=self.scene.summary() if running else "Start the core to bring the map to life.")
+
+    def _pc_path(self, running: bool) -> str:
+        """Where Windows is really sending this PC's apps, from the proxy setting as last read."""
+        enabled, _ = self.app.proxy_state
+        if self._proxy_is_ours():
+            return "droxy" if running else "broken"
+        if enabled:
+            return "other"
+        return "normal"
+
+    def _tunnel_down(self) -> bool:
+        """True only when the route's first step is one of the SSH tunnel's ports and ssh.exe, as last
+        checked, is not listening on it."""
+        hops = self._hops()
+        ports = self.app.data.get("ssh_ports")
+        if not hops or ports is None:
+            return False
+        known = {"PI-DIRECT": self.app.cfg.socks_port, "PI-WARP": self.app.cfg.warp_forward_port}
+        host, port = ("127.0.0.1", known[hops[0]]) if hops[0] in known else ("", 0)
+        for server in (self._saved_setup() or {}).get("servers", []):
+            if server["name"] == hops[0]:
+                host, port = server["server"], server["port"]
+        return host == "127.0.0.1" and port in (self.app.cfg.socks_port, self.app.cfg.warp_forward_port) \
+            and port not in ports
+
+    def _vpn_shields(self):
+        """False unless the VPN is connected now; otherwise its servers, entry first.
+
+        Names and addresses stay hidden until the eye on the map is clicked.
+        """
+        if self.app.data.get("mullvad") != "connected":
+            return False
+        state = self.app.extra.get("vpn") or {}
+        servers = vpn.hops(state) if state.get("status") == "connected" else []
+        if not servers:
+            return True
+        titles = ["VPN entry", "VPN exit"] if len(servers) > 1 else ["VPN"]
+        shown = "map" in self.app.vpn_shown
+        return [(title, vpnview.HIDDEN if not shown else
+                 (f"{name}\n{address or 'address not listed'}" if name else "server not reported"))
+                for title, (name, address) in zip(titles, servers)]
+
+    def _toggle_map_eye(self):
+        self.app.vpn_shown.symmetric_difference_update({"map"})
+        self.app.render()
 
     def _draw_graph(self):
         c, history = self.graph, list(self.app.live.meter.history)

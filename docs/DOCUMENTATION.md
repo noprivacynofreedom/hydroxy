@@ -176,7 +176,10 @@ follows into chains, rules and the active route.
 4. Route rules, in your order.
 5. Everything else goes to the selector group `ROUTE`, which can be switched live.
 
-The block applies in Rule mode only. In Global mode, Droxy first points the core's `GLOBAL` group at your route,
+On screen (owner's request, 2 December) the modes are **My rules** (`rule`), **All via PI-WARP** or whatever the
+route is (`global`; "All via route" if the route is DIRECT, unknown or over 16 characters) and **Skip route**
+(`direct`). Two lines under the buttons say what the mode does and which apps reach Droxy; wording is in
+`home.mode_label` and `home.mode_text`. The block applies in Rule mode only. In Global mode, Droxy first points the core's `GLOBAL` group at your route,
 because that group otherwise starts on `DIRECT`.
 
 ### Chains
@@ -227,19 +230,87 @@ Traffic that skips the core is not measured. The traffic record design addresses
 Screens are rebuilt only when what they show changes (`App._view_state`). Overview and Connections are built
 once and updated in place, so buttons never vanish under the pointer.
 
+**Resizing and moving:** the page is fitted to the new width only after the size has been still for 150 ms
+(`SETTLE_MS`), so the column layout never changes mid-drag; the map is repositioned, not rebuilt; its size is
+read once per frame; animation holds while the window moves. Measured 2 December 2026 on this PC with a drawn,
+fully transparent off-screen window: about 110 to 325 ms per resize step before, about 40 ms after the page
+change (see the owner report for the final run). An empty window takes about 2 ms, the Settings tab (21 widgets)
+about 18 ms. The rest is tkinter repainting the roughly 120 widgets and canvases; **60 per second is not reached**.
+Dragging a visible window has not been measured.
+
+**VPN locations** (visible location, relay name, entry and exit) come from the VPN tool and are hidden until the
+eye beside them is clicked (`vpnview.Eye`, `App.vpn_shown`). The relay and route eyes are separate; both hide
+again on leaving the tab or going to the tray. A confirmation after you change a location names its codes.
+The Overview exit IP, country and data centre stay behind their own Reveal button.
+
+**Old defaults to remove:** `config.py` has home network addresses as defaults (`pi_host`, `router_ip`,
+`allowed_dns`); `config.json` can override them. Not changed yet.
+
 ### 3D map
 
 `scene.py` projects 3D points onto the canvas itself; there is no 3D library.
 
 - Items are created once and then moved. A full rebuild happens only when the shapes or lanes change.
 - Drawing commands for a frame are sent to Tk in one batch.
+- **Action view** ([design](superpowers/specs/2026-12-02-action-view-design.md)): `activity.py` records each
+  request Droxy itself makes (ping, compare, measure delay, website tests, exit address; auto ping and full
+  check use the same), from the thread that sends it. The map flies one envelope per request along the drawn
+  path (purple out, white back only after a real reply; overlapping ones show a count); a list under the map
+  explains the latest four, including ones whose path the map is not drawing. Requests, not packets; flight is
+  slowed to 0.9 s each way. The 30 s background WARP check and other programs' traffic are not shown.
+- **Top status:** with the Windows proxy off and the VPN reporting connected it is green, "Your PC is using the
+  VPN", whatever Droxy's own tests say (they stay in the second line). The bottom "Now: ..." line follows the
+  current connection mode.
+- **Traffic squares:** 6 px, centred on the line, no tails; white towards This PC (download), violet away
+  (upload); a steady 90 px/s on every line; more bytes a second means more squares; they pass behind
+  padlocks. Droxy's own straight-out bytes continue along the VPN shields when the VPN is on.
+- **Envelopes need a road in every setup:** with route DIRECT and the VPN on they follow Droxy → shields →
+  Internet (before 2 December's fix they were not drawn at all there). The request list sits directly under
+  the map; the legend and the connection help have their own lines so a narrow window does not cut them off.
+- **Lines (owner's request):** each step is one solid 2 px line, no glow or dots. Lower paths run down, across
+  and up (`scene.screen_route`), because Tk does not smooth slanted lines. `scene.line_look`: green works,
+  amber partly or going round, violet VPN, grey not tested; faded with a red slash = failed; faded with a grey
+  slash = off or unused; a slashed step has no padlock. When the route's first step is an SSH tunnel port that
+  ssh.exe is not listening on (checked every 30 s), that step is red-slashed with "SSH tunnel is not running"
+  and later route steps are grey-slashed. For other failures Droxy cannot tell which step broke, so a failed
+  website test still marks the whole route.
+- **Depth:** one camera (`project`) sees fixed 3D positions. Drawing order follows distance from it: the core's
+  front edges go over its solid centre and back edges under it, and nearer shapes go over farther ones
+  (restacked only when that changes). Padlocks, the eye, packets stay on top. Labels are flat screen text. It
+  is not a full hidden-surface renderer: wireframes are see-through.
 - Motion follows the real clock.
 - Frame targets: about 60 per second in front with traffic, 30 idle, 15 behind another window, slower if
   drawing is slow. It stops when hidden, minimised or scrolled out of view.
-- Dragging turns the scene. Mouse reports are combined into at most one redraw per frame, the glow is hidden
-  while dragging, and the once-a-second refresh waits.
+- **Fixed view (owner's request, 2 December):** one flat-on camera. No dragging, wheel zoom, Move map or Reset
+  view; the wheel scrolls the page. The shapes are 3D and spin in place when Animations is on.
 - Nothing is decoration pretending to be data: dots appear only when bytes move; a link is green only after a
-  real test.
+  real test (the **last** test: it can be old).
+- **The map follows the Windows proxy switch**, read every second while the window is shown. When it does not
+  point at Droxy, a line runs from This PC to the Internet saying so (amber "Windows proxy is off" or "another
+  proxy"; red if it points at a stopped Droxy; when the VPN is connected it goes through the VPN shield and says
+  in green "Your PC is using the VPN"), and the Droxy
+  path is grey "Standby", unless some app
+  is really connected to Droxy, in which case that path stays live. Droxy cannot see traffic that goes round it,
+  including another program's TUN. The top status also says when the PC is not using Droxy.
+- Each line in use carries two short plain lines: what is happening, then what it means (`exposure.link_tags`,
+  `scene.BYPASS`, `scene.VPN_WORDS`). The one exception is Droxy's short line into the VPN, explained on the
+  VPN's way out.
+- **Lower lines show only what is in use.** Droxy's skip-the-route line appears only while connections use it
+  (and 6 s after). With no route (Skip route or DIRECT) it is a straight line along the row.
+- **VPN shields** appear only while the VPN tool reports connected. Multihop shows two linked shields, entry on
+  the left, with server names and server addresses from the VPN's own list, hidden until the map's eye is
+  clicked. The status line is read as `exit` or `exit via entry`; **that multihop format has not been checked
+  against this PC's VPN**. An unreported entry is shown as "server not reported", never guessed.
+- **Padlocks** (`Link.lock`): closed = that step has evidence of encryption (ssh.exe listening on the route's
+  port, a tested WireGuard route, WARP reported on, or the VPN reporting connected); open = it can be seen;
+  red open = unencrypted-port connections are open now (this also beats WARP, which only reaches Cloudflare);
+  "?" = nothing proves it. The step inside this PC and unused paths have no padlock. The evidence is not a
+  packet inspection. Proxy setting and connections are read every second; SSH, VPN and local checks every 30 s;
+  WARP from the last check.
+- **Size:** the map is 244 px tall (338 with the VPN), was 290; shapes and text are the same size, empty space
+  was removed.
+- `tests/test_map_layout.py` checks eight setups at four widths: no words cut off or overlapping, every shape
+  inside the picture. It does not check words against shapes.
 
 ## 8. VPN and connection modes
 
@@ -367,8 +438,11 @@ src/ --python build.py--> dist/Droxy.pyzw --tools/apply-update.ps1--> Droxy.pyzw
 **End to end, 2 December 2026, build 02 Dec 03:52** (owner's screenshot): "Working end to end", 8 of 8 websites
 reached through Droxy on PI-WARP, core running on port 7897, tunnel button showing "Tunnel: on". The system proxy
 was off, so this does not cover a browser using Droxy. Not covered: the **Start tunnel** press (the tunnel was
-already up), VPN, and the other routes' website tests. The app also showed "2 local problem(s) to look at", not yet
-looked into.
+already up), VPN, and the other routes' website tests. The app also showed "2 local problem(s) to look at", which
+cleared by itself. Cause: a stale result. Droxy's history shows the "mixed port" and "core process" checks recovering
+together at 04:06:31, 29 s after its log shows the core starting. Local checks repeat every 30 s (and not in the
+tray), so the warning outlived the problem. Not fixed. Also, these checks are still named for Clash Verge, and
+`clash_service` requires Clash Verge's service, so "Everything local looks fine" depends on it today.
 
 **Seen working on this PC (older builds):** core start, the route through the Pi, all website tests, tray open,
 close and exit, map dragging.

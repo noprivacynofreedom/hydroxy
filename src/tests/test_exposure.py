@@ -63,7 +63,8 @@ class FindingTests(unittest.TestCase):
         self.assertEqual(exposure.link_tags(facts(ssh_leg=False, warp=""))["first"][1], "unknown")
         _, links = scene.build_state(True, __import__("proxy_gui.home").home.LiveState(), ["PI-WARP"],
                                      exposure.link_tags(facts()))
-        self.assertEqual([link.tag for link in links], ["", "✓ SSH LOCKED", "✓ WARP", "▲ ISP SEES SITES"])
+        self.assertEqual([link.tag.split("\n")[0] for link in links],
+                         ["WINDOWS PROXY IS ON", "✓ ENCRYPTED WITH SSH", "✓ GOES THROUGH WARP"])
 
 
 class ExposureWindowTests(test_home.DashboardTests):

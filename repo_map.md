@@ -56,7 +56,7 @@ cd REDACTED\src; python build.py
 |---|---|
 | Window header, tabs, timers, tray behaviour, mode switching | `app.py` |
 | Overview cards, Connections table, tests and ping buttons | `home.py` |
-| 3D map drawing and dragging | `scene.py` (frame timing: `pacing.py`) |
+| 3D map drawing (fixed view) | `scene.py` (frame timing: `pacing.py`) |
 | Route tab editors and dialogs | `editor.py` |
 | Route tab flow diagram | `routemap.py` |
 | VPN tab | `vpnview.py` (commands and parsing: `vpn.py`) |
@@ -82,6 +82,7 @@ cd REDACTED\src; python build.py
 - `routemap.py`: flow diagram. `lanes()` is pure.
 - `vpnview.py`: VPN tab.
 - `scene.py`: 3D wireframe map. `build_state()`, `project()`, `fit()` are pure.
+- `activity.py`: Droxy's own requests, for the map's envelopes and the list under it. `flight()`, `explain()` are pure.
 - `pacing.py`: frame rate and Windows timer precision.
 
 **Core and routing**

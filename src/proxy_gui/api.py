@@ -70,9 +70,17 @@ class Controller:
             return None
         return reply.get("delay") or None
 
-    def compare(self, name: str, tries: int = 5) -> dict:
-        """Several pings in a row. One ping is too noisy to choose a route by."""
-        got = sorted(ms for ms in (self.delay(name) for _ in range(tries)) if ms is not None)
+    def compare(self, name: str, tries: int = 5, watch=None) -> dict:
+        """Several pings in a row. One ping is too noisy to choose a route by.
+
+        watch(number, total) is called as each one is sent; what it returns is called with the result."""
+        results = []
+        for number in range(1, tries + 1):
+            answered = watch(number, tries) if watch else None
+            results.append(self.delay(name))
+            if answered:
+                answered(results[-1])
+        got = sorted(ms for ms in results if ms is not None)
         if not got:
             return {"median": None, "spread": None, "failed": tries, "tries": tries}
         return {"median": got[len(got) // 2], "spread": got[-1] - got[0],
@@ -183,7 +191,7 @@ def site_test(url: str, proxy_port: int, timeout: float = 8.0) -> dict:
 TIMING_HOST, TIMING_PATH = "www.cloudflare.com", "/cdn-cgi/trace"
 
 
-def timing(proxy_port: int, trips: int = 6, timeout: float = 8.0) -> dict | None:
+def timing(proxy_port: int, trips: int = 6, timeout: float = 8.0, watch=None) -> dict | None:
     """Split delay into its two parts, through the proxy port, over HTTPS.
 
     first: a new secure connection plus one page. trip: typical page on that open
@@ -192,7 +200,23 @@ def timing(proxy_port: int, trips: int = 6, timeout: float = 8.0) -> dict | None
     link = http.client.HTTPSConnection("127.0.0.1", proxy_port, timeout=timeout)
     link.set_tunnel(TIMING_HOST, 443)
 
+    sent = 0
+
     def fetch() -> float:
+        nonlocal sent
+        sent += 1
+        answered = watch(sent, trips + 1) if watch else None
+        try:
+            ms = one_page()
+        except Exception:
+            if answered:
+                answered(None)
+            raise
+        if answered:
+            answered(round(ms))
+        return ms
+
+    def one_page() -> float:
         started = time.perf_counter()
         link.request("GET", TIMING_PATH, headers={"User-Agent": "Droxy delay test"})
         reply = link.getresponse()

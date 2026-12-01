@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from proxy_gui import app, startup
 from proxy_gui.config import Config
@@ -54,6 +55,10 @@ class LeftoverMatchTests(unittest.TestCase):
 
 class WindowBase(unittest.TestCase):
     def setUp(self):
+        # a window test must never run the real VPN command-line tool on this PC
+        quiet = mock.patch.object(app.vpnview, "reload")
+        quiet.start()
+        self.addCleanup(quiet.stop)
         self.tmp = tempfile.mkdtemp()
         try:
             cfg = dataclasses.replace(Config(), data_dir=self.tmp)

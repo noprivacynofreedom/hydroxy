@@ -71,21 +71,39 @@ def fields(text: str) -> dict[str, str]:
 
 
 def parse_relays(text: str) -> dict:
-    """{country: {"name": str, "cities": {city: {"name": str, "hosts": [str]}}}}"""
+    """{country: {"name": str, "cities": {city: {"name": str, "hosts": [str], "ips": {host: str}}}}}"""
     countries: dict = {}
     country = city = None
     for line in text.splitlines():
         top = re.fullmatch(r"(\S.*?) \(([a-z]{2})\)\s*", line)
         mid = re.match(r"\s+(\S.*?) \(([a-z]{3})\) @", line)
-        host = re.match(r"\s+([a-z]{2}-[a-z]{3}-\S+) \(", line)
+        host = re.match(r"\s+([a-z]{2}-[a-z]{3}-\S+) \(([0-9.]*)", line)
         if top:
             country = countries[top.group(2)] = {"name": top.group(1), "cities": {}}
             city = None
         elif mid and country is not None:
-            city = country["cities"][mid.group(2)] = {"name": mid.group(1), "hosts": []}
+            city = country["cities"][mid.group(2)] = {"name": mid.group(1), "hosts": [], "ips": {}}
         elif host and city is not None:
             city["hosts"].append(host.group(1))
+            city["ips"][host.group(1)] = host.group(2)
     return countries
+
+
+def hops(state: dict) -> list[tuple[str, str]]:
+    """The VPN servers in use as (name, server address), entry first. Unreported parts stay empty.
+
+    The status line reads "exit" or "exit via entry". Addresses come from the VPN's own server list.
+    """
+    relay = state.get("relay", "")
+    names = re.findall(r"\b[a-z]{2}-[a-z]{3}-[a-z0-9-]+\b", relay)
+    if not names:
+        return []
+    addresses = {host: ip for country in state.get("countries", {}).values()
+                 for city in country["cities"].values() for host, ip in city.get("ips", {}).items()}
+    exit_server = (names[0], addresses.get(names[0], ""))
+    if " via " in relay and len(names) > 1:
+        return [(names[1], addresses.get(names[1], "")), exit_server]
+    return [("", ""), exit_server] if state.get("multihop") == "on" else [exit_server]
 
 
 def _location(text: str) -> tuple[str, str]:

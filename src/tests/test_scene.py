@@ -52,12 +52,68 @@ class MapStateTests(unittest.TestCase):
         nodes, links = scene.build_state(False, self.live(a=True), ["PI-WARP"])
         self.assertEqual({link.status for link in links}, {"off"})
 
+    def by_ends(self, links):
+        return {(link.a, link.b): link for link in links}
+
+    def test_proxy_off_never_shows_the_pc_routed_through_the_proxy(self):
+        # website tests pass through Droxy, but Windows is not sending this PC's apps to it
+        nodes, links = scene.build_state(True, self.live(a=True), ["PI-WARP"],
+                                         {"first": ("✓ SSH LOCKED", "hidden"), "exit": ("✓ WARP", "hidden")},
+                                         pc_path="normal")
+        found = self.by_ends(links)
+        self.assertEqual(found[("pc", "core")].status, "off")
+        self.assertEqual({found[("core", "hop0")].status, found[("hop0", "net")].status}, {"off"})
+        said = {link.tag.split("\n")[0] for link in links if link.lane == "proxy"}
+        self.assertEqual(said, {"", "STANDBY"})   # no "encrypted" or "WARP" claim on an unused path
+        self.assertEqual(found[("pc", "net")].tag.split("\n")[0], "WINDOWS PROXY IS OFF")
+        self.assertEqual({n.key: n.value for n in nodes}, {"pc": "", "core": "not in use",
+                                                           "hop0": "standby", "net": ""})
+
+    def test_an_app_really_using_droxy_with_the_proxy_off_is_still_shown(self):
+        live = self.live(a=True)
+        live.meter.lanes = {"proxy": (900.0, 0.0, 2)}
+        _, links = scene.build_state(True, live, ["PI-WARP"], pc_path="normal")
+        found = self.by_ends(links)
+        self.assertEqual(found[("core", "hop0")].status, "ok")
+        self.assertEqual(found[("pc", "core")].count, 2)
+        self.assertIn(("pc", "net"), found)    # the PC as a whole still goes around Droxy
+
+    def test_the_other_ways_round_droxy_are_named(self):
+        for path, words, status in (("normal", "WINDOWS PROXY IS OFF", "warn"),
+                                    ("other","WINDOWS USES ANOTHER PROXY", "warn"),
+                                    ("broken", "PROXY POINTS AT STOPPED DROXY", "bad")):
+            _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
+            link = self.by_ends(links)[("pc", "net")]
+            self.assertEqual((link.tag.split("\n")[0], link.status), (words, status))
+
+    def test_proxy_on_has_no_way_round(self):
+        _, links = scene.build_state(True, self.live(a=True), ["PI-WARP"], pc_path="droxy")
+        self.assertNotIn(("pc", "net"), self.by_ends(links))
+
+    def test_every_active_line_says_what_it_means(self):
+        from proxy_gui import exposure
+        for warp in ("on", "off", ""):
+            for ssh, plain in ((True, 0), (False, 2)):
+                tags = exposure.link_tags(exposure.Facts(running=True, direct=False, ssh_leg=ssh, warp=warp,
+                                                         plain_proxy=plain, plain_direct=plain))
+                _, links = scene.build_state(True, self.live(a=True), ["PI-WARP"], tags)
+                for link in links:   # a headline, then what it means for you; short enough to fit
+                    lines = link.tag.split("\n")
+                    self.assertEqual(len(lines), 2, (warp, ssh, plain, link))
+                    self.assertTrue(all(0 < len(line) <= 32 for line in lines), lines)
+                    self.assertNotIn("your Pi", link.tag)   # the first server may be anything
+        for path in scene.BYPASS:
+            _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
+            said = [link.tag for link in links if link.tag]
+            self.assertEqual(len(said), 2, path)   # the way round, and why the Droxy path is dim
+            self.assertTrue(all(len(line) <= 32 for tag in said for line in tag.split("\n")), said)
+
     def test_no_bytes_no_dots_and_more_bytes_more_dots(self):
         self.assertEqual(scene.dots_for(0), 0)
         self.assertTrue(0 < scene.dots_for(1_000) < scene.dots_for(5_000_000) <= 9)
 
     def test_farther_is_higher_and_smaller(self):
-        near, far = (scene.project((2, 0, z), 0.0, 1000, 300, 70) for z in (-2, 2))
+        near, far = (scene.project((2, 0, z), 1000, 300, 70) for z in (-2, 2))
         self.assertLess(far[1], near[1])
         self.assertLess(abs(far[0] - 500), abs(near[0] - 500))
 
@@ -68,16 +124,16 @@ class FitTests(unittest.TestCase):
         direct = scene.Link("core", "net", "direct", "ok")
         height = scene.HEIGHT
         for width in (900, 1000, 1400, 1900, 3800):
-            scale, stretch = scene.fit(width, height)
+            scale, stretch = scene.fit(width, scene.SIZE_FOR)   # as the map itself sizes things
             where = scene.positions(nodes, stretch)
-            see = lambda p: scene.project(p, 0.0, width, height, scale)
+            see = lambda p: scene.project(p, width, height, scale)
             for node in nodes:
                 ox, oy, oz = where[node.key]
-                for turn in (0.0, 0.8):
+                for turn in (0.12,) if node.kind == "pc" else (0.0, 0.4, 0.8, 1.2):   # the PC does not spin
                     c, s = math.cos(turn), math.sin(turn)
                     for x, y, z in scene.shape(node.kind)[0]:
                         sx, sy, _ = see((ox + x * c - z * s, oy + y, oz + x * s + z * c))
-                        self.assertTrue(56 < sy < height - 4 and 0 < sx < width, (width, node.kind, sx, sy))
+                        self.assertTrue(55 < sy < height - 4 and 0 < sx < width, (width, node.kind, sx, sy))  # names end at 54
             for point in scene.lane_path(direct, where):
                 self.assertLess(see(point)[1], height - 12, width)
 

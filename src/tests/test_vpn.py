@@ -59,6 +59,53 @@ class VpnTabTests(test_startup.WindowBase):
         self.win.extra["vpn"] = vpn.read_state(fake_run)
         self.win.show_tab("vpn")
 
+    def on_screen(self):
+        """Every word and box value on the page."""
+        found, waiting = [], [self.win.inner]
+        while waiting:
+            widget = waiting.pop()
+            waiting += widget.winfo_children()
+            if widget.winfo_class() == "TCombobox":
+                found.append(f"{widget.get()} {widget.cget('values')}")
+            elif widget.winfo_class() in ("Label", "Button"):
+                found.append(str(widget.cget("text")))
+        return "\n".join(found)
+
+    def eyes(self):
+        found, waiting = {}, [self.win.inner]
+        while waiting:
+            widget = waiting.pop()
+            waiting += widget.winfo_children()
+            if isinstance(widget, vpnview.Eye):
+                found[widget.what] = widget
+        return found
+
+    SECRETS = ("nz-akl-wg-301", "New Zealand", "Auckland", "Gothenburg", "Sweden", "NZ", "SE / GOT")
+
+    def test_locations_are_hidden_until_an_eye_is_clicked(self):
+        text = self.on_screen()
+        for secret in self.SECRETS:
+            self.assertNotIn(secret, text)
+        self.assertEqual(sorted(self.eyes()), ["relay", "route"])
+
+    def test_each_eye_reveals_only_what_is_beside_it_and_hides_it_again(self):
+        self.eyes()["relay"].toggle()
+        text = self.on_screen()
+        self.assertIn("nz-akl-wg-301", text)
+        self.assertNotIn("Gothenburg", text)          # the route stays hidden
+        self.eyes()["route"].toggle()
+        self.assertIn("Gothenburg (got)", self.on_screen())
+        self.eyes()["relay"].toggle()
+        self.eyes()["route"].toggle()
+        self.assertNotIn("nz-akl-wg-301", self.on_screen())
+        self.assertNotIn("Gothenburg", self.on_screen())
+
+    def test_leaving_the_tab_hides_them_again(self):
+        self.eyes()["relay"].toggle()
+        self.win.show_tab("home")
+        self.win.show_tab("vpn")
+        self.assertNotIn("nz-akl-wg-301", self.on_screen())
+
     def test_nothing_runs_without_a_yes(self):
         with mock.patch.object(vpnview.messagebox, "askokcancel", return_value=False), \
                 mock.patch.object(vpnview.vpn, "run") as runner:

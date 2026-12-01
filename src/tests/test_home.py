@@ -9,7 +9,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from proxy_gui import api, home
+from proxy_gui import api, app, home
 from proxy_gui.core import redact
 from tests import test_startup
 
@@ -134,6 +134,81 @@ class DashboardTests(test_startup.WindowBase):
         self.assertEqual(list(self.win.view.route_widgets), ["PI-WARP", "PI-DIRECT", "DIRECT"])
         self.assertEqual(self.win.view.route_widgets["PI-WARP"][0].cget("text"), "In use")
         self.assertEqual(self.win.view.stats["active"].cget("text"), "1")
+
+    def mode_screen(self, mode, proxy_on=False):
+        self.snapshot()
+        self.win.live.mode = mode
+        self.win.proxy_state = (proxy_on, f"127.0.0.1:{self.win.cfg.clash_mixed_port}" if proxy_on else "")
+        self.win.view.refresh()
+        return self.win.view.mode_help.cget("text")
+
+    def test_mode_buttons_say_where_traffic_goes(self):
+        self.mode_screen("rule")
+        self.assertEqual([b.cget("text") for b in self.win.view.mode_btns.values()],
+                         ["My rules", "All via PI-WARP", "Skip route"])
+
+    def test_each_mode_is_explained_in_plain_words(self):
+        self.assertIn("direct list skip PI-WARP", self.mode_screen("rule"))
+        self.assertIn("Your direct list and route rules are ignored", self.mode_screen("global"))
+        self.assertIn("PI-WARP is not used", self.mode_screen("direct"))
+
+    def test_the_screen_says_which_apps_are_covered(self):
+        self.assertIn("only apps you set up yourself", self.mode_screen("global", proxy_on=False))
+        self.assertIn("apps that ignore it, like many games, are not covered",
+                      self.mode_screen("global", proxy_on=True))
+
+    def test_a_direct_route_is_never_called_a_protected_route(self):
+        self.assertEqual(home.mode_label("global", "DIRECT"), "All via route")
+        self.assertIn("straight to the internet", home.mode_text("global", "DIRECT"))
+        self.assertNotIn("through DIRECT", home.mode_text("rule", "DIRECT"))
+
+    def map_link(self, a, b):
+        return {(k.a, k.b): k for k in self.win.view.scene.links}.get((a, b))
+
+    def test_the_map_follows_the_windows_proxy_switch(self):
+        ours = f"127.0.0.1:{self.win.cfg.clash_mixed_port}"
+        self.snapshot()
+        for state, bypass in (((False, ""), True), ((True, ours), False), ((False, ""), True)):
+            with mock.patch.object(self.win.facts, "system_proxy", return_value=state), \
+                    mock.patch.object(self.win, "state", return_value="normal"), \
+                    mock.patch.object(home, "poll"), mock.patch.object(self.win, "after"):
+                self.win._live_tick()   # the once-a-second tick reads the switch itself
+            self.assertEqual(self.map_link("pc", "net") is not None, bypass, state)
+
+    def test_the_top_status_says_when_this_pc_is_not_using_droxy(self):
+        self.snapshot()
+        self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
+        self.win.proxy_state = (False, "")
+        self.win.update_header()
+        self.assertEqual(self.win.status_title.cget("text"), "Droxy works, but your PC isn't using it")
+        self.win.proxy_state = (True, f"127.0.0.1:{self.win.cfg.clash_mixed_port}")
+        self.win.update_header()
+        self.assertNotIn("isn't using it", self.win.status_title.cget("text"))
+
+    def header(self, proxy, vpn):
+        self.win.proxy_state = proxy
+        self.win.data["mullvad"] = vpn
+        self.win.update_header()
+        return self.win.status_title.cget("text"), self.win.status_dot.cget("fg")
+
+    def test_proxy_off_with_the_vpn_connected_is_a_green_state_not_a_warning(self):
+        self.snapshot()
+        self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
+        self.assertEqual(self.header((False, ""), "connected"), ("Your PC is using the VPN", app.OK))
+        self.assertIn("Droxy's route is not used", self.win.status_detail.cget("text"))
+        self.assertNotEqual(self.header((False, ""), "disconnected")[1], app.OK)
+        self.assertNotEqual(self.header((False, ""), "connecting")[1], app.OK)
+        self.assertNotEqual(self.header((True, "10.0.0.1:9"), "connected")[0], "Your PC is using the VPN")
+
+    def test_the_bottom_line_does_not_keep_saying_an_old_connection_mode(self):
+        self.snapshot()
+        self.win.footer.configure(text="Now: Proxy only.")
+        self.win.proxy_state, self.win.data["mullvad"] = (False, ""), "connected"
+        self.win.render()
+        self.assertEqual(self.win.footer.cget("text"), "Now: VPN only.")
+        self.win.footer.configure(text="Checked this PC at 10:00:00.")
+        self.win.render()
+        self.assertEqual(self.win.footer.cget("text"), "Checked this PC at 10:00:00.")
 
     def test_ip_is_hidden_until_revealed(self):
         self.win.live.ip = {"ip": "203.0.113.7", "loc": "NZ", "colo": "AKL", "warp": "on"}

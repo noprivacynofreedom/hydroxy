@@ -99,21 +99,25 @@ def matrix(f: Facts) -> list[Row]:
 
 
 def link_tags(f: Facts) -> dict[str, tuple[str, str]]:
-    """Short labels for the map: first leg, exit leg and the direct lane."""
+    """Words for the map, per leg: a headline, then what it means for you. Two short lines each."""
     if not f.running:
         return {}
-    direct = ("✕ PLAIN TRAFFIC", "readable") if f.plain_direct else (
-        ("? VIA VPN", "unknown") if f.mullvad else ("▲ ISP SEES SITES", "seen"))
+    plain_words = ("✕ UNENCRYPTED TRAFFIC\ncan be read along the way", "readable")
+    direct = plain_words if f.plain_direct else (
+        ("? DIRECT, VPN IS ON\nnot proven for each app", "unknown") if f.mullvad
+        else ("▲ SKIPS YOUR ROUTE\nprovider can see which sites", "seen"))
     if f.direct:
         return {"direct": direct}
-    first = ("✓ SSH LOCKED", "hidden") if f.ssh_leg else ("? NOT PROVEN", "unknown")
+    first = ("✓ ENCRYPTED WITH SSH\nthis PC to your SSH server", "hidden") if f.ssh_leg else (
+        "? ENCRYPTION NOT PROVEN\non the way to the first stop", "unknown")
     if f.wireguard_leg and f.route_ok:
-        first = ("✓ WIREGUARD", "hidden")
-    if f.plain_proxy and f.warp != "on":
-        exit_tag = ("✕ PLAIN TRAFFIC", "readable")
+        first = ("✓ ENCRYPTED WITH WIREGUARD\nfrom this PC to your server", "hidden")
+    if f.plain_proxy:   # WARP only carries it as far as Cloudflare; beyond that it is readable
+        exit_tag = plain_words
     else:
-        exit_tag = {"on": ("✓ WARP", "hidden"), "off": ("▲ ISP SEES SITES", "seen")}.get(
-            f.warp, ("? NOT CHECKED", "unknown"))
+        exit_tag = {"on": ("✓ GOES THROUGH WARP\nCloudflare can see the sites", "hidden"),
+                    "off": ("▲ WARP IS OFF HERE\nprovider can see which sites", "seen")}.get(
+            f.warp, ("? EXIT NOT CHECKED YET\npress Run full check", "unknown"))
     return {"first": first, "exit": exit_tag, "direct": direct}
 
 

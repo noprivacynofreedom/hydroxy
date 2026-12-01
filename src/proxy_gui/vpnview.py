@@ -63,6 +63,31 @@ def view(app) -> None:
     _split_card(app, state)
 
 
+HIDDEN = "••••••••"
+
+
+class Eye(tk.Canvas):
+    """Show or hide the location text beside it. Open eye: click to show. Crossed out: click to hide."""
+
+    def __init__(self, parent, app, what: str):
+        super().__init__(parent, width=28, height=18, bg=CARD, highlightthickness=1, highlightbackground=CARD,
+                         highlightcolor=ACCENT, cursor="hand2", takefocus=1)
+        self.app, self.what = app, what
+        shown = what in app.vpn_shown
+        colour = FG if shown else MUTED
+        self.create_line(4, 10, 9, 6, 15, 4, 21, 6, 26, 10, smooth=True, fill=colour, width=1)
+        self.create_line(4, 10, 9, 14, 15, 16, 21, 14, 26, 10, smooth=True, fill=colour, width=1)
+        self.create_oval(12, 7, 18, 13, fill=colour, outline="")
+        if shown:
+            self.create_line(7, 17, 23, 3, fill=colour, width=2)
+        for event in ("<Button-1>", "<Return>", "<space>"):   # mouse or keyboard
+            self.bind(event, lambda _e: self.toggle())
+
+    def toggle(self) -> None:
+        self.app.vpn_shown.symmetric_difference_update({self.what})
+        self.app.render()
+
+
 def _mode_card(app) -> None:
     card = app._card()
     label(card, "Connect with", FG, BOLD).pack(anchor="w")
@@ -93,7 +118,14 @@ def _status_card(app, state: dict) -> None:
     text = tk.Frame(card, bg=CARD)
     text.pack(side="left")
     label(text, f"VPN {state['status']}", FG, BOLD).pack(anchor="w")
-    label(text, " · ".join(x for x in (state["where"], state["relay"]) if x) or "no relay in use", MUTED, SMALL).pack(anchor="w")
+    where = " · ".join(x for x in (state["where"], state["relay"]) if x)
+    line = tk.Frame(text, bg=CARD)
+    line.pack(anchor="w")
+    if not where:
+        label(line, "no relay in use", MUTED, SMALL).pack(side="left")
+        return
+    label(line, f"Location   {where if 'relay' in app.vpn_shown else HIDDEN}", MUTED, SMALL).pack(side="left")
+    Eye(line, app, "relay").pack(side="left", padx=6)
 
 
 def _path_words(state: dict) -> str:
@@ -133,9 +165,15 @@ def _picker(parent, state: dict, current: tuple) -> tuple:
 def _route_card(app, state: dict) -> None:
     card = app._card()
     label(card, "VPN route", FG, BOLD).pack(anchor="w")
-    label(card, _path_words(state), FG, ("Consolas", 10)).pack(anchor="w", pady=(4, 8))
+    shown = "route" in app.vpn_shown
+    path = tk.Frame(card, bg=CARD)
+    path.pack(anchor="w", pady=(4, 8))
+    label(path, _path_words(state) if shown else f"Route locations   {HIDDEN}", FG, ("Consolas", 10)).pack(side="left")
+    Eye(path, app, "route").pack(side="left", padx=8)
+    if not shown:   # the boxes would show the chosen places, so they stay away until asked for
+        label(card, "Click the eye to see or change the locations.", MUTED, SMALL).pack(anchor="w")
     for action, title, current in (("exit-location", "Comes out in", state["exit"]),
-                                   ("entry-location", "Multihop entry", state["entry"])):
+                                   ("entry-location", "Multihop entry", state["entry"])) if shown else ():
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=3)
         label(row, title, MUTED, SMALL, width=16).pack(side="left")

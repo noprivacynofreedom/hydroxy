@@ -27,7 +27,7 @@ from .core import CoreManager
 from .install import chosen_icon, choose_icon, icon_file, install
 from .router import router_overview
 from .system import WindowsFacts
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, OK, SMALL, TITLE, WAIT
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, OK, SMALL, TITLE, WAIT, WARN
 from .ui import button as _button, label as _label
 
 try:
@@ -40,6 +40,7 @@ SUPERVISE_MS = 5_000  # core health and restart checks: local port test only
 
 POLL_MS = 50
 LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished jobs
+SETTLE_MS = 150  # a resize counts as finished after this long without a new size
 LIVE_MS = 1_000       # dashboard numbers: asks only Droxy's own core, on this PC
 LIVE_TABS = ("home", "connections")
 
@@ -96,9 +97,11 @@ class App(tk.Tk):
         self.tray_events: queue.Queue = queue.Queue()
         self.told_about_tray = False
         self.lite = False  # in the tray: nothing is drawn and nothing is polled for the screen
-        self.map_move = not (Path(cfg.data_dir) / "map_move_off").exists()
         self.map_animate = not (Path(cfg.data_dir) / "map_animate_off").exists()
         self.proxy_state: tuple[bool, str] = (False, "")
+        self._settle: str | None = None  # waiting for a resize to finish
+        self._page_fitted, self._page_width, self._fitted_width = False, 1, 0
+        self.vpn_shown: set[str] = set()  # which VPN locations are revealed; nothing is until asked
         self.jobs: queue.Queue = queue.Queue()
         self.busy: set[str] = set()
         self.shown: str | None = None  # what is on screen; redraw only when it changes
@@ -121,6 +124,7 @@ class App(tk.Tk):
         self._read_proxy()
         self.render()
         self.after(LIVE_MS, self._live_tick)
+        self.bind("<Configure>", self._window_changed, add="+")
 
     # ---------- built-in core ----------
     def _core_toggle(self) -> None:
@@ -151,6 +155,7 @@ class App(tk.Tk):
 
     def _live_tick(self) -> None:
         if not self.lite and self.state() not in ("withdrawn", "iconic"):
+            self._read_proxy()  # a registry read; the screen must follow the switch, even if changed elsewhere
             home.poll(self)
             self.render()
         self.after(LIVE_MS, self._live_tick)
@@ -192,7 +197,7 @@ class App(tk.Tk):
             else f"Window icon changed. Shortcut: {message}"))
 
     def set_map_option(self, name: str, on: bool) -> None:
-        """Remember a map switch ("move" or "animate"). A marker file means off."""
+        """Remember a map switch ("animate"). A marker file means off."""
         setattr(self, f"map_{name}", on)
         marker = Path(self.cfg.data_dir) / f"map_{name}_off"
         try:
@@ -329,6 +334,7 @@ class App(tk.Tk):
     def enter_lite(self) -> None:
         """Throw the screen away. The core keeps running; Droxy only waits for the tray."""
         self.lite = True
+        self.vpn_shown.clear()
         for widget in self.inner.winfo_children():
             widget.destroy()
         self.view = None
@@ -474,16 +480,50 @@ class App(tk.Tk):
         self.footer.pack(fill="x", padx=20, pady=(6, 12))
 
     def _resized(self, event) -> None:
-        self.canvas.itemconfigure(self.window_id, width=event.width)
+        # Fitting the page repositions every control on it, far too slow to do at each step of a drag.
+        # The page keeps its layout until the size stops changing. Only the very first size fits at once.
+        self._page_width = event.width
+        if not self._page_fitted:
+            self._fit_page()
+        if self._settle is not None:
+            self.after_cancel(self._settle)
+        self._settle = self.after(SETTLE_MS, self._settled)
+
+    def _settled(self) -> None:
+        self._settle = None
+        self._fit_page()
+        self.update_idletasks()   # so the column check below sees the new width
         if self.tab == "home" and self.shown != self._view_state():
-            self.after_idle(self.render)  # crossed between one and two columns
+            self.render()  # crossed between one and two columns: rebuild once, not at every step
+
+    def _fit_page(self) -> None:
+        self._page_fitted, self._fitted_width = True, self._page_width
+        self.canvas.itemconfigure(self.window_id, width=self._page_width)
+
+    def _window_changed(self, event) -> None:
+        """The window itself moved or changed size. Events from things inside it also arrive here."""
+        map_view = getattr(self.view, "scene", None)
+        if event.widget is self and map_view is not None:
+            map_view.hold_until = time.perf_counter() + SETTLE_MS / 1000
 
     def wide(self) -> bool:
-        return self.canvas.winfo_width() >= WIDE_PX
+        # the width the page was last fitted to, so the layout never changes in the middle of a drag
+        return (self._fitted_width or self.canvas.winfo_width()) >= WIDE_PX
 
     def update_header(self) -> None:
         running = self.core.running
         headline, detail, colour = home.verdict(running, self.live)
+        if headline == "Working end to end" and not self._proxy_points_here_cached():
+            headline, colour = "Droxy works, but your PC isn't using it", WARN
+            detail += " Windows proxy is not set to Droxy."
+        if not self.proxy_state[0] and self.data.get("mullvad") == "connected":
+            # Proxy off with the VPN up is a way of working, not a fault. The VPN tool reports "connected".
+            tests = ""
+            if running and self.live.sites:
+                reached = sum(1 for r in self.live.sites.values() if r["ok"])
+                tests = f" Droxy's own tests: {reached} of {len(self.live.sites)} websites reached."
+            headline, colour = "Your PC is using the VPN", OK
+            detail = "Windows proxy is off, so Droxy's route is not used." + tests
         self.status_dot.configure(fg=colour)
         self.status_title.configure(text=headline)
         self.status_detail.configure(text=detail)
@@ -570,6 +610,8 @@ class App(tk.Tk):
         self.data = data
         self.monitor.observe_checks(data["checks"])
         self._read_proxy()
+        if data.get("mullvad") == "connected" and self.tab == "home" and not self.lite:
+            vpnview.reload(self)   # read-only: which servers, for the shields on the map
         if self.say_checked:
             self.say_checked = False
             self.footer.configure(text=f"Checked this PC at {time.strftime('%H:%M:%S')}.")
@@ -617,6 +659,8 @@ class App(tk.Tk):
 
     # ---------- views ----------
     def show_tab(self, key: str) -> None:
+        if key != self.tab:
+            self.vpn_shown.clear()   # revealed locations are hidden again once you leave
         self.tab = key
         self._load_for_tab(key)
         self.render()
@@ -647,7 +691,7 @@ class App(tk.Tk):
                 "setup": (editor.stored_text(self), self.core.running),
                 "settings": (editor.settings_state(self),),
                 "vpn": (repr({k: v for k, v in (self.extra.get("vpn") or {}).items() if k != "countries"}),
-                        self.connection_mode()),
+                        self.connection_mode(), sorted(self.vpn_shown)),
                 "ports": (self.extra.get("ports"),),
             }.get(self.tab, ())
         return repr((self.tab, bool(d), parts))
@@ -660,6 +704,9 @@ class App(tk.Tk):
             btn.configure(bg=HOVER if active else BG, fg=FG if active else MUTED)
         self._place_chrome()
         self.update_header()
+        now = self.connection_mode()
+        if now and self.footer.cget("text").startswith("Now: "):   # never leave an old mode on screen
+            self.footer.configure(text=f"Now: {modes.MODES[now]}.")
         # The Windows proxy being switched off is a choice, not a fault. Pointing elsewhere still counts.
         problems = sum(1 for c in self.data.get("checks", []) if c["ok"] is False
                        and not (c["id"] == "system_proxy" and not self.proxy_state[0]))
@@ -667,9 +714,6 @@ class App(tk.Tk):
             text="Everything local looks fine." if self.data and problems == 0
             else (f"{problems} local problem(s) to look at." if self.data else "Checking this PC..."),
             fg=OK if self.data and problems == 0 else (BAD if problems else MUTED))
-        map_view = getattr(self.view, "scene", None)
-        if map_view is not None and map_view.dragging:
-            return
         state = self._view_state()
         if state == self.shown:
             if self.tab == "core":

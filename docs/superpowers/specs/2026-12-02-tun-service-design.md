@@ -115,6 +115,10 @@ and stored readable only by the system and administrators. They never appear in 
 UDP follows the route's ability: a route that carries UDP carries it. Only when the chosen route cannot, UDP is
 rejected, never sent direct. Approved direct programs keep UDP.
 
+**Note (2 December 2026):** TUN adds no modes of its own; it uses Rule, **All via route** (Global) and Direct.
+The core's built-in Global mode skips rules, so All via route must still enforce this UDP rule, for example with
+a rule list holding only the safety rules. How the core handles UDP in Global mode is not tested.
+
 ## meek and obfsproxy (added by the owner)
 
 These are "pluggable transports": they change how the link to a **remote** server looks, so networks that

@@ -51,63 +51,20 @@ class NoRebuildTests(test_home.DashboardTests):
         self.assertNotEqual(view.find_all(), before)
 
 
-class InspectTests(test_home.DashboardTests):
-    class Event:
-        def __init__(self, x, y, delta=0):
-            self.x, self.y, self.delta = x, y, delta
-
-    def prepared(self):
-        self.snapshot()
+class FixedViewTests(test_home.DashboardTests):
+    def test_the_map_cannot_be_dragged_or_zoomed_and_the_wheel_scrolls_the_page(self):
         view = self.win.view.scene
-        view.moving = False
-        view._move()
-        return view, view._floor_lines[0][0]
+        for event in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>", "<MouseWheel>"):
+            self.assertEqual(view.bind(event), "", event)
+        for gone in ("move_btn", "reset_btn", "move_help"):
+            self.assertFalse(hasattr(self.win.view, gone), gone)
 
-    def drag(self, view, start, end):
-        view._drag = start
-        view._drag_view(self.Event(*end))
-        view._release_view()
-
-    def test_sleeps_until_dragged_then_turns_in_3d(self):
-        view, floor = self.prepared()
-        before = view.coords(floor)
-        self.assertIsNone(view._zoom_view(self.Event(300, 160, 120)))   # wheel still scrolls the page
-        self.drag(view, (100, 100), (101, 101))                         # a click with a shaky hand
-        self.assertEqual((view.coords(floor), view.engaged), (before, False))
-        self.drag(view, (100, 100), (160, 100))
-        self.assertAlmostEqual(view.yaw, 0.2)
-        self.assertNotEqual(view.coords(floor), before)
-        self.assertEqual(view._zoom_view(self.Event(300, 160, 120)), "break")
-        self.assertEqual(self.win.view.reset_btn.winfo_manager(), "pack")
-        view.reset_view()
-        for a, b in zip(before, view.coords(floor)):
-            self.assertAlmostEqual(a, b, delta=0.6)
-
-    def test_many_mouse_reports_cause_one_redraw(self):
-        view, _ = self.prepared()
-        view._drag = (100, 100)
-        with mock.patch.object(view, "_move") as redraw, mock.patch.object(view, "after") as later:
-            for x in range(110, 400, 10):
-                view._drag_view(self.Event(x, 100))
-        self.assertEqual((redraw.call_count, later.call_count), (0, 1))
-
-    def test_both_switches_go_off_and_back_on_with_matching_labels(self):
-        view, floor = self.prepared()
-        for attribute, name, title, marker in (("move_btn", "map_move", "Move map", "map_move_off"),
-                                               ("motion_btn", "map_animate", "Animations", "map_animate_off")):
-            control = getattr(self.win.view, attribute)
-            for expected in (False, True, False, True):
-                control.invoke()
-                self.assertEqual(getattr(self.win, name), expected)
-                self.assertEqual(control.cget("text"), f"{title}: {'On' if expected else 'Off'}")
-                self.assertEqual((Path(self.win.cfg.data_dir) / marker).exists(), not expected)
-
-    def test_move_off_ignores_dragging(self):
-        view, floor = self.prepared()
-        self.win.view.move_btn.invoke()
-        before = view.coords(floor)
-        self.drag(view, (100, 100), (200, 120))
-        self.assertEqual((view.coords(floor), view.yaw), (before, 0.0))
+    def test_the_animation_switch_goes_off_and_back_on_with_a_matching_label(self):
+        for expected in (False, True, False, True):
+            self.win.view.motion_btn.invoke()
+            self.assertEqual(self.win.map_animate, expected)
+            self.assertEqual(self.win.view.motion_btn.cget("text"), f"Animations: {'On' if expected else 'Off'}")
+            self.assertEqual((Path(self.win.cfg.data_dir) / "map_animate_off").exists(), not expected)
 
     def test_animations_off_removes_packets_and_survives_a_new_screen(self):
         self.snapshot()
