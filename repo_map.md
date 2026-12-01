@@ -82,6 +82,8 @@ cd REDACTED\src; python build.py
 - `routemap.py`: flow diagram. `lanes()` is pure.
 - `vpnview.py`: VPN tab.
 - `scene.py`: 3D wireframe map. `build_state()`, `project()`, `fit()` are pure.
+- `layouts.py`: which map layout to draw for each setup, and previews. Pure.
+- `state.py`: how Droxy was left (`data/state.json`), including the proxy-on-start switch.
 - `activity.py`: Droxy's own requests, for the map's envelopes and the list under it. `flight()`, `explain()` are pure.
 - `pacing.py`: frame rate and Windows timer precision.
 

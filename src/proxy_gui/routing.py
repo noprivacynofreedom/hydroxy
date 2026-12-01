@@ -19,6 +19,9 @@ from .config import Config
 TYPES = ("socks5", "http")          # typed in by hand; wireguard comes from a .conf file
 RULE_KINDS = ("PROCESS-NAME", "DOMAIN-SUFFIX", "IP-CIDR")
 MAX_HOPS = 5
+# what machine a server is, for its picture on the map only; Droxy cannot detect this and never guesses
+MACHINES = {"": "Not set", "pi": "Raspberry Pi", "rdp": "Windows PC (Remote Desktop)", "server": "Server",
+            "cloud": "Cloud (for example WARP)"}
 RESERVED = {"ROUTE", "DIRECT", "REJECT", "GLOBAL", "PASS", "COMPATIBLE"}
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}")
 _HOST = re.compile(r"(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*")
@@ -59,12 +62,19 @@ def check_rule(rule) -> None:
         ipaddress.ip_network(value, strict=False)
 
 
+def _for_core(server: dict) -> dict:
+    """A saved server without the parts that are only for Droxy's screen."""
+    return {key: value for key, value in server.items() if key != "icon"}
+
+
 def validate(data: dict) -> dict:
     seen: set[str] = set()
     for s in data["servers"]:
+        if s.get("icon", "") not in MACHINES:
+            raise ValueError(f"Unknown machine kind: {s.get('icon')!r}")
         if s.get("type") == "wireguard":
-            wireguard.check(s)
-        elif set(s) != {"name", "type", "server", "port"}:
+            wireguard.check(_for_core(s))
+        elif set(_for_core(s)) != {"name", "type", "server", "port"}:
             raise ValueError("A server needs exactly: name, type, server, port.")
         elif s["type"] not in TYPES:
             raise ValueError(f"Server type must be one of: {', '.join(TYPES)}")
@@ -210,7 +220,7 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
                       unprotect=None) -> str:
     """The full core config as JSON, which the core reads as YAML. Local-only listener."""
     validate(data)
-    servers = {s["name"]: wireguard.core_proxy(s, unprotect) if s["type"] == "wireguard" else dict(s)
+    servers = {s["name"]: wireguard.core_proxy(s, unprotect) if s["type"] == "wireguard" else _for_core(s)
                for s in data["servers"]}
     proxies = [dict(servers[s["name"]]) for s in data["servers"]]
     for chain in data["chains"]:

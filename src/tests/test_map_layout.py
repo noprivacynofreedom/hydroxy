@@ -34,6 +34,14 @@ def build(name):
 
 
 class LayoutTests(test_startup.WindowBase):
+    scenes = None   # a subclass may bring its own: {name: function returning (nodes, links)}
+
+    def made(self, name):
+        return self.scenes[name]() if self.scenes else build(name)
+
+    def names(self):
+        return self.scenes or SCENES
+
     def setUp(self):
         super().setUp()
         self.win.render()
@@ -46,7 +54,7 @@ class LayoutTests(test_startup.WindowBase):
     def draw(self, name, width):
         self.width = width
         self.view._structure = None
-        self.view.show(*build(name))
+        self.view.show(*self.made(name))
         self.view._view_key = None
         self.view._move()
 
@@ -60,7 +68,7 @@ class LayoutTests(test_startup.WindowBase):
 
     def test_no_words_are_cut_off_or_on_top_of_each_other(self):
         problems = []
-        for name, width in itertools.product(SCENES, WIDTHS):
+        for name, width in itertools.product(self.names(), WIDTHS):
             self.draw(name, width)
             tall, words = int(self.view.cget("height")), self.words()
             for text, (left, top, right, bottom) in words:
@@ -71,14 +79,57 @@ class LayoutTests(test_startup.WindowBase):
                     problems.append(f"{name} @{width}: overlap: {a!r} / {b!r}")
         self.assertEqual(problems, [], "\n" + "\n".join(problems[:25]))
 
+    def test_no_words_run_into_a_shape(self):
+        problems = []
+        for name, width in itertools.product(self.names(), WIDTHS):
+            self.draw(name, width)
+            boxes = {}
+            for key, entry in self.view._edges.items():
+                points = [self.view.coords(line) for _, line in entry[2]]
+                xs = [v for p in points for v in p[0::2]]
+                ys = [v for p in points for v in p[1::2]]
+                boxes[key] = (min(xs), min(ys), max(xs), max(ys))
+            for _, _, _, tag in self.view._link_items:
+                if not self.view.itemcget(tag, "text"):
+                    continue
+                p = self.view.bbox(tag)
+                for key, q in boxes.items():
+                    if min(p[2], q[2]) - max(p[0], q[0]) > 4 and min(p[3], q[3]) - max(p[1], q[1]) > 4:
+                        problems.append(f"{name} @{width}: {self.view.itemcget(tag, 'text')!r} runs into {key}")
+        self.assertEqual(problems, [], "\n" + "\n".join(problems[:20]))
+
+    def test_no_connection_line_runs_through_words(self):
+        problems = []
+        for name, width in itertools.product(self.names(), WIDTHS):
+            self.draw(name, width)
+            for link, strands, _, _ in self.view._link_items:
+                c = self.view.coords(strands[0])
+                for x1, y1, x2, y2 in zip(c[::2], c[1::2], c[2::2], c[3::2]):
+                    for text, (left, top, right, bottom) in self.words():
+                        if max(x1, x2) > left + 3 and min(x1, x2) < right - 3 \
+                                and max(y1, y2) > top + 3 and min(y1, y2) < bottom - 3:
+                            problems.append(f"{name} @{width}: {link.a}-{link.b} crosses {text!r}")
+        self.assertEqual(sorted(set(problems)), [], "\n" + "\n".join(sorted(set(problems))[:20]))
+
+    def test_every_line_between_shapes_is_long_enough_to_see(self):
+        for name, width in itertools.product(self.names(), WIDTHS):
+            self.draw(name, width)
+            for link, strands, _, _ in self.view._link_items:
+                c = self.view.coords(strands[0])
+                long = sum(math.dist(c[i:i + 2], c[i + 2:i + 4]) for i in range(0, len(c) - 2, 2))
+                if not link.b.startswith("vpn") or link.a != "core":   # Droxy's short drop into the VPN
+                    self.assertGreater(long, 44, (name, width, link.a, link.b))
+
     def test_every_line_in_use_says_what_it_is(self):
-        for name in SCENES:
-            _, links = build(name)
+        for name in self.names():
+            _, links = self.made(name)
             mute = [(k.a, k.b) for k in links
                     if k.status != "off" and not k.tag and not (k.a == "core" and k.b.startswith("vpn"))]
             self.assertEqual(mute, [], name)   # Droxy's line into the VPN is explained on the VPN's way out
 
     def test_with_no_route_droxy_goes_straight_along_the_row(self):
+        if self.scenes:
+            self.skipTest("about the built-in setups")
         nodes, links = build("owner's screenshot: skip route, proxy off")
         line = next(k for k in links if (k.a, k.b) == ("core", "net"))
         self.assertTrue(line.row)
@@ -95,6 +146,8 @@ class LayoutTests(test_startup.WindowBase):
         return [(flat[a] + flat[b]) / 2 - away((ox, oy, oz)) for a, b in edges]
 
     def test_the_diamond_is_inside_the_ball_however_it_has_turned(self):
+        if self.scenes:
+            self.skipTest("about the built-in setups")
         wrong = []
         for name in ("proxy on", "proxy off, nothing using Droxy"):
             self.draw(name, 1400)
@@ -115,6 +168,8 @@ class LayoutTests(test_startup.WindowBase):
         self.assertEqual(wrong[:5], [])
 
     def test_a_nearer_shape_is_drawn_over_a_farther_one(self):
+        if self.scenes:
+            self.skipTest("about the built-in setups")
         self.draw("VPN + proxy, multihop, addresses shown", 1400)
         where = scene.positions(self.view.nodes, scene.fit(1400, scene.SIZE_FOR)[1])
         order = {item: place for place, item in enumerate(self.view.find_all())}
@@ -125,7 +180,7 @@ class LayoutTests(test_startup.WindowBase):
         self.assertGreater(min(order[items[2]] for items in self.view._locks), top_node)   # padlocks stay on top
 
     def test_every_shape_is_inside_the_picture_at_any_width(self):
-        for name, width in itertools.product(SCENES, WIDTHS):
+        for name, width in itertools.product(self.names(), WIDTHS):
             self.draw(name, width)
             for key, entry in self.view._edges.items():
                 xs, ys = [], []

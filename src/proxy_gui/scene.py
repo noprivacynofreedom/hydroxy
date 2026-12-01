@@ -30,18 +30,26 @@ IDLE = "#46464E"
 GRID_COLOUR, GRID_STRENGTH = PURPLE, 0.17
 MAP_OK, MAP_WARN, MAP_BAD, MAP_WAIT = "#6FD1A6", "#E0A552", "#EF4444", "#6A6A78"
 STATUS_COLOUR = {"ok": MAP_OK, "warn": MAP_WARN, "bad": MAP_BAD, "unknown": MAP_WAIT, "off": IDLE, "vpn": VIOLET}
-TAG_COLOUR = {"hidden": MAP_OK, "seen": MAP_WARN, "readable": MAP_BAD, "unknown": "#9A9AA8"}
+MAP_LOCAL = "#6FB6FF"   # a step that never leaves this PC
+TAG_COLOUR = {"hidden": MAP_OK, "seen": MAP_WARN, "readable": MAP_BAD, "unknown": "#9A9AA8", "local": MAP_LOCAL}
 LABEL = ("Consolas", 10, "bold")
 VALUE = ("Consolas", 9)
 REST_MS = 250          # nothing to animate: just look again now and then
 PITCH = math.radians(24)
 CAMERA = 17.0
 SIZE_FOR = 290         # shapes are sized as for a map this tall, whatever the map's real height
-HEIGHT = 244           # the map itself: only as tall as what is drawn on it
-ORIGIN_Y = 112         # where the middle of the row sits, in pixels from the top
+HEIGHT = 266           # the map itself: only as tall as what is drawn on it
+ORIGIN_Y = 136         # where the middle of the row sits, in pixels from the top
 VPN_EXTRA = 94         # the map grows downwards only while the VPN is connected
 VPN_Y = -1.85
 PACKETS = 48
+SECOND_ROW = 236       # extra height for a long chain's second row
+SECOND_Y = -4.15
+NOTE_BELOW = 56
+WRAP_LEVEL = 0.41
+WRAP_OUT = 14
+NAMES_Y = 14
+ROW_WORDS_Y = 63
 PACKET_SPEED = 90.0    # pixels a second
 LOCK_CLEAR = 16.0      # packets pass behind a padlock
 ENVELOPES = 12
@@ -56,6 +64,10 @@ class Node:
     value: str     # one short live number, or ""
     status: str
     eye: str = ""    # "hidden" or "shown": draw a clickable eye beside the value
+    row: bool = False  # a VPN shield that sits in the row itself, not underneath it
+    icon: str = ""     # what machine a server is: "pi", "rdp", "server", "cloud"
+    note: str = ""     # a caption under the shape
+    line: int = 0      # 1: on the second row of a long chain
 
 
 @dataclass(frozen=True)
@@ -99,12 +111,13 @@ VPN_WORDS = {  # the line from This PC into the VPN, by how the Windows proxy is
     "other": ("vpn", "WINDOWS USES ANOTHER PROXY\nthe VPN is also connected", "seen"),
     "broken": ("bad", "PROXY POINTS AT STOPPED DROXY\nproxy apps have no internet", "readable"),
 }
-USING = ("WINDOWS PROXY IS ON\nonly apps that follow it", "unknown")
-STILL_USING = ("SOME APPS STILL USE DROXY\nset to it, or still connected", "unknown")
+USING = ("STAYS ON THIS PC\nonly apps using the proxy", "local")
+STILL_USING = ("STAYS ON THIS PC\nsome apps still use Droxy", "local")
 STANDBY = ("STANDBY\nWindows apps skip this", "unknown")
 # A padlock is drawn from the same evidence as the words: closed only when that step is proven encrypted.
 LOCK_FOR = {"hidden": "locked", "seen": "open", "readable": "plain", "unknown": "unknown"}
-LOCK_COLOUR = {"locked": MAP_OK, "open": MAP_WARN, "plain": MAP_BAD, "unknown": "#9A9AA8"}
+LOCK_COLOUR = {"locked": MAP_OK, "open": MAP_WARN, "plain": MAP_BAD, "unknown": "#9A9AA8",
+               "local": MAP_LOCAL}   # "local" is drawn as a small computer, not a padlock
 
 
 def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
@@ -179,9 +192,9 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
 
     if pc_path == "droxy":
         if running:
-            marked[0] = replace(marked[0], tag=USING[0], tag_state=USING[1])
+            marked[0] = replace(marked[0], tag=USING[0], tag_state=USING[1], lock="local")
     elif running and (proxy[2] or direct[2]):
-        marked[0] = replace(marked[0], tag=STILL_USING[0], tag_state=STILL_USING[1])
+        marked[0] = replace(marked[0], tag=STILL_USING[0], tag_state=STILL_USING[1], lock="local")
     else:
         # Nothing is using Droxy: its path is only standing by, whatever its own tests found.
         values = {"core": "not in use" if running else "stopped", "hop": "standby"}
@@ -239,7 +252,7 @@ def line_look(status: str) -> tuple[str, str | None]:
         return FADED, MAP_BAD
     if status == "off":
         return FADED, SLASH_GREY
-    return {"ok": MAP_OK, "warn": MAP_WARN, "vpn": VIOLET}.get(status, UNTESTED), None
+    return {"ok": MAP_OK, "warn": MAP_WARN, "vpn": MAP_OK}.get(status, UNTESTED), None
 
 
 def dots_for(rate: float) -> int:
@@ -284,6 +297,46 @@ def shape(kind: str) -> tuple[list, list]:
         edges = [(i, j) for i in range(12) for j in range(i + 1, 12)
                  if abs(sum((raw[i][k] - raw[j][k]) ** 2 for k in range(3)) - 4) < 1e-6]
         return [tuple(v * scale for v in p) for p in raw], edges
+    if kind == "pi":    # a small board with its pin header and chip
+        points, edges = _box(0.72, 0.06, 0.46, -0.22)
+        chip, chip_edges = _box(0.2, 0.07, 0.16, -0.09)
+        edges += [(a + len(points), b + len(points)) for a, b in chip_edges]
+        points += chip
+        for x in (-0.55, -0.37, -0.19, -0.01, 0.17, 0.35):
+            start = len(points)
+            points += [(x, -0.16, -0.38), (x, 0.14, -0.38)]
+            edges.append((start, start + 1))
+        return points, edges
+    if kind == "rdp":   # a Windows desktop: a screen with four panes, on a stand
+        points, edges = _box(0.66, 0.46, 0.07, 0.14)
+        for a, b in (((-0.34, 0.14), (0.34, 0.14)), ((0.0, -0.14), (0.0, 0.42)), ((-0.34, -0.14), (0.34, -0.14)),
+                     ((-0.34, 0.42), (0.34, 0.42)), ((-0.34, -0.14), (-0.34, 0.42)), ((0.34, -0.14), (0.34, 0.42)),
+                     ((0.0, -0.32), (0.0, -0.56)), ((-0.3, -0.56), (0.3, -0.56))):
+            start = len(points)
+            points += [(a[0], a[1], 0.09), (b[0], b[1], 0.09)]
+            edges.append((start, start + 1))
+        return points, edges
+    if kind == "server":   # three units in a rack
+        points, edges = [], []
+        for y in (-0.4, 0.0, 0.4):
+            unit, unit_edges = _box(0.5, 0.15, 0.3, y)
+            edges += [(a + len(points), b + len(points)) for a, b in unit_edges]
+            points += unit
+        return points, edges
+    if kind == "cloud":
+        outline = [(-0.7, -0.3), (-0.74, 0.0), (-0.52, 0.18), (-0.34, 0.16), (-0.24, 0.44), (0.06, 0.52),
+                   (0.3, 0.36), (0.36, 0.2), (0.6, 0.22), (0.74, 0.0), (0.68, -0.3)]
+        count = len(outline)
+        points = [(x, y, z) for z in (-0.16, 0.16) for x, y in outline]
+        ring = [(i, (i + 1) % count) for i in range(count)]
+        return points, ring + [(a + count, b + count) for a, b in ring] + [(i, i + count) for i in range(0, count, 2)]
+    if kind == "tun":   # a network adapter: a flat box with its row of contacts
+        points, edges = _box(0.62, 0.34, 0.24)
+        for x in (-0.36, -0.12, 0.12, 0.36):
+            start = len(points)
+            points += [(x, -0.34, 0.24), (x, -0.52, 0.24)]
+            edges.append((start, start + 1))
+        return points, edges
     if kind == "vpn":   # a shield with some depth
         outline = [(-0.52, 0.46), (0.0, 0.62), (0.52, 0.46), (0.45, -0.08), (0.0, -0.6), (-0.45, -0.08)]
         points = [(x, y, z) for z in (-0.16, 0.16) for x, y in outline]
@@ -324,7 +377,11 @@ def screen_route(link: Link, path: list) -> list[tuple[float, float]]:
     path is the lane already projected to screen points."""
     (ax, ay), (bx, by) = path[0][:2], path[-1][:2]
     low_a, low_b = link.a.startswith("vpn"), link.b.startswith("vpn")
-    if link.lane == "proxy" or link.row or (low_a and low_b):
+    if link.lane == "wrap":
+        level = ay + (by - ay) * WRAP_LEVEL     # between the first row's captions and the second's names
+        corners = [(ax, ay), (ax + WRAP_OUT, ay), (ax + WRAP_OUT, level), (bx - WRAP_OUT, level),
+                   (bx - WRAP_OUT, by), (bx, by)]
+    elif link.lane == "proxy" or link.row or (low_a and low_b):
         corners = [(ax, ay), (bx, by)]
     elif link.lane == "direct" and low_b:          # Droxy down into the first shield
         middle = (ay + by) / 2
@@ -379,10 +436,13 @@ def at_distance(route: list, distance: float) -> tuple[float, float]:
 
 def positions(nodes: list[Node], stretch: float = 1.0) -> dict[str, tuple[float, float, float]]:
     span = 11.0 * stretch
-    row = [n for n in nodes if n.kind != "vpn"]
-    step = span / (len(row) - 1)
-    where = {n.key: (-span / 2 + i * step, 0.0, 0.0) for i, n in enumerate(row)}
-    below = [n for n in nodes if n.kind == "vpn"]
+    row = [n for n in nodes if n.kind != "vpn" or n.row]
+    first = [n for n in row if not n.line]
+    step = span / (max(len(first), len(row) - len(first)) - 1)
+    where = {n.key: (-span / 2 + i * step, 0.0, 0.0) for i, n in enumerate(first)}
+    where.update({n.key: (-span / 2 + i * step, SECOND_Y, 0.0)
+                  for i, n in enumerate(n for n in row if n.line)})
+    below = [n for n in nodes if n.kind == "vpn" and not n.row]
     for index, node in enumerate(below):   # centred under the row, entry on the left
         where[node.key] = ((index - (len(below) - 1) / 2) * 4.4 * stretch, VPN_Y, 0.0)
     return where
@@ -391,6 +451,8 @@ def positions(nodes: list[Node], stretch: float = 1.0) -> dict[str, tuple[float,
 def lane_path(link: Link, where: dict, samples: int = 24) -> list[tuple[float, float, float]]:
     ax, ay, az = where[link.a]
     bx, by, bz = where[link.b]
+    if link.lane == "wrap":      # out of the right of the first row, into the left of the second
+        return [(ax + 0.95, ay, 0.0), (bx - 0.95, by, 0.0)]
     if link.lane == "proxy" or link.row:
         gap = 0.95 / max(0.001, abs(bx - ax))  # stop short of the shapes
         return [(ax + (bx - ax) * t, ay, az) for t in
@@ -495,6 +557,7 @@ class SceneView(tk.Canvas):
             self.itemconfigure(title, text=node.title.upper(), fill="#F0F0FF" if node.status != "off" else MUTED)
             self.itemconfigure(mark, fill=STATUS_COLOUR[node.status])
             self.itemconfigure(value, text=node.value)
+            self.itemconfigure(self._notes[node.key], text=node.note)
         self._style_eye()
         self._view_key = None   # a lock or the eye may have changed shape: place everything again
         self._move()
@@ -527,9 +590,11 @@ class SceneView(tk.Canvas):
         if not self.nodes:
             return
         self.delete("all")
-        low = any(n.kind == "vpn" for n in self.nodes)
-        self.configure(height=HEIGHT + (VPN_EXTRA if low else 0))
+        low = any(n.kind == "vpn" and not n.row for n in self.nodes)
+        two = any(n.line for n in self.nodes)
+        self.configure(height=HEIGHT + (SECOND_ROW if two else VPN_EXTRA if low else 0))
         self._edges = {}
+        self._notes: dict[str, int] = {}
         self._fills: dict[int, str] = {}
         self._view_key = None
         self._paths: dict = {}
@@ -566,7 +631,7 @@ class SceneView(tk.Canvas):
         self._order: list[str] = []        # shapes, farthest from the camera first
         for node in self.nodes:
             first = self.create_line(0, 0, 0, 0, state="hidden")   # marks where this shape's items begin
-            points, edges = shape(node.kind)
+            points, edges = shape(node.icon or node.kind)
             halos = [self.create_line(0, 0, 0, 0, width=4, capstyle="round", tags="halo") for _ in edges]
             lines = [self.create_line(0, 0, 0, 0, width=1, capstyle="round") for _ in edges]
             heart = []
@@ -577,6 +642,9 @@ class SceneView(tk.Canvas):
             mark = self.create_rectangle(0, 0, 0, 0, width=0, fill=STATUS_COLOUR[node.status])
             value = self.create_text(0, 0, text=node.value, font=VALUE, fill=MUTED, justify="center",
                                      anchor="n")
+            note = self.create_text(0, 0, text=node.note, font=VALUE, fill=MUTED, justify="center", anchor="n")
+            self._notes[node.key] = note
+            self.addtag_withtag(f"shape-{node.key}", note)
             self._edges[node.key] = [points, edges, list(zip(halos, lines)), title, (mark, value), node, heart]
             for item in (first, *halos, *lines, *heart, title, mark, value):
                 self.addtag_withtag(f"shape-{node.key}", item)
@@ -641,17 +709,26 @@ class SceneView(tk.Canvas):
             self.coords(cross[0], mx - 7, my - 7, mx + 7, my + 7)
             self.coords(cross[1], mx - 5, my + 7, mx + 5, my - 7)
             self._place_lock(self._locks[index], mx, my, link.lock)
-            self.coords(tag, mx, my - 30 if link.lane == "proxy" or link.row else my + 24)
+            # a row line's words sit in the clear band between the names and the shapes
+            if link.lane == "wrap":     # in the clear band above the first shape of the second row
+                bx, by, _ = see(where[link.b])
+                self.coords(tag, bx, ROW_WORDS_Y + (by - ORIGIN_Y))
+            elif link.lane == "proxy" or link.row:   # the band above its own row
+                self.coords(tag, mx, ROW_WORDS_Y + (my - ORIGIN_Y))
+            else:
+                self.coords(tag, mx, my + 24)
         for key, (points, edges, lines, title, (mark, value), node, heart) in \
                 (self._edges.items() if shapes or not still else []):
             ox, oy, oz = where[key]
             turn = 0.55 + self.clock * {"core": 0.28, "hop": 0.18, "net": 0.12}.get(node.kind, 0.0)
             if node.kind == "pc":
                 turn = 0.12
-            if node.kind == "vpn":
+            if node.kind in ("vpn", "tun"):
                 turn = 0.3
             if node.status == "off":
                 turn = 0.12 if node.kind == "pc" else 0.6
+            if node.icon:
+                turn = 0.3   # a machine picture has a front: it does not spin
             c, s = math.cos(turn), math.sin(turn)
             flat = [see((ox + x * c - z * s, oy + y, oz + x * s + z * c)) for x, y, z in points]
             colour = {"off": IDLE, "unknown": MAP_WAIT, "bad": MAP_BAD}.get(node.status, PURPLE)
@@ -682,9 +759,11 @@ class SceneView(tk.Canvas):
                 if node.eye:
                     self._place_eye(self.bbox(title)[2] + 20, low + 52)
                 continue
-            self.coords(title, x, 22)  # every name on one straight line
-            self.coords(value, x, 33)
-            self.coords(mark, x - 9, 52, x + 9, 54)
+            drop = see((ox, oy, oz))[1] - ORIGIN_Y if node.line else 0
+            self.coords(title, x, NAMES_Y + drop)  # every name in a row on one straight line
+            self.coords(value, x, NAMES_Y + 9 + drop)
+            self.coords(mark, x - 9, NAMES_Y + 27 + drop, x + 9, NAMES_Y + 29 + drop)
+            self.coords(self._notes[key], x, see((ox, oy, oz))[1] + NOTE_BELOW)
         if not still:   # only a change of view can change which shape is nearer
             self._stack_shapes({key: see(where[key])[2] for key in self._edges})
         self._move_dots(paths)
@@ -781,8 +860,14 @@ class SceneView(tk.Canvas):
         self.itemconfigure(query, state="normal" if state == "unknown" else "hidden")
 
     def _place_lock(self, items: list[int], x: float, y: float, state: str) -> None:
-        points = self._lock_points(x, y, state)
         back, shackle, body, query = items
+        if state == "local":   # a little screen on a stand
+            self.coords(back, x - 12, y - 12, x + 13, y + 12)
+            self.coords(body, x - 8, y - 7, x + 9, y + 4)
+            self.coords(shackle, x, y + 4, x, y + 8, x - 5, y + 8, x + 6, y + 8)
+            self.coords(query, x, y + 3)
+            return
+        points = self._lock_points(x, y, state)
         self.coords(back, *points["back"])
         self.coords(shackle, *points["shackle"])
         self.coords(body, *points["body"])
@@ -910,6 +995,6 @@ class SceneView(tk.Canvas):
                 total[link.lane] = (link.down, link.up, link.count)
         names = {"proxy": "Through your route", "direct": "Through Droxy, skipping your route"}
         key = "\nPadlocks:  closed = encrypted on that step    open = can be seen    red open = " \
-              "unencrypted traffic now    ? = not proven"
+              "unencrypted traffic now    ? = not proven    computer = stays on this PC"
         return "     ".join(f"{names[name]}: {c} open, ↓ {human_bytes(d)}/s ↑ {human_bytes(u)}/s"
                             for name, (d, u, c) in total.items()) + key

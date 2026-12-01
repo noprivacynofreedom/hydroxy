@@ -114,7 +114,23 @@ def settings_state(app) -> str:
     return repr(((app.live.ip or {}).get("warp"), app.data.get("mullvad"), app.data.get("mullvad_lan")))
 
 
+def _start_card(app) -> None:
+    card = _section(app, "When Droxy starts")
+    row = tk.Frame(card, bg=CARD)
+    row.pack(fill="x")
+    label(row, "Turn the Windows proxy on", FG, SMALL, width=28).pack(side="left")
+    on = app.saved["proxy_on_start"]
+    app.start_proxy_btn = button(row, "On" if on else "Off", lambda: app.set_proxy_on_start(not on))
+    app.start_proxy_btn.configure(bg=ACCENT if on else HOVER, pady=3)
+    app.start_proxy_btn.pack(side="left")
+    label(card, "On: once its core passes the health check, Droxy points Windows at itself without asking. It "
+                "leaves another program's proxy alone. Off: Droxy asks first. Exit always turns it off again. "
+                "Droxy also comes back with your window, page, map view and routing mode; it asks before "
+                "reconnecting the VPN.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))
+
+
 def settings_view(app) -> None:
+    _start_card(app)
     _vpn_card(app)
     _icon_card(app)
 
@@ -366,6 +382,18 @@ def _buttons(win, body, row: int, save) -> None:
     win.bind("<Return>", lambda e: save())
 
 
+def _machine_box(body, old: dict | None) -> ttk.Combobox:
+    box = ttk.Combobox(body, values=list(routing.MACHINES.values()), state="readonly", width=31)
+    box.set(routing.MACHINES[(old or {}).get("icon", "")])
+    return box
+
+
+def _machine_chosen(box: ttk.Combobox) -> dict:
+    """{"icon": key}, or nothing when not set."""
+    key = next((k for k, words in routing.MACHINES.items() if words == box.get()), "")
+    return {"icon": key} if key else {}
+
+
 def _server_dialog(app, data: dict, old: dict | None = None) -> None:
     win, body = _dialog(app, "Edit server" if old else "Add server")
     name = _entry(body, old["name"] if old else "")
@@ -373,21 +401,26 @@ def _server_dialog(app, data: dict, old: dict | None = None) -> None:
     kind.set(old["type"] if old else "socks5")
     host = _entry(body, old["server"] if old else "")
     port = _entry(body, str(old["port"]) if old else "")
-    for row, (text, widget) in enumerate([("Name", name), ("Type", kind), ("Address", host), ("Port", port)]):
+    machine = _machine_box(body, old)
+    for row, (text, widget) in enumerate([("Name", name), ("Type", kind), ("Address", host), ("Port", port),
+                                          ("Machine (map picture)", machine)]):
         _field(body, row, text, widget)
-    label(body, "Servers that need a password are not supported yet.", MUTED, SMALL).grid(row=4, column=0, columnspan=2, sticky="w")
+    label(body, "Servers that need a password are not supported yet. Machine only changes the picture. A Windows "
+                "PC still has to run the proxy type above: Remote Desktop itself cannot carry it.", MUTED, SMALL,
+          wraplength=380).grid(row=5, column=0, columnspan=2, sticky="w")
 
     def save():
         def change():
             number = port.get().strip()
             if not number.isdigit():
                 raise ValueError("Port must be a number from 1 to 65535.")
-            server = {"name": name.get().strip(), "type": kind.get(), "server": host.get().strip(), "port": int(number)}
+            server = {"name": name.get().strip(), "type": kind.get(), "server": host.get().strip(), "port": int(number),
+                      **_machine_chosen(machine)}
             return routing.put_server(data, server, old["name"] if old else "")
         if _commit(app, change):
             win.destroy()
 
-    _buttons(win, body, 5, save)
+    _buttons(win, body, 6, save)
     name.focus_set()
 
 
@@ -427,13 +460,17 @@ def _rename_dialog(app, data: dict, old: dict) -> None:
     win, body = _dialog(app, "Rename WireGuard server")
     name = _entry(body, old["name"])
     _field(body, 0, "Name", name)
+    machine = _machine_box(body, old)
+    _field(body, 3, "Machine (map picture)", machine)
     label(body, "To change anything else, import the new .conf file.", MUTED, SMALL).grid(row=1, column=0, columnspan=2, sticky="w")
 
     def save():
-        if _commit(app, lambda: routing.put_server(data, {**old, "name": name.get().strip()}, old["name"])):
+        kept = {key: value for key, value in old.items() if key != "icon"}
+        changed = {**kept, "name": name.get().strip(), **_machine_chosen(machine)}
+        if _commit(app, lambda: routing.put_server(data, changed, old["name"])):
             win.destroy()
 
-    _buttons(win, body, 2, save)
+    _buttons(win, body, 4, save)
     name.focus_set()
 
 

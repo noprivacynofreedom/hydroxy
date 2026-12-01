@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, home, modes, routing, services, startup, tray, vpn, vpnview
+from . import actions, editor, home, modes, routing, services, startup, state, tray, vpn, vpnview
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -41,6 +41,8 @@ SUPERVISE_MS = 5_000  # core health and restart checks: local port test only
 POLL_MS = 50
 LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished jobs
 SETTLE_MS = 150  # a resize counts as finished after this long without a new size
+RESTORE_MS = 500      # at launch: look again this often until the core is healthy
+RESTORE_TRIES = 120   # a minute, then give up and change nothing
 LIVE_MS = 1_000       # dashboard numbers: asks only Droxy's own core, on this PC
 LIVE_TABS = ("home", "connections")
 
@@ -101,6 +103,13 @@ class App(tk.Tk):
         self.proxy_state: tuple[bool, str] = (False, "")
         self._settle: str | None = None  # waiting for a resize to finish
         self._page_fitted, self._page_width, self._fitted_width = False, 1, 0
+        self.saved = state.load(cfg.data_dir)   # how Droxy was left
+        self.map_view = self.saved["map_view"]  # which map layout is picked
+        self.tab_restored = self.saved["tab"]
+        # True once launch has put things back (or there is nothing to put back): only then is the
+        # connection in use saved over the one from last time
+        self._restored = False
+        self._restore_tries = 0
         self.vpn_shown: set[str] = set()  # which VPN locations are revealed; nothing is until asked
         self.jobs: queue.Queue = queue.Queue()
         self.busy: set[str] = set()
@@ -297,6 +306,103 @@ class App(tk.Tk):
         self.footer.configure(text=text)
         self.refresh_local()
         self.render()
+        self.after(RESTORE_MS, self._restore_tick)
+
+    # ---------- coming back as it was left ----------
+    def restore_window(self) -> None:
+        """Window size and place, and the page that was open. Called once, before the window is shown."""
+        found = self.saved["geometry"]
+        if found:
+            size, _, place = found.partition("+")
+            x, _, y = place.partition("+")
+            on_screen = x.isdigit() and y.isdigit() and int(x) < self.winfo_screenwidth() - 100 \
+                and int(y) < self.winfo_screenheight() - 100
+            self.geometry(found if on_screen else size.split("-")[0])   # never come back off screen
+        if self.saved["zoomed"]:
+            self.state("zoomed")
+        self.live.auto_ping = self.saved["auto_ping"]
+        if self.saved["tab"] != self.tab:
+            self.show_tab(self.saved["tab"])
+
+    def remember(self) -> None:
+        """Save how things are now, when something changed."""
+        now = dict(self.saved)
+        if self.state() == "normal":
+            now["geometry"] = self.geometry()
+        if self.state() in ("normal", "zoomed"):
+            now["zoomed"] = self.state() == "zoomed"
+        now.update(tab=self.tab if self.tab in state.TABS else now["tab"], map_view=self.map_view,
+                   auto_ping=self.live.auto_ping)
+        if self._restored:
+            if self.core.running and self.live.mode in ("rule", "global", "direct"):
+                now["mode"] = self.live.mode
+            now["connection"] = self.connection_mode() or now["connection"]
+        if now != self.saved or not (Path(self.cfg.data_dir) / state.FILE).exists():
+            self.saved = now
+            self._write_state()
+
+    def _write_state(self) -> None:
+        try:
+            state.save(self.cfg.data_dir, self.saved)
+        except OSError:
+            self.footer.configure(text="Droxy could not save how it was left.")
+
+    def set_proxy_on_start(self, on: bool) -> None:
+        self.saved["proxy_on_start"] = on
+        self._write_state()
+        self.shown = None
+        self.render()
+
+    def _restore_tick(self) -> None:
+        if self._restored or self._restore_tries >= RESTORE_TRIES:
+            self._restored = True
+            return
+        self._restore_tries += 1
+        self.restore_last_state()
+        if not self._restored:
+            self.after(RESTORE_MS, self._restore_tick)
+
+    def restore_last_state(self) -> None:
+        """Once per launch, and only after Droxy's own core is healthy, so Windows is never pointed at
+        something that cannot carry it. The proxy follows the owner's "turn on at start" switch; the VPN is
+        only reconnected after a yes, and nothing is ever disconnected to match the past."""
+        if self._restored or not self.core.health_ok():
+            return
+        vpn_state = self.data.get("mullvad")
+        if self.cfg.mullvad_enabled and vpn_state not in ("connected", "disconnected"):
+            return   # the VPN's state is not known yet
+        view = self.view if isinstance(self.view, home.HomeView) else None
+        wanted_mode = self.saved["mode"]
+        if wanted_mode and self.live.mode and wanted_mode != self.live.mode:
+            if view:
+                view.set_mode(wanted_mode)
+            else:
+                self._restore_mode(wanted_mode)
+        self._restored = True
+        last = self.saved["connection"]
+        self._read_proxy()
+        enabled, server = self.proxy_state
+        if self.saved["proxy_on_start"]:
+            if enabled and server != f"127.0.0.1:{self.cfg.clash_mixed_port}":
+                self.footer.configure(text="Windows is set to another proxy, so Droxy left it as it is.")
+            elif not enabled:
+                result = actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.cfg)
+                self._read_proxy()
+                self.footer.configure(text="Windows proxy turned on at start (you can switch this off in Settings)."
+                                      if result.get("ok") else f"The proxy was not turned on: {result.get('message')}")
+        elif last in ("proxy", "both") and not enabled:
+            self.set_connection_mode("proxy" if last == "proxy" else "both")   # it asks before changing anything
+            return
+        if last in ("vpn", "both") and vpn_state == "disconnected" and messagebox.askokcancel(
+                "Reconnect the VPN?", "The VPN was connected when you last used Droxy. Connect it now?"):
+            self._run("vpn-change", lambda: vpn.run(vpn.command("connect")), lambda _result: self.refresh_local())
+        self.render()
+
+    def _restore_mode(self, mode: str) -> None:
+        """The saved routing mode, when the Overview page is not the one open."""
+        controller, route = self.core.controller, self.live.route
+        if controller:
+            self._run("mode", lambda: controller.set_mode(mode, route), lambda _: None)
 
     # ---------- tray, closing and exiting ----------
     def enable_tray(self) -> bool:
@@ -319,6 +425,7 @@ class App(tk.Tk):
 
     def close(self) -> None:
         """The X button. Droxy and its core keep running; only the window is hidden."""
+        self.remember()
         if self.tray is None or not self.tray.ok:
             # Without a tray icon a hidden window could never be reached again.
             if messagebox.askokcancel("Close Droxy", "The tray icon is not available. Exit Droxy and stop its core?"):
@@ -355,6 +462,7 @@ class App(tk.Tk):
 
     def exit_app(self) -> None:
         """A real exit: stop the core Droxy started, and never leave Windows pointing at it."""
+        self.remember()   # before the proxy is turned off, so next time knows it was on
         ours = self._proxy_points_here()
         self.core.stop()
         if ours:
@@ -379,6 +487,7 @@ class App(tk.Tk):
         return True
 
     def _supervise_tick(self) -> None:
+        self.remember()
         msg = self.core.supervise()
         if msg:
             self.footer.configure(text=msg)
@@ -903,6 +1012,7 @@ def main() -> int:
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
     window.enable_tray()
+    window.restore_window()
     window.run_startup()
     try:
         window.mainloop()

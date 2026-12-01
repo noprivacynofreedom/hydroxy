@@ -23,10 +23,13 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 ## Screens
 
 - **Overview:** the route in use, a live 3D map that follows the Windows proxy switch, explains each line in
-  use, shows padlocks per step and shows VPN shields (two for multihop) only while the VPN is connected
+  use, shows padlocks per step, shows VPN shields (two for multihop) only while the VPN is connected, and
+  has a layout for each setup (Auto, or pick one to preview, TUN included)
   (VPN locations on the VPN tab stay hidden until you click the eye), **Connect with** (Proxy only, VPN only, VPN + Proxy, Off),
   system proxy and My rules / All via (your route) / Skip route, each explained on screen, graphs, website tests, exit IP (hidden until Reveal), and who can
   see what.
+- **Machine pictures:** when adding or editing a server you can mark it as a Raspberry Pi, Windows PC (Remote
+  Desktop), Server or Cloud. This only changes the map. Routes with three or more servers get a numbered chain map.
 - **Route:** a live map of rules and destinations, plus servers, WireGuard import, multihop chains, route rules,
   direct rules and the plain-web block. Press **Apply** to restart the core with rule changes.
 - **VPN:** connect, disconnect, locations, multihop, protection settings and programs that skip the VPN.

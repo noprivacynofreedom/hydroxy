@@ -8,7 +8,7 @@ from tests.test_map_layout import SCENES, build
 
 class LookTests(unittest.TestCase):
     def test_working_lines_are_bright_and_unmarked(self):
-        for status, colour in (("ok", scene.MAP_OK), ("warn", scene.MAP_WARN), ("vpn", scene.VIOLET)):
+        for status, colour in (("ok", scene.MAP_OK), ("warn", scene.MAP_WARN), ("vpn", scene.MAP_OK)):
             self.assertEqual(scene.line_look(status), (colour, None))
 
     def test_broken_is_faded_with_a_red_slash_and_unused_with_a_grey_one(self):

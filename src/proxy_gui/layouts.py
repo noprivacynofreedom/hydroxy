@@ -1,0 +1,181 @@
+"""One map layout per setup. Pure functions: what to draw for each view.
+
+Auto shows what Droxy detects. A picked view that is not the current setup is a preview: it shows the order
+only, with no results, padlocks, traffic or server names, so it can never be mistaken for what is happening.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+
+from .scene import Link, Node, build_state
+
+VIEWS = {"auto": "Auto", "both": "VPN + Proxy", "proxy": "Proxy only", "vpn": "VPN only", "off": "Off",
+         "chain": "Chain", "tun": "TUN"}
+CHAIN_AUTO = 3       # servers from which Auto draws the chain layout
+ONE_ROW = 5          # shapes that fit on one row with lines you can see between them
+SHORT = {"local": "stays on PC", "locked": "encrypted", "open": "can be seen", "plain": "unencrypted",
+         "unknown": "not proven", "": "not in use"}
+TYPE_WORDS = {"socks5": "SOCKS5", "http": "HTTP", "wireguard": "WireGuard"}
+MACHINE_WORDS = {"pi": "Raspberry Pi", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
+
+
+def current(proxy_ours: bool, vpn_connected: bool) -> str:
+    """The layout for how this PC is set right now."""
+    if proxy_ours:
+        return "both" if vpn_connected else "proxy"
+    return "vpn" if vpn_connected else "off"
+
+
+def shown(choice: str, now: str) -> tuple[str, bool]:
+    """(layout to draw, is it only a preview). TUN is not built, so it is never the current setup."""
+    if choice == "auto":
+        return now, False
+    return choice, choice != now
+
+
+def for_route(layout: str, hops: int) -> str:
+    """Auto's choice once the route is known: a long chain gets its own layout."""
+    return "chain" if layout in ("both", "proxy") and hops >= CHAIN_AUTO else layout
+
+
+def machines(setup: dict | None, hops: list[str]) -> list[tuple[str, str]]:
+    """(icon, caption) per server. UDP gets to a server only if it and all before it are WireGuard."""
+    servers = {s["name"]: s for s in (setup or {}).get("servers", [])}
+    out, udp = [], True
+    for name in hops:
+        server = servers.get(name)
+        if server is None:
+            out.append(("", ""))
+            udp = False
+            continue
+        udp = udp and server["type"] == "wireguard"
+        icon = server.get("icon", "")
+        kind = f"{TYPE_WORDS.get(server['type'], server['type'])} · {'UDP' if udp else 'no UDP'}"
+        out.append((icon, f"{MACHINE_WORDS[icon]}\n{kind}" if icon else kind))
+    return out
+
+
+def with_machines(nodes: list[Node], found: list[tuple[str, str]]) -> list[Node]:
+    """Give the servers in any layout their machine pictures."""
+    out = []
+    for node in nodes:
+        if node.kind == "hop":
+            index = int(node.key[3:])
+            if index < len(found):
+                node = replace(node, icon=found[index][0], note=found[index][1] if found[index][0] else "")
+        out.append(node)
+    return out
+
+
+def _wrap(nodes: list[Node], links: list[Link]) -> tuple[list[Node], list[Link]]:
+    if len(nodes) <= ONE_ROW:
+        return nodes, links
+    first = (len(nodes) + 1) // 2
+    nodes = [replace(node, line=int(index >= first)) for index, node in enumerate(nodes)]
+    links = [replace(link, lane="wrap") if index == first - 1 else link for index, link in enumerate(links)]
+    return nodes, links
+
+
+def chain(running: bool, state, hops: list[str], tags: dict, found: list[tuple[str, str]],
+          **options) -> tuple[list[Node], list[Link], list[str]]:
+    """The route as numbered steps, from the same evidence as every other view.
+    Returns nodes, links and the full words for each step."""
+    nodes, links = build_state(running, state, hops, tags, pc_path="droxy",
+                               first_down=options.get("first_down", False))
+    links = [link for link in links if link.lane == "proxy"]
+    nodes = with_machines(nodes, found)
+    nodes = [replace(node, note=found[int(node.key[3:])][1]) if node.kind == "hop" and int(node.key[3:]) < len(found)
+             else node for node in nodes]
+    titles = {node.key: node.title for node in nodes}
+    steps, numbered = [], []
+    for number, link in enumerate(links, 1):
+        short = "broken" if link.status == "bad" else SHORT.get(link.lock, "not proven")
+        full = link.tag.replace("\n", ", ").lower() if link.tag else short
+        steps.append(f"{number}  {titles[link.a]} → {titles[link.b]}: {full}")
+        numbered.append(replace(link, tag=f"STEP {number}\n{short}"))
+    nodes, numbered = _wrap(nodes, numbered)
+    return nodes, numbered, steps
+
+
+def live(layout: str, running: bool, state, hops: list[str], tags: dict, droxy_in_use: bool = False,
+         **options) -> tuple[list[Node], list[Link]]:
+    """The current setup. options are build_state's (pc_path, vpn, eye, recent_direct, first_down)."""
+    lanes = state.meter.lanes if running else {}
+    in_use = droxy_in_use or any(lanes.get(lane, (0, 0, 0))[2] for lane in ("proxy", "direct"))
+    if layout in ("both", "proxy") or in_use or options.get("pc_path") == "broken":
+        return build_state(running, state, hops, tags, **options)
+    pc, net = Node("pc", "pc", "This PC", "", "ok"), Node("net", "net", "Internet", "", "ok")
+    other = options.get("pc_path") == "other"
+    if layout == "off":
+        words = ("WINDOWS USES ANOTHER PROXY\napps are sent there instead" if other
+                 else "WINDOWS PROXY IS OFF\nyour PC connects normally")
+        return [pc, net], [Link("pc", "net", "bypass", "warn", tag=words, tag_state="seen", lock="open", row=True)]
+    vpn = options.get("vpn") or True
+    found = [("VPN", "connected")] if vpn is True else list(vpn)
+    eye = options.get("eye", "")
+    ids = [f"vpn{index + 1}" if index else "vpn" for index in range(len(found))]
+    servers = [Node(key, "vpn", title, value, "ok", eye if index == len(found) - 1 else "", row=True)
+               for index, (key, (title, value)) in enumerate(zip(ids, found))]
+    first = ("WINDOWS USES ANOTHER PROXY\nthe VPN is also connected" if other
+             else "YOUR PC IS USING THE VPN\nWindows proxy is off")
+    words = [(first, "hidden", "locked")]
+    words += [("MULTIHOP\nentry passes to exit", "unknown", "locked")] * (len(servers) - 1)
+    words.append(("VPN TUNNEL\nsites see the VPN's address", "unknown", "open"))
+    path = ["pc", *ids, "net"]
+    links = [Link(a, b, "vpn", "vpn", tag=tag, tag_state=colour, lock=lock, row=True)
+             for (a, b), (tag, colour, lock) in zip(zip(path, path[1:]), words)]
+    return [pc, *servers, net], links
+
+
+def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node], list[Link]]:
+    """The order traffic would take in a setup that is not in use. Every line is plain grey."""
+    def node(key, kind, title, row=False):
+        return Node(key, kind, title, "", "unknown", row=row)
+
+    def line(a, b, lane, tag="", row=False):
+        return Link(a, b, lane, "unknown", tag=tag, tag_state="unknown" if tag else "", row=row)
+
+    pc, net = node("pc", "pc", "This PC"), node("net", "net", "Internet")
+    titles = ["VPN entry", "VPN exit"] if vpn_hops > 1 else ["VPN"]
+    ids = ["vpn", "vpn2"][:len(titles)]
+    if layout == "off":
+        return [pc, net], [line("pc", "net", "bypass", "STRAIGHT OUT\nno proxy, no VPN", row=True)]
+    if layout == "vpn":
+        servers = [node(key, "vpn", title, row=True) for key, title in zip(ids, titles)]
+        path = ["pc", *ids, "net"]
+        words = ["EVERYTHING\ninto the VPN"] + ["MULTIHOP"] * (len(ids) - 1) + ["VPN TUNNEL"]
+        links = [line(a, b, "vpn", tag, row=True) for (a, b), tag in zip(zip(path, path[1:]), words)]
+        return [pc, *servers, net], links
+    if layout == "chain":
+        names = hops if len(hops) > 1 else ["Server 1", "Server 2", "Server 3"]
+        nodes = [pc, node("core", "core", "Droxy"),
+                 *[node(f"hop{index}", "hop", name) for index, name in enumerate(names)], net]
+        links = [line(a.key, b.key, "proxy", f"STEP {number}")
+                 for number, (a, b) in enumerate(zip(nodes, nodes[1:]), 1)]
+        return _wrap(nodes, links)
+    hop_nodes = [node(f"hop{index}", "hop", name) for index, name in enumerate(hops)]
+    droxy = node("core", "core", "Droxy")
+    row = ["core", *[n.key for n in hop_nodes], "net"]
+    onward = [line(a, b, "proxy") for a, b in zip(row, row[1:])] if hops else []
+    if onward:
+        onward = [line(a, b, "proxy", "YOUR ROUTE" if index == 0 else "ONWARD")
+                  for index, (a, b) in enumerate(zip(row, row[1:]))]
+    straight = "DIRECT LIST\nskips your route"
+    if layout == "tun":
+        nodes = [node("pc", "pc", "All apps"), node("tun", "tun", "TUN"), droxy, *hop_nodes, net]
+        links = [line("pc", "tun", "proxy", "ALL CAPTURED"), line("tun", "core", "proxy", "NOT BUILT YET")]
+        links += onward or [line("core", "net", "proxy", "STRAIGHT OUT")]
+        if hops:
+            links.append(line("core", "net", "direct", straight))
+        return nodes, links
+    links = [line("pc", "core", "proxy", "PROXY APPS")] + onward
+    nodes = [pc, droxy, *hop_nodes, net]
+    if layout == "proxy":
+        links.append(line("core", "net", "direct", straight if hops else "NO ROUTE\nstraight out"))
+        return nodes, links
+    # VPN + Proxy: the master order, the VPN underneath the route
+    links.append(line("pc", ids[0], "vpn", "OTHER APPS\nuse the VPN"))
+    links += [line(a, b, "vpn", "MULTIHOP") for a, b in zip(ids, ids[1:])]
+    links.append(line(ids[-1], "net", "vpn", "VPN TUNNEL"))
+    links.append(Link("core", ids[0], "direct", "unknown"))
+    return nodes + [node(key, "vpn", title) for key, title in zip(ids, titles)], links

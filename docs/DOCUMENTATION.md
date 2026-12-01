@@ -267,6 +267,27 @@ The Overview exit IP, country and data centre stay behind their own Reveal butto
 - **Envelopes need a road in every setup:** with route DIRECT and the VPN on they follow Droxy → shields →
   Internet (before 2 December's fix they were not drawn at all there). The request list sits directly under
   the map; the legend and the connection help have their own lines so a narrow window does not cut them off.
+- **Map layouts** (`layouts.py`, [design](superpowers/specs/2026-12-02-map-layouts-design.md)): Auto picks VPN +
+  Proxy, Proxy only, VPN only or Off from what Droxy detects; a picker previews any of them and TUN. A view that
+  is not current says PREVIEW ONLY and shows no results, padlocks, traffic or server names. Picking a view
+  changes no setting. In VPN only and Off, Droxy appears while something uses it.
+- VPN lines are green while the VPN reports connected (reported, not tested). The step into Droxy has a blue
+  computer mark, "Stays on this PC". Row line words sit in a band above the shapes; the map is 266 px (360 with
+  the VPN underneath), 22 px taller than the short version, so shapes no longer cover words.
+- **Chain layout and machine icons** ([design](superpowers/specs/2026-12-02-chain-layout-design.md)): Auto uses
+  the chain layout from three servers; six or more shapes wrap to a second row. Steps are numbered with a short
+  status; full words are listed under the map. It leaves out straight-out and VPN traffic and says so. A server
+  can be marked Raspberry Pi, Windows PC (Remote Desktop), Server or Cloud (`routing.MACHINES`, `icon` in
+  `routing.json`, removed before the core config). Picture only; Droxy does not detect machines. App-added
+  server types are still SOCKS5, HTTP and imported WireGuard.
+- Layout checks also require: no connection line through words, and no line between shapes under 44 px.
+- **Coming back as it was left** (`state.py`, `data/state.json`): window size and place, maximised, page, map
+  view, auto ping, routing mode and the last connection setup. Restored once per launch, only after Droxy's core
+  passes its health check; given up after about a minute otherwise.
+- **Turn the Windows proxy on at start** (Settings, **on by default**, owner's request of 2 December: "proxy
+  should start for me default on"). This is the one Windows change Droxy makes without a question. It never
+  replaces another proxy. Off: Droxy asks, and only if the proxy was on last time. Exit still turns the proxy
+  off. Reconnecting the VPN always asks; Droxy never disconnects it to match the past.
 - **Lines (owner's request):** each step is one solid 2 px line, no glow or dots. Lower paths run down, across
   and up (`scene.screen_route`), because Tk does not smooth slanted lines. `scene.line_look`: green works,
   amber partly or going round, violet VPN, grey not tested; faded with a red slash = failed; faded with a grey

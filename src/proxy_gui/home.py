@@ -12,7 +12,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, api, exposure, modes, routing, scene, vpn, vpnview
+from . import actions, activity, api, exposure, layouts, modes, routing, scene, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -71,7 +71,9 @@ class LiveState:
 
     def forget(self) -> None:
         """The core stopped or restarted: old results no longer describe anything."""
+        auto_ping = self.auto_ping   # a switch you set, not a result
         self.__init__()
+        self.auto_ping = auto_ping
 
     @property
     def group(self) -> str:
@@ -149,6 +151,7 @@ class HomeView:
         self._signature: dict[str, str] = {}
         self.hover_x: int | None = None
         self._direct_seen = float("-inf")
+        self._droxy_seen = float("-inf")
         self._routes(app.inner)           # the proxy in use comes first
         self._path()
         left, right = self._columns()
@@ -242,10 +245,13 @@ class HomeView:
         self.motion_btn.configure(pady=2)
         self.motion_btn.pack(side="right")
         self._controls(card)
+        self._view_picker(card)
         self.scene = scene.SceneView(card)
         self.scene.pack(fill="x", pady=(8, 4))
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
+        self.chain_steps = label(card, "", MUTED, SMALL)
+        self.chain_steps.pack(anchor="w")
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -254,6 +260,28 @@ class HomeView:
         self.legend = tk.Canvas(foot, height=18, bg=CARD, highlightthickness=0)
         self.legend.pack(anchor="w")
         self._draw_key(self.legend)
+
+    def _view_picker(self, card):
+        """Which layout the map draws. Picking one only changes the picture, never the connection."""
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", pady=(8, 0))
+        label(row, "Map view", FG, BOLD).pack(side="left", padx=(0, 10))
+        self.view_btns = {}
+        for key, title in layouts.VIEWS.items():
+            b = button(row, title, lambda k=key: self._pick_view(k))
+            b.configure(pady=2)
+            b.pack(side="left", padx=1)
+            self.view_btns[key] = b
+        self.preview_note = label(card, "", WARN, SMALL)
+        self.preview_note.pack(anchor="w")
+
+    def _pick_view(self, key: str):
+        self.app.map_view = key
+        self.app.render()
+
+    def _now_layout(self) -> str:
+        vpn = self.app.data.get("mullvad") == "connected"
+        return layouts.current(self._proxy_is_ours(), vpn)
 
     def _draw_key(self, c):
         """The legend is drawn with the same marks the map uses."""
@@ -577,6 +605,8 @@ class HomeView:
         return request.mapped and request.route == self._map_route()
 
     def _flights(self) -> list:
+        if self.preview_note.cget("text"):
+            return []
         log = self.app.live.activity
         now = log.clock()
         found = (activity.flight(r, now) for r in log.recent() if self._on_map(r))
@@ -921,10 +951,48 @@ class HomeView:
         self.scene.on_eye = self._toggle_map_eye
         self.scene.flights = self._flights
         self._draw_activity()
-        self.scene.show(*scene.build_state(
-            running, live, hops, exposure.link_tags(self._facts()), pc_path=self._pc_path(running),
-            vpn=self._vpn_shields(), first_down=self._tunnel_down(), recent_direct=time.monotonic() - self._direct_seen < DIRECT_STAYS_S,
-            eye="shown" if "map" in self.app.vpn_shown else "hidden"))
+        now = layouts.for_route(self._now_layout(), len(hops))
+        view, previewing = layouts.shown(self.app.map_view, now)
+        if self.app.map_view == "chain" and running and len(hops) > 1 \
+                and self._now_layout() in ("both", "proxy"):
+            view, previewing = "chain", False     # the route in use is a chain: show it live
+        self.chain_steps.configure(text="")
+        for key, b in self.view_btns.items():
+            b.configure(bg=ACCENT if key == self.app.map_view else HOVER,
+                        text=f"Auto: {layouts.VIEWS[now]}" if key == "auto" else layouts.VIEWS[key])
+        if previewing:
+            why = ("TUN is not built yet: this is the planned order." if view == "tun"
+                   else f"You are on {layouts.VIEWS[now]}.")
+            self.preview_note.configure(text=f"PREVIEW ONLY, not your current connection. {why}")
+            vpn_state = self.app.extra.get("vpn") or {}
+            shown_hops = self._hops() if running else ["Route"]
+            if view == "chain" and len(shown_hops) < 2:
+                saved = (self._saved_setup() or {}).get("chains", [])
+                shown_hops = list(saved[0]["hops"]) if saved else []
+            self.scene.show(*layouts.preview(view, shown_hops,
+                                             2 if vpn_state.get("multihop") == "on" else 1))
+            self.lane_text.configure(text="Preview: order only. No live results or traffic.")
+            return
+        self.preview_note.configure(text="")
+        if self._flights():
+            self._droxy_seen = time.monotonic()
+        recent = time.monotonic() - self._droxy_seen < DIRECT_STAYS_S
+        found = layouts.machines(self._saved_setup(), hops)
+        if view == "chain":
+            nodes, links, steps = layouts.chain(running, live, hops, exposure.link_tags(self._facts()), found,
+                                                first_down=self._tunnel_down())
+            self.scene.show(nodes, links)
+            vpn_on = "on" if self.app.data.get("mullvad") == "connected" else "off"
+            self.chain_steps.configure(text="\n".join(steps) + "\nThis view draws your chain only: not "
+                                       f"straight-out traffic or the VPN (the VPN is {vpn_on}).")
+            self.lane_text.configure(text=self.scene.summary())
+            return
+        nodes, links = layouts.live(
+            view, running, live, hops, exposure.link_tags(self._facts()), droxy_in_use=recent,
+            pc_path=self._pc_path(running), vpn=self._vpn_shields(), first_down=self._tunnel_down(),
+            recent_direct=time.monotonic() - self._direct_seen < DIRECT_STAYS_S,
+            eye="shown" if "map" in self.app.vpn_shown else "hidden")
+        self.scene.show(layouts.with_machines(nodes, found), links)
         self.lane_text.configure(text=self.scene.summary() if running else "Start the core to bring the map to life.")
 
     def _pc_path(self, running: bool) -> str:

@@ -123,7 +123,7 @@ class PadlockTests(unittest.TestCase):
     def test_proven_steps_are_locked(self):
         found = self.locks()
         self.assertEqual((found[("core", "hop0")], found[("hop0", "net")]), ("locked", "locked"))
-        self.assertEqual(found[("pc", "core")], "")   # inside this PC: no claim either way
+        self.assertEqual(found[("pc", "core")], "local")   # inside this PC: its own mark, no padlock claim
 
     def test_no_evidence_is_never_a_closed_lock(self):
         found = self.locks(ssh_leg=False, warp="")
