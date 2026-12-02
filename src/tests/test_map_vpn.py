@@ -59,7 +59,7 @@ class VpnShapeTests(unittest.TestCase):
     def test_a_stopped_droxy_stays_red_with_the_vpn_on(self):
         _, links = state(pc_path="broken", vpn=True)
         self.assertEqual(links[("pc", "vpn")].status, "bad")
-        self.assertIn("STOPPED DROXY", links[("pc", "vpn")].tag)
+        self.assertIn("STOPPED DOXY", links[("pc", "vpn")].tag)
 
     def test_every_new_line_of_words_is_short_enough(self):
         for path in ("droxy", "normal", "other", "broken"):

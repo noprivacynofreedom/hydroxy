@@ -74,9 +74,19 @@ class TunSceneTests(unittest.TestCase):
         self.assertEqual(len(links), 5)
 
 
+def with_addresses(state, hops=("PI-WARP",)):
+    from proxy_gui import addresses
+    nodes, links = scene(state, hops)
+    found = addresses.address_map(pc="192.168.100.200", core_port=7897,
+                                  hops=[("192.168.100.100", "1082")] * len(hops), exit_ip="255.255.255.255")
+    return addresses.apply(nodes, found), links
+
+
 class TunFitsTests(test_map_layout.LayoutTests):
     scenes = {f"tun {state}": (lambda s=state: scene(s)) for state in STATES}
     scenes["tun chain"] = lambda: scene("on", ("PI-DIRECT", "PI-WARP"))
+    scenes["tun with addresses"] = lambda: with_addresses("on")
+    scenes["tun chain with addresses"] = lambda: with_addresses("on", ("PI-DIRECT", "PI-WARP"))
 
 
 class TunWindowTests(test_home.DashboardTests):

@@ -103,13 +103,13 @@ def path_status(running: bool, live) -> str:
 BYPASS = {  # how this PC connects when Windows is not sending it to Doxy: (status, words, tag colour)
     "normal": ("warn", "WINDOWS PROXY IS OFF\nyour route is not applied", "seen"),
     "other": ("warn", "WINDOWS USES ANOTHER PROXY\napps are sent there instead", "seen"),
-    "broken": ("bad", "PROXY POINTS AT STOPPED DROXY\napps using it have no internet", "readable"),
+    "broken": ("bad", "PROXY POINTS AT STOPPED DOXY\napps using it have no internet", "readable"),
 }
 VPN_WORDS = {  # the line from This PC into the VPN, by how the Windows proxy is set
     "droxy": ("vpn", "OTHER APPS USE THE VPN\nunless set to skip it", "unknown"),
     "normal": ("vpn", "YOUR PC IS USING THE VPN\nWindows proxy is off", "hidden"),
     "other": ("vpn", "WINDOWS USES ANOTHER PROXY\nthe VPN is also connected", "seen"),
-    "broken": ("bad", "PROXY POINTS AT STOPPED DROXY\nproxy apps have no internet", "readable"),
+    "broken": ("bad", "PROXY POINTS AT STOPPED DOXY\nproxy apps have no internet", "readable"),
 }
 USING = ("STAYS ON THIS PC\nonly apps using the proxy", "local")
 STILL_USING = ("STAYS ON THIS PC\nsome apps still use Doxy", "local")

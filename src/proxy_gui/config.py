@@ -23,6 +23,7 @@ class Config:
     warp_forward_port: int = 1082   # ssh.exe local forward to Pi WARP port
     clash_mixed_port: int = 7897    # Clash Verge mixed HTTP/SOCKS port
     pi_host: str = "192.168.1.69"
+    pi_user: str = ""               # the Pi login name, only for the read-only tests from the Pi
     warp_probe_host: str = "www.cloudflare.com"
     warp_probe_path: str = "/cdn-cgi/trace"
     clash_service_names: list[str] = field(
@@ -73,6 +74,8 @@ class Config:
             ipaddress.ip_address(self.pi_host)
         except ValueError as exc:
             raise ValueError("pi_host must be an IP address") from exc
+        if self.pi_user and not (isinstance(self.pi_user, str) and re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", self.pi_user)):
+            raise ValueError("pi_user must be a plain login name")
         # starts with a letter or digit, so it can never be read as an option or a path
         if not (isinstance(self.tunnel_task, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,80}", self.tunnel_task)):
             raise ValueError("tunnel_task must be a plain task name")

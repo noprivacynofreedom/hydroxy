@@ -37,6 +37,27 @@ What it achieves:
 
 > Screenshot: Route screen (add yours here)
 
+## Look closer: addresses and tests from each point
+
+On Overview, under the map, the **Look closer** row has four controls.
+
+| Control | What it does |
+|---|---|
+| **Show addresses** | Adds an address under every device on the map, in any layout. It switches itself off after a minute, is never saved or logged, and says "address not known" where it has none. |
+| **Test from this PC** | Ping and TCP connect to the Pi, a DNS lookup, and a trace to the Pi. |
+| **Test from the Pi** | Runs fixed read-only commands on the Pi over SSH: ping to its router and to the internet, DNS, and a check that the Pi's own link toward its router is inside WARP. Nothing is installed or changed. Needs `"pi_user": "<login name>"` in `config.json`. |
+| **UDP / WebRTC leak test** | Sends a STUN request by UDP straight from this PC, the way a browser's WebRTC does. A reply showing an address other than your route's exit is a leak. With TUN on, UDP is refused, so no reply is the correct result. |
+
+The line under the map shows how many TCP and UDP connections are open now.
+
+**What reaches the map.** A failed test turns the exit leg red with "LEAK FOUND" and the test's name, and adds a
+finding. Unencrypted connections already show red as "UNENCRYPTED TRAFFIC". A passing test adds nothing red.
+
+**Limits.** ICMP ping cannot cross a proxy, so beyond the Pi the tests use TCP and HTTP. "No UDP reply" only counts
+as safe if the PC has internet at that moment; otherwise the test says inconclusive. Traceroute is not installed on
+the Pi by default, so that single test is skipped there. The Pi's own ordinary traffic (updates, DNS lookups) is not
+inside WARP by design; the test shows this as information, not as a failure.
+
 ## TUN mode
 
 TUN is a separate Windows service called `droxy-tun`. It is a program Doxy installs once, with your approval.

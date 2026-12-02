@@ -12,7 +12,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, api, exposure, layouts, modes, routing, scene, tunservice, vpn, vpnview
+from . import actions, activity, addresses, api, exposure, hoptest, layouts, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -253,6 +253,9 @@ class HomeView:
         self._show_motion_state()
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
+        self.proto_text = label(card, "", MUTED, SMALL)
+        self.proto_text.pack(anchor="w")
+        self._test_panel(card)
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -275,6 +278,63 @@ class HomeView:
             self.view_btns[key] = b
         self.preview_note = label(card, "", WARN, SMALL)
         self.preview_note.pack(anchor="w")
+
+    def _test_panel(self, card):
+        """Addresses on the map, and tests run from each point on the route."""
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", pady=(6, 0))
+        label(row, "Look closer", FG, BOLD).pack(side="left", padx=(0, 10))
+        self.addr_btn = button(row, "Show addresses", self.toggle_addresses)
+        self.addr_btn.pack(side="left", padx=1)
+        for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the Pi", self.test_from_pi),
+                         ("UDP / WebRTC leak test", self.test_udp)):
+            button(row, text, fn).pack(side="left", padx=1)
+        self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
+                              "Tests: this PC, and the Pi over SSH with read-only commands.", MUTED, SMALL)
+        self.hop_text.configure(justify="left", anchor="w")
+        self.hop_text.pack(anchor="w", pady=(4, 0))
+
+    def _show_results(self, title: str, results: list) -> None:
+        app = self.app
+        app.hop_results = [r for r in app.hop_results if r.where != (results[0].where if results else "")] + list(results)
+        app.hop_leaks = hoptest.leak_facts(app.hop_results)
+        mark = {"ok": "✓", "fail": "✕", "info": "·", "skip": "-"}
+        lines = [f"{title}"] + [f"  {mark[r.status]} {r.title}: {r.detail}" for r in results]
+        self.hop_text.configure(text="\n".join(lines), fg=BAD if any(r.status == "fail" for r in results) else FG)
+        app.render()
+
+    def _busy_text(self, text: str) -> None:
+        self.hop_text.configure(text=text, fg=MUTED)
+
+    def test_from_pc(self):
+        cfg = self.app.cfg
+        first = (self._address_map().get("hop0") or "").rpartition(":")
+        self._busy_text("Testing from this PC...")
+
+        def work():
+            out = [hoptest.ping_pc(cfg.pi_host), hoptest.tcp_pc(cfg.pi_host, 22)]
+            if first[0] and first[2].isdigit():
+                out.append(hoptest.tcp_pc(first[0], int(first[2])))
+            out += [hoptest.dns_pc("example.com"), hoptest.trace_pc(cfg.pi_host)]
+            return out
+        self.app._run("hoptest-pc", work, lambda r: self._show_results("From this PC", r))
+
+    def test_from_pi(self):
+        cfg = self.app.cfg
+        login = hoptest.pi_target(cfg.pi_user, cfg.pi_host)
+        if not login:
+            self._busy_text("To test from the Pi, add \"pi_user\": \"<login name>\" to config.json, then restart Doxy. "
+                            "Only read-only commands are run, over key login, and nothing is changed on the Pi.")
+            return
+        self._busy_text("Testing from the Pi over SSH (read-only commands)...")
+        self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"]),
+                      lambda r: self._show_results("From the Pi", r))
+
+    def test_udp(self):
+        exit_ip = (self.app.live.ip or {}).get("ip", "")
+        self._busy_text("Sending a UDP request the way a browser's WebRTC does...")
+        self.app._run("hoptest-udp", lambda: [hoptest.udp_leak(exit_ip)],
+                      lambda r: self._show_results("UDP / WebRTC", r))
 
     def _pick_view(self, key: str):
         self.app.map_view = key
@@ -347,7 +407,7 @@ class HomeView:
         if compared and (compared["failed"] or (compared["spread"] or 0) > 150):
             unstable = (f"{compared['failed']} of {compared['tries']} pings failed, "
                         f"and replies varied by {compared['spread'] or 0} ms.")
-        leaks = tuple((t["title"], t["status"], t["reason"]) for t in (app.net or {}).get("leaks", []))
+        leaks = tuple((t["title"], t["status"], t["reason"]) for t in (app.net or {}).get("leaks", [])) + app.hop_leaks
         return exposure.Facts(
             running=app.core.running and live.updated is not None, direct=direct,
             ssh_leg=host == "127.0.0.1" and port in app.data.get("ssh_ports", []),
@@ -843,6 +903,9 @@ class HomeView:
         self.auto_btn.configure(text=f"Auto ping every {AUTO_PING_S}s: {'On' if live.auto_ping else 'Off'}",
                                 bg=ACCENT if live.auto_ping else HOVER)
         self._auto_ping()
+        self.addr_btn.configure(
+            text="Hide addresses" if self._addresses_on() else "Show addresses",
+            bg=ACCENT if self._addresses_on() else HOVER)
         self._draw_delays()
         if self.connection_btns:
             now = app.connection_mode()
@@ -982,8 +1045,46 @@ class HomeView:
                 return list(chain["hops"])
         return [live.route] if live.route else ["proxy"]
 
+    def _show_scene(self, nodes, links):
+        """Every layout draws through here: addresses are added only while the toggle is on."""
+        if self._addresses_on():
+            nodes = addresses.apply(nodes, self._address_map())
+        self.scene.show(nodes, links)
+
+    def _addresses_on(self) -> bool:
+        return time.monotonic() < self.app.addr_until
+
+    def _address_map(self) -> dict:
+        saved = {s["name"]: s for s in (self._saved_setup() or {}).get("servers", [])}
+        hops = []
+        for name in self._hops():
+            server = saved.get(name)
+            if server:
+                hops.append((server["server"], str(server["port"])))
+            else:
+                hops.append(("", ""))
+        return addresses.address_map(pc=addresses.local_ip(), core_port=self.app.cfg.clash_mixed_port, hops=hops,
+                                     exit_ip=(self.app.live.ip or {}).get("ip", ""))
+
+    def toggle_addresses(self):
+        app = self.app
+        app.addr_until = 0.0 if self._addresses_on() else time.monotonic() + addresses.SHOW_FOR_S
+        self.refresh()
+
+    def _protocols(self) -> str:
+        tcp = udp = 0
+        for item in self.app.live.connections:
+            kind = str(item.get("metadata", {}).get("network", "")).lower()
+            tcp += kind == "tcp"
+            udp += kind == "udp"
+        tun = getattr(self, "_tun", None) or {}
+        if tun.get("state") == "on" and "tcp" in tun:
+            tcp, udp = tun["tcp"], tun["udp"]
+        return f"Open now: TCP {tcp} · UDP {udp}." + ("" if udp else " No UDP is open (TUN refuses it).")
+
     def _draw_scene(self):
         running = self.app.core.running
+        self.proto_text.configure(text=self._protocols() if running or self._tun.get("state") == "on" else "")
         hops = self._hops() if running else ["Proxy"]
         live = self.app.live
         if running and live.meter.lanes.get("direct", (0, 0, 0))[2]:
@@ -1009,8 +1110,7 @@ class HomeView:
             if view == "chain" and len(shown_hops) < 2:
                 saved = (self._saved_setup() or {}).get("chains", [])
                 shown_hops = list(saved[0]["hops"]) if saved else []
-            self.scene.show(*layouts.preview(view, shown_hops,
-                                             2 if vpn_state.get("multihop") == "on" else 1))
+            self._show_scene(*layouts.preview(view, shown_hops, 2 if vpn_state.get("multihop") == "on" else 1))
             self.lane_text.configure(text="Preview: order only. No live results or traffic.")
             return
         self.preview_note.configure(text="")
@@ -1018,7 +1118,7 @@ class HomeView:
             tun = getattr(self, "_tun", None) or tunservice.read()
             names = [tun["route"]] if tun["route"] else hops
             nodes, links = layouts.tun_live(tun, names, exposure.link_tags(self._facts()))
-            self.scene.show(layouts.with_machines(nodes, layouts.machines(self._saved_setup(), names)), links)
+            self._show_scene(layouts.with_machines(nodes, layouts.machines(self._saved_setup(), names)), links)
             if tun["state"] == "on":
                 tags = exposure.link_tags(self._facts())
                 self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
@@ -1032,7 +1132,7 @@ class HomeView:
         if view == "chain":
             nodes, links, steps = layouts.chain(running, live, hops, exposure.link_tags(self._facts()), found,
                                                 first_down=self._tunnel_down())
-            self.scene.show(nodes, links)
+            self._show_scene(nodes, links)
             vpn_on = "on" if self.app.data.get("mullvad") == "connected" else "off"
             self.chain_steps.configure(text="\n".join(steps) + "\nThis view draws your chain only: not "
                                        f"straight-out traffic or the VPN (the VPN is {vpn_on}).")
@@ -1043,7 +1143,7 @@ class HomeView:
             pc_path=self._pc_path(running), vpn=self._vpn_shields(), first_down=self._tunnel_down(),
             recent_direct=time.monotonic() - self._direct_seen < DIRECT_STAYS_S,
             eye="shown" if "map" in self.app.vpn_shown else "hidden")
-        self.scene.show(layouts.with_machines(nodes, found), links)
+        self._show_scene(layouts.with_machines(nodes, found), links)
         self.lane_text.configure(text=self.scene.summary() if running else "Start the core to bring the map to life.")
 
     def _pc_path(self, running: bool) -> str:

@@ -65,3 +65,25 @@ Findings, most serious first:
 - Router DHCP is used, not the Pi's. Pi-hole's resolver (unbound) queries the internet in plain text: household DNS
   is readable at the router and the ISP.
 - Shadowsocks server exists on loopback only (TCP and UDP). Not reachable from the LAN as configured.
+
+## Pi audit, step 2 (2 December 2026, read-only)
+- The database has a user that may connect from any address, plus one entry for a single outside address. The
+  database listens on all interfaces. Together these suggest it is reachable from the internet (router port
+  forward or a relay). Highest priority.
+- The remote desktop service has no configuration file, so it very likely runs without a password or encryption,
+  on all interfaces. Reachable by anything on the home network.
+- The Pi's own firewall policy is accept-all. The firewall chains from ufw exist but ufw is off. CrowdSec and
+  Tailscale add their own chains.
+- The public relay agent passes its secret on its command line, where any local account can read it.
+- A leftover persistent tunnel device exists (down, no service uses it).
+- Shadowsocks listens on loopback only with a modern cipher. No failed SSH logins in the past week.
+
+## Per-point tests (built 2 December 2026)
+Addresses above each map device on request (60 s, never saved); tests from this PC and, over SSH with fixed
+read-only commands, from the Pi; TCP/UDP counts under the map; a UDP/WebRTC leak test. A failed test turns the
+exit leg of the map red ("LEAK FOUND") and adds a finding.
+Checked on the real network: PC to Pi ping and TCP; DNS answered by the tunnel; no UDP answer from public STUN
+servers with TUN on; from the Pi: gateway ping, DNS, and the Pi's uplink inside WARP (warp=on).
+Checked in unit tests: a UDP answer with a foreign address is flagged; no answer with no internet is "inconclusive",
+not "no leak"; a real UDP socket round trip against a local test server; unsafe targets never reach a command.
+Not done: a capture viewer (needs a packet-capture driver and administrator rights).

@@ -81,7 +81,7 @@ class MapStateTests(unittest.TestCase):
     def test_the_other_ways_round_droxy_are_named(self):
         for path, words, status in (("normal", "WINDOWS PROXY IS OFF", "warn"),
                                     ("other","WINDOWS USES ANOTHER PROXY", "warn"),
-                                    ("broken", "PROXY POINTS AT STOPPED DROXY", "bad")):
+                                    ("broken", "PROXY POINTS AT STOPPED DOXY", "bad")):
             _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
             link = self.by_ends(links)[("pc", "net")]
             self.assertEqual((link.tag.split("\n")[0], link.status), (words, status))

@@ -31,13 +31,11 @@ Updated 2 December 2026.
 - [ ] IPv6 (this PC has none; blocked consistently)
 - [ ] Router DNS leak test; long run; sleep and restart tests
 - [ ] Independence from Clash Verge (own copy of the core), then uninstall Clash Verge after a checklist
-- [ ] **Per-hop diagnostics (requested 2 December 2026, design not started):**
-      (1) temporary "show addresses" on every map layout, auto-hiding, never saved or logged;
-      (2) ping, TCP-connect, DNS and trace tests from each hop, including from the Pi through the existing SSH link
-      using a fixed list of read-only commands with validated targets;
-      (3) TCP and UDP shown per link, with the information each hop can see;
-      (4) WebRTC/STUN leak test and a capture viewer. ICMP cannot cross a SOCKS route, so beyond the Pi the tests use
-      TCP/HTTP timing and say so.
+- [x] **Per-point diagnostics, steps 1 to 3 and the leak test of step 4:** addresses on the map, tests from this PC
+      and from the Pi, protocol counts, UDP/WebRTC leak test, failed tests turn the map red
+- [ ] Capture viewer (needs a packet-capture driver and administrator rights; design first)
+- [ ] **Pi, most urgent:** database reachable from any address; remote desktop without a password; no host
+      firewall policy; relay agent secret on its command line; list the relay's public tunnels
 - [ ] Traffic record and bypass watch (designs approved)
 - [ ] Free hosted exit server (e.g. a free cloud VM running WireGuard) and a paid VPN route later
 - [ ] Wireshark capture viewer (design stage)

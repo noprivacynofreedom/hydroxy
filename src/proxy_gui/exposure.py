@@ -118,6 +118,10 @@ def link_tags(f: Facts) -> dict[str, tuple[str, str]]:
         exit_tag = {"on": ("✓ GOES THROUGH WARP\nCloudflare can see the sites", "hidden"),
                     "off": ("▲ WARP IS OFF HERE\nprovider can see which sites", "seen")}.get(
             f.warp, ("? EXIT NOT CHECKED YET\npress Run full check", "unknown"))
+    failed = [title for title, status, _ in f.leaks if status == "fail"]
+    if failed:   # a test found a leak: the exit leg says so, in red, until the test passes
+        more = f" (+{len(failed) - 1} more)" if len(failed) > 1 else ""
+        exit_tag = ("✕ LEAK FOUND\n" + failed[0] + more, "readable")
     return {"first": first, "exit": exit_tag, "direct": direct}
 
 

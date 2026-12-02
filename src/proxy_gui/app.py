@@ -111,6 +111,9 @@ class App(tk.Tk):
         self._restored = False
         self._restore_tries = 0
         self.vpn_shown: set[str] = set()  # which VPN locations are revealed; nothing is until asked
+        self.addr_until = 0.0             # addresses on the map show until this time (monotonic); never saved
+        self.hop_results: list = []       # the last per-point test results, this window only
+        self.hop_leaks: tuple = ()        # failed tests, as the exposure rules read them
         self.jobs: queue.Queue = queue.Queue()
         self.busy: set[str] = set()
         self.shown: str | None = None  # what is on screen; redraw only when it changes
