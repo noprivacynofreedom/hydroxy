@@ -56,7 +56,7 @@ class MapStateTests(unittest.TestCase):
         return {(link.a, link.b): link for link in links}
 
     def test_proxy_off_never_shows_the_pc_routed_through_the_proxy(self):
-        # website tests pass through Droxy, but Windows is not sending this PC's apps to it
+        # website tests pass through Doxy, but Windows is not sending this PC's apps to it
         nodes, links = scene.build_state(True, self.live(a=True), ["PI-WARP"],
                                          {"first": ("✓ SSH LOCKED", "hidden"), "exit": ("✓ WARP", "hidden")},
                                          pc_path="normal")
@@ -76,7 +76,7 @@ class MapStateTests(unittest.TestCase):
         found = self.by_ends(links)
         self.assertEqual(found[("core", "hop0")].status, "ok")
         self.assertEqual(found[("pc", "core")].count, 2)
-        self.assertIn(("pc", "net"), found)    # the PC as a whole still goes around Droxy
+        self.assertIn(("pc", "net"), found)    # the PC as a whole still goes around Doxy
 
     def test_the_other_ways_round_droxy_are_named(self):
         for path, words, status in (("normal", "WINDOWS PROXY IS OFF", "warn"),
@@ -105,7 +105,7 @@ class MapStateTests(unittest.TestCase):
         for path in scene.BYPASS:
             _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
             said = [link.tag for link in links if link.tag]
-            self.assertEqual(len(said), 2, path)   # the way round, and why the Droxy path is dim
+            self.assertEqual(len(said), 2, path)   # the way round, and why the Doxy path is dim
             self.assertTrue(all(len(line) <= 32 for tag in said for line in tag.split("\n")), said)
 
     def test_no_bytes_no_dots_and_more_bytes_more_dots(self):

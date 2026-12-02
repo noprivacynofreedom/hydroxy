@@ -1,4 +1,4 @@
-"""Live data from Droxy's own core, plus tests that go through the proxy port.
+"""Live data from Doxy's own core, plus tests that go through the proxy port.
 
 The core's controller listens on 127.0.0.1 only and needs a random password that
 is new on every start. Website and IP tests run only when asked.
@@ -155,7 +155,7 @@ PLAIN_PORTS = {"21", "23", "25", "80", "110", "143"}
 
 
 def encryption_guess(port: str) -> str:
-    """A guess from the port number only. Droxy never looks inside traffic."""
+    """A guess from the port number only. Doxy never looks inside traffic."""
     if str(port) in ENCRYPTED_PORTS:
         return "likely"
     return "NO (plain)" if str(port) in PLAIN_PORTS else "unknown"
@@ -176,7 +176,7 @@ def _opener(proxy_port: int):
 
 def site_test(url: str, proxy_port: int, timeout: float = 8.0) -> dict:
     """Open one page through the proxy port. Any answer from the site counts as reached."""
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Droxy connectivity test)"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Doxy connectivity test)"})
     started = time.monotonic()
     try:
         with _opener(proxy_port).open(request, timeout=timeout) as reply:
@@ -221,7 +221,7 @@ def timing(proxy_port: int, trips: int = 6, timeout: float = 8.0, watch=None) ->
 
     def one_page() -> float:
         started = time.perf_counter()
-        link.request("GET", TIMING_PATH, headers={"User-Agent": "Droxy delay test"})
+        link.request("GET", TIMING_PATH, headers={"User-Agent": "Doxy delay test"})
         reply = link.getresponse()
         reply.read()
         if reply.status >= 400:

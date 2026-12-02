@@ -1,4 +1,4 @@
-"""Droxy comes back as it was left, and turns the Windows proxy on at start only as the setting says."""
+"""Doxy comes back as it was left, and turns the Windows proxy on at start only as the setting says."""
 import json
 import tempfile
 import unittest

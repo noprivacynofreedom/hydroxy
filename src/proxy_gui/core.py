@@ -1,13 +1,13 @@
 """Run the mihomo core as a normal user process: no admin, no service, no TUN.
 
 Rules enforced here:
-- Refuses to start when Droxy itself runs elevated.
-- Copies the profile into Droxy's own folder and rewrites only the local listener
+- Refuses to start when Doxy itself runs elevated.
+- Copies the profile into Doxy's own folder and rewrites only the local listener
   settings (127.0.0.1:7897, no LAN, no TUN, no external controller). Clash Verge's
   folders are never written.
 - The core config must pass the core's own test (`-t`) before every start.
 - Port 7897 must be free before start. A conflict is reported, not fought over.
-- Stop signals only the process object Droxy created (its PID). Nothing is killed by name.
+- Stop signals only the process object Doxy created (its PID). Nothing is killed by name.
 - Logs are redacted line by line before they are shown or saved.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from . import api, routing, winjob
 from .config import Config
 from .system import CREATE_NO_WINDOW, IS_WINDOWS
 
-# Top-level keys Droxy replaces. Any other settings in the profile are kept.
+# Top-level keys Doxy replaces. Any other settings in the profile are kept.
 REPLACED_KEYS = (
     "port", "socks-port", "redir-port", "tproxy-port", "mixed-port", "bind-address",
     "allow-lan", "secret", "tun", "profile",
@@ -37,7 +37,7 @@ REPLACED_PREFIX = "external-"
 _TOP_KEY = re.compile(r"^([A-Za-z0-9_-]+):")
 _ANY_TOP_KEY = re.compile(r"""^["']?([A-Za-z0-9_-]+)["']?\s*:""")  # quoted keys must not slip through
 OVERRIDES = (
-    "# --- Droxy overrides (added by Droxy) ---\n"
+    "# --- Doxy overrides (added by Doxy) ---\n"
     "mixed-port: 7897\n"
     'bind-address: "127.0.0.1"\n'
     "allow-lan: false\n"
@@ -53,7 +53,7 @@ _SECRET_KV = re.compile(
 
 # a bare WireGuard key (32 bytes in base64) is hidden even without a label beside it
 _BARE_KEY = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
-SCRUBBED = "# Removed by Droxy: this file held VPN keys.\n"
+SCRUBBED = "# Removed by Doxy: this file held VPN keys.\n"
 
 
 def is_admin() -> bool:
@@ -239,7 +239,7 @@ class CoreManager:
             pass  # tried again at the next stop or health check
 
     def _note(self, message: str) -> None:
-        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} Droxy: {redact(message)}"
+        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} Doxy: {redact(message)}"
         with self.lock:
             self.lines.append(line)
             try:
@@ -251,7 +251,7 @@ class CoreManager:
 
     def _start(self) -> str:
         if self.admin_check():
-            self.message = "Droxy will not start the core while Droxy runs as administrator. Start Droxy normally."
+            self.message = "Doxy will not start the core while Doxy runs as administrator. Start Doxy normally."
             return self.message
         if self.running:
             self.message = f"Core is already running (process id {self.pid})."
@@ -269,7 +269,7 @@ class CoreManager:
         if not port_free(self.cfg.clash_mixed_port):
             owner = self.port_owner()
             self.message = (f"Port {self.cfg.clash_mixed_port} is already in use by {owner}. "
-                            "If that is Clash Verge's core, you can keep using it. Droxy did not start a second core.")
+                            "If that is Clash Verge's core, you can keep using it. Doxy did not start a second core.")
             return self.message
 
         self.work_dir.mkdir(parents=True, exist_ok=True)
@@ -294,7 +294,7 @@ class CoreManager:
             shell=False, creationflags=CREATE_NO_WINDOW,
             text=True, encoding="utf-8", errors="replace",
         )
-        winjob.end_with_this_process(self.proc)  # if Droxy dies, Windows ends the core too
+        winjob.end_with_this_process(self.proc)  # if Doxy dies, Windows ends the core too
         self.controller = api.Controller(*link)
         self.want_running = True
         self.started_at = time.monotonic()
@@ -319,7 +319,7 @@ class CoreManager:
                 f'secret: "{link[1]}"\nprofile:\n  store-selected: false\n')
 
     def stop(self) -> str:
-        """Stops only the process Droxy created. Never searches by name."""
+        """Stops only the process Doxy created. Never searches by name."""
         self.controller = None
         self.want_running = False
         self.next_retry = None

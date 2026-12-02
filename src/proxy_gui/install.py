@@ -18,13 +18,13 @@ _SCRIPT = (
     "$s.TargetPath = $env:DROXY_PYTHON;"
     "$s.Arguments = '\"' + $env:DROXY_APP + '\"';"
     "$s.WorkingDirectory = $env:DROXY_DIR;"
-    "$s.Description = 'Droxy';"
+    "$s.Description = 'Doxy';"
     "if ($env:DROXY_ICON) { $s.IconLocation = $env:DROXY_ICON + ',0' };"
     "$s.Save()"
 )
 
 
-ICON_CHOICES = {"white": "White on black", "light": "Black on white",
+ICON_CHOICES = {"green": "Green on black", "white": "White on black", "light": "Black on white",
                 "orange": "Orange on black", "lime": "Lime on black"}
 
 
@@ -32,8 +32,8 @@ def chosen_icon(data_dir: str) -> str:
     try:
         name = (Path(data_dir) / "icon.txt").read_text(encoding="utf-8").strip()
     except OSError:
-        return "white"
-    return name if name in ICON_CHOICES else "white"
+        return "green"
+    return name if name in ICON_CHOICES else "green"
 
 
 def choose_icon(data_dir: str, name: str) -> None:

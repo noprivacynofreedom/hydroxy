@@ -30,7 +30,7 @@ class DirectLaneTests(unittest.TestCase):
 
     def test_skip_route_mode_always_shows_how_droxy_gets_out(self):
         _, links = state(hops=[])
-        self.assertEqual(links[("core", "net")].tag, "SKIP ROUTE\nDroxy goes straight out")
+        self.assertEqual(links[("core", "net")].tag, "SKIP ROUTE\nDoxy goes straight out")
 
 
 class VpnShapeTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class VpnShapeTests(unittest.TestCase):
         self.assertEqual(links[("vpn", "net")].tag, "VPN TUNNEL\n+2 skipping your route")
         self.assertEqual(links[("core", "vpn")].count, 2)
         self.assertNotIn(("core", "net"), links)
-        self.assertIn(("core", "hop0"), links)     # the route through Droxy is still there, outside the VPN
+        self.assertIn(("core", "hop0"), links)     # the route through Doxy is still there, outside the VPN
 
     def test_a_stopped_droxy_stays_red_with_the_vpn_on(self):
         _, links = state(pc_path="broken", vpn=True)

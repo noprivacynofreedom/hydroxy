@@ -75,25 +75,25 @@ with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Curre
 lines.append(f"      Windows proxy: {'ON' if enabled else 'off'}  {server if server.startswith('127.') else ''}")
 print(lines[-1])
 
-droxy = attempt("1. Droxy's core is listening (7897)", lambda: connect(("127.0.0.1", 7897)))
+droxy = attempt("1. Doxy's core is listening (7897)", lambda: connect(("127.0.0.1", 7897)))
 attempt("2. SSH tunnel ports are open (1080)", lambda: connect(("127.0.0.1", 1080)))
 pi = attempt("3. The Pi answers on the home network", lambda: connect(PI))
 names = attempt("4. This PC can look up a website name", lambda: socket.getaddrinfo(HOST, 80))
 plain = attempt("5. Internet with no proxy", web)
 direct_pi = attempt("6. Internet through PI-DIRECT (tunnel only)", lambda: through_socks(1080))
 warp = attempt("7. Internet through PI-WARP (tunnel only)", lambda: through_socks(1082))
-through = attempt("8. Internet through Droxy", lambda: web("http://127.0.0.1:7897"))
+through = attempt("8. Internet through Doxy", lambda: web("http://127.0.0.1:7897"))
 
 if enabled and server.endswith(":7897") and not droxy:
-    verdict = "Windows points at Droxy but nothing is listening. Turn the Windows proxy off, or start the core."
+    verdict = "Windows points at Doxy but nothing is listening. Turn the Windows proxy off, or start the core."
 elif not pi:
     verdict = "The Pi cannot be reached. Check the VPN's local network sharing."
 elif not (direct_pi or warp):
     verdict = "The Pi is reachable but the tunnel carries nothing. The SSH tunnel or the Pi is the problem."
 elif (direct_pi or warp) and not through:
-    verdict = "The tunnel works but Droxy does not. Send this result and the Logs tab."
+    verdict = "The tunnel works but Doxy does not. Send this result and the Logs tab."
 elif not plain and through:
-    verdict = "Droxy works. Only traffic WITHOUT the proxy fails: the VPN connection itself is the problem."
+    verdict = "Doxy works. Only traffic WITHOUT the proxy fails: the VPN connection itself is the problem."
 elif not names:
     verdict = "Name lookups fail. The VPN's DNS is the problem."
 elif plain and through:

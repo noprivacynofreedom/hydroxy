@@ -1,4 +1,4 @@
-"""Draw the Droxy icon: two circles joined by a line, in each of the colour choices.
+"""Draw the Doxy icon: one circle at the top with a line down from it, in each of the colour choices.
 
     python make_icon.py icons        (writes one .ico per colour into that folder)
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 COLOURS = {                      # name: (tile, mark)
+    "green": ((14, 14, 14), (46, 204, 113)),
     "white": ((14, 14, 14), (245, 245, 245)),
     "light": ((242, 241, 237), (17, 17, 17)),
     "orange": ((14, 14, 14), (255, 106, 19)),
@@ -33,7 +34,7 @@ def render(n, colour_name="white"):
     """Rows of (r, g, b, a), top first."""
     tile, ink = COLOURS[colour_name]
     corner = n * 0.23
-    first, second = (n * 0.30, n * 0.70), (n * 0.70, n * 0.30)
+    first, second = (n * 0.50, n * 0.30), (n * 0.50, n * 0.76)      # the ball, and the foot of the line
     radius, half_line = n * 0.155, n * 0.052
     rows = []
     for y in range(n):
@@ -46,7 +47,6 @@ def render(n, colour_name="white"):
                 row.append((0, 0, 0, 0))
                 continue
             mark = max(cover(radius - math.hypot(px - first[0], py - first[1])),
-                       cover(radius - math.hypot(px - second[0], py - second[1])),
                        cover(half_line - segment_distance(px, py, first, second)))
             colour = [int(tile[i] + (ink[i] - tile[i]) * mark) for i in range(3)]
             row.append((*colour, int(255 * alpha)))

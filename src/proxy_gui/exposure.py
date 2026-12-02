@@ -3,7 +3,7 @@
 Rules for honesty:
 - "hidden" needs evidence: ssh.exe owning the tunnel port, or Cloudflare answering warp=on.
 - Without evidence the answer is "unknown", never "safe".
-- It describes traffic that goes through Droxy. It does not read inside any traffic.
+- It describes traffic that goes through Doxy. It does not read inside any traffic.
 - A proxy cannot hide a browser fingerprint or a signed-in account, and this says so.
 """
 from __future__ import annotations
@@ -136,8 +136,8 @@ def findings(f: Facts) -> list[Finding]:
         if status == "fail":
             out.append(Finding("readable", f"Leak test failed: {title}", reason))
     if not f.system_proxy:
-        out.append(Finding("seen", "Most apps can bypass Droxy",
-                           "System proxy is off. Only programs set to use Droxy are covered by this picture."))
+        out.append(Finding("seen", "Most apps can bypass Doxy",
+                           "System proxy is off. Only programs set to use Doxy are covered by this picture."))
     if f.unstable:
         out.append(Finding("seen", "Weak or unsteady link", f.unstable))
     if f.mullvad and f.mullvad_blocks_lan and not f.direct:
@@ -162,5 +162,5 @@ def findings(f: Facts) -> list[Finding]:
         out.append(Finding("unknown", "Plain web is allowed", "Setup has an Encryption guard that blocks port 80."))
     out.append(Finding("seen", "Browser fingerprint and sign-ins are not hidden",
                        "Websites can still recognise your browser, cookies and accounts through any route. "
-                       "Droxy cannot test or change this."))
+                       "Doxy cannot test or change this."))
     return out

@@ -215,7 +215,7 @@ def _protection_card(app, state: dict) -> None:
         label(row, explain, MUTED, SMALL).pack(side="left", padx=12)
     label(card, "Blocking by the VPN's DNS", FG, SMALL).pack(anchor="w", pady=(10, 2))
     if state["custom_dns"]:
-        label(card, "The VPN uses custom DNS servers, so Droxy leaves these alone.", MUTED, SMALL).pack(anchor="w")
+        label(card, "The VPN uses custom DNS servers, so Doxy leaves these alone.", MUTED, SMALL).pack(anchor="w")
         return
     row = tk.Frame(card, bg=CARD)
     row.pack(anchor="w")
@@ -249,5 +249,5 @@ def _split_card(app, state: dict) -> None:
         line.pack(fill="x", pady=2)
         button(line, "Remove", lambda p=path: change(app, "split-remove", p, ask=f"Send this program through the VPN again?\n\n{p}")).pack(side="right")
         label(line, path, MUTED, SMALL).pack(side="left")
-    label(card, "This applies to a program's own connections. Traffic a program sends through Droxy leaves from "
-                "Droxy's core, so its entry here does not apply to that.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))
+    label(card, "This applies to a program's own connections. Traffic a program sends through Doxy leaves from "
+                "Doxy's core, so its entry here does not apply to that.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))

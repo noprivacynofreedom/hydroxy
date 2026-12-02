@@ -1,7 +1,7 @@
 """A Windows notification-area (tray) icon, using only the standard library.
 
 It runs its own hidden window and message loop on a second thread. It never
-touches the Droxy window itself: it only puts "show" or "exit" into a queue
+touches the Doxy window itself: it only puts "show" or "exit" into a queue
 that the window reads on its own thread.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
 MF_STRING, MF_SEPARATOR = 0x0, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x0002, 0x0100
 MENU_OPEN, MENU_EXIT = 1, 2
-CLASS_NAME = "DroxyTrayWindow"
+CLASS_NAME = "DoxyTrayWindow"
 
 
 def action_for(message: int) -> str:
@@ -146,7 +146,7 @@ class Tray(threading.Thread):
         def data(flags: int) -> NOTIFYICONDATA:
             info = NOTIFYICONDATA()
             info.cbSize, info.hWnd, info.uID, info.uFlags = ctypes.sizeof(NOTIFYICONDATA), self.hwnd, 1, flags
-            info.uCallbackMessage, info.hIcon, info.szTip = WM_TRAY, self._icon, "Droxy"
+            info.uCallbackMessage, info.hIcon, info.szTip = WM_TRAY, self._icon, "Doxy"
             return info
 
         def add() -> bool:
@@ -158,9 +158,9 @@ class Tray(threading.Thread):
 
         def menu():
             handle = user.CreatePopupMenu()
-            user.AppendMenuW(handle, MF_STRING, MENU_OPEN, "Open Droxy")
+            user.AppendMenuW(handle, MF_STRING, MENU_OPEN, "Open Doxy")
             user.AppendMenuW(handle, MF_SEPARATOR, 0, None)
-            user.AppendMenuW(handle, MF_STRING, MENU_EXIT, "Exit Droxy (stops the core)")
+            user.AppendMenuW(handle, MF_STRING, MENU_EXIT, "Exit Doxy (stops the core)")
             user.SetMenuDefaultItem(handle, MENU_OPEN, 0)
             point = w.POINT()
             user.GetCursorPos(ctypes.byref(point))
@@ -216,7 +216,7 @@ class Tray(threading.Thread):
         if not user.RegisterClassW(ctypes.byref(window_class)):
             return
         # A real top-level window that is never shown, so it receives broadcasts.
-        self.hwnd = user.CreateWindowExW(0, name, "Droxy tray", 0, 0, 0, 0, 0, None, None, instance, None)
+        self.hwnd = user.CreateWindowExW(0, name, "Doxy tray", 0, 0, 0, 0, 0, None, None, instance, None)
         if not self.hwnd:
             return
         self.ok = bool(load_icon()) and add()

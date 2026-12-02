@@ -43,7 +43,7 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
         title="Start SSH tunnel",
         kind="run",
         tooltip="Asks Windows to run your tunnel task, which opens ports 1080 and 1082 and reconnects by itself.",
-        confirm_text="Start the SSH tunnel to your Pi by running your Windows tunnel task. It runs in the background and keeps running after you exit Droxy.",
+        confirm_text="Start the SSH tunnel to your Pi by running your Windows tunnel task. It runs in the background and keeps running after you exit Doxy.",
     ),
     Action(
         id="launch_clash_gui",
@@ -162,7 +162,7 @@ def get_action(action_id: str) -> Action:
 
 
 def _start_tunnel(cfg: Config) -> dict:
-    # Fixed argument list. Windows owns the task, so Droxy never owns or stops the tunnel.
+    # Fixed argument list. Windows owns the task, so Doxy never owns or stops the tunnel.
     result = subprocess.run(["schtasks.exe", "/Run", "/TN", cfg.tunnel_task], capture_output=True,
                             text=True, timeout=30, shell=False, creationflags=CREATE_NO_WINDOW)
     if result.returncode != 0:

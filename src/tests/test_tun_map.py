@@ -1,4 +1,4 @@
-"""The map follows Droxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
+"""The map follows Doxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
 what its state proves."""
 import unittest
 
@@ -35,7 +35,7 @@ class LayoutChoiceTests(unittest.TestCase):
 class TunSceneTests(unittest.TestCase):
     def test_on_is_green_end_to_end_with_honest_words(self):
         nodes, links = scene("on")
-        self.assertEqual([n.title for n in nodes], ["All programs", "TUN adapter", "Droxy TUN", "PI-WARP", "Internet"])
+        self.assertEqual([n.title for n in nodes], ["All programs", "TUN adapter", "Doxy TUN", "PI-WARP", "Internet"])
         self.assertEqual({k.status for k in links}, {"ok"})
         self.assertEqual(links[0].tag.split("\n")[0], "ALL CAPTURED")
         self.assertTrue(all(k.down == 0 and k.up == 0 for k in links), "no traffic numbers are invented")

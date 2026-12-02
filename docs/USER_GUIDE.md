@@ -1,10 +1,10 @@
-# Droxy user guide
+# Doxy user guide
 
 Written 2 December 2026. Plain words. Technical detail is in [DOCUMENTATION.md](DOCUMENTATION.md).
 
-## What Droxy is, and what it gets you
+## What Doxy is, and what it gets you
 
-Droxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
+Doxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
 your own Raspberry Pi, and shows you where everything goes.
 
 What it achieves:
@@ -18,7 +18,7 @@ What it achieves:
 ## First time
 
 1. Install Python 3.12 with tkinter. Nothing else to install.
-2. Open Droxy from the Desktop shortcut. It starts the core if one is not running.
+2. Open Doxy from the Desktop shortcut. It starts the core if one is not running.
 3. The header shows **Tunnel: on** when the SSH tunnel to the Pi is up. If it says **Start tunnel**, press it.
 4. Press **Run full check**. Green means traffic got through.
 
@@ -28,7 +28,7 @@ What it achieves:
 
 | You want | Do this |
 |---|---|
-| Use Droxy | Open it. Leave **Turn the Windows proxy on when Droxy starts** ticked. |
+| Use Doxy | Open it. Leave **Turn the Windows proxy on when Doxy starts** ticked. |
 | See where traffic goes | Overview map. Lines are green only when proven. |
 | Check you are not leaking | Press **Run full check**. The exit address should be your route's, not your home's. |
 | Hide the window | Press **X**. It goes to the tray. Right-click the tray icon, **Exit**, to quit. |
@@ -39,7 +39,7 @@ What it achieves:
 
 ## TUN mode
 
-TUN is a separate Windows service called `droxy-tun`. It is a program Droxy installs once, with your approval.
+TUN is a separate Windows service called `droxy-tun`. It is a program Doxy installs once, with your approval.
 
 **Install (once).** In a normal PowerShell:
 
@@ -62,25 +62,25 @@ codes with the ones Claude gave you, then type the confirmation it asks for.
 
 Turning TUN **off** needs the Windows administrator prompt again. That is on purpose.
 
-**What the map shows.** With TUN on the map reads: All programs → TUN adapter → Droxy TUN → your route → Internet.
+**What the map shows.** With TUN on the map reads: All programs → TUN adapter → Doxy TUN → your route → Internet.
 After the next service update it also shows how many connections are open and the download and upload speed. Until
 then it says "no live numbers". It never invents numbers.
 
-**Direct is blocked under TUN.** If you pick the DIRECT route while TUN is on, Droxy shows "blocked by TUN". That is
+**Direct is blocked under TUN.** If you pick the DIRECT route while TUN is on, Doxy shows "blocked by TUN". That is
 correct: the whole point is that nothing goes around the tunnel.
 
 > Screenshot: TUN on, with the map (add yours here)
 
 ## TUN service: install, update, remove
 
-The service runs as LocalSystem. Every elevated step is performed by the operator, never by Droxy or an assistant.
+The service runs as LocalSystem. Every elevated step is performed by the operator, never by Doxy or an assistant.
 Each step is gated by an integrity check and a typed confirmation.
 
 **Prerequisites**
 - Windows 11, Administrator rights available through the UAC prompt.
 - A built service binary at `tun\dist\droxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
 - An approved route in `tun\settings.proposal.json` (server, port, home ranges, direct programs).
-- Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Droxy has its own.
+- Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Doxy has its own.
 - No other proxy or TUN software holding port 7897 or the adapter name.
 
 **Install**
@@ -94,13 +94,13 @@ Each step is gated by an integrity check and a typed confirmation.
 5. The installer creates `C:\Program Files\Droxy` and `C:\ProgramData\Droxy`, sets Administrators as owner with
    protected ACLs, registers the `droxy-tun` service with a restricted security descriptor (the operator may start
    and read it, not stop, reconfigure or delete it), and refuses to run if the data folder already exists.
-6. Verify: Droxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
+6. Verify: Doxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
    (adapter up, core alive, blocking rules counted, route answering).
 
 **Update (replace the binary)**
-1. Turn TUN off in Droxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
+1. Turn TUN off in Doxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
 2. `& "REDACTED\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
-3. Rebuilding Droxy itself does not require this; only changes under `tun\` do.
+3. Rebuilding Doxy itself does not require this; only changes under `tun\` do.
 
 **Apply a settings change without reinstalling:** `& "REDACTED\tun\manage.ps1" -Action apply` (UAC prompt, summary, confirmation).
 
@@ -128,34 +128,34 @@ and reported rather than hidden.
 | **Windows says access denied on start** | The install may be incomplete. Run `& "REDACTED\tun\manage.ps1" -Action uninstall`, then install again. |
 | **Header says Start tunnel** | The SSH link to the Pi is down. Press it. If it fails, check the Pi. |
 | **Exit address shows your home address** | The proxy is not in use. Check the system proxy switch on Overview, or turn TUN on. |
-| **Map says "NOT PROVEN"** | Nothing is wrong yet; Droxy just has not proven it. Press **Run full check**. |
+| **Map says "NOT PROVEN"** | Nothing is wrong yet; Doxy just has not proven it. Press **Run full check**. |
 | **Port 7897 already used** | Another proxy app (for example Clash Verge) is running. Exit it. |
 | **Window freezes briefly** | Starting the core can pause it for a moment. Wait. |
 | **A site loads without the tunnel** | Report it. With TUN on, it should be impossible. |
 
 **Remove TUN completely:** `& "REDACTED\tun\manage.ps1" -Action uninstall` (administrator prompt).
 
-## Security: what Droxy does and does not do
+## Security: what Doxy does and does not do
 
 - **Local only.** The proxy listens on 127.0.0.1. The core's control pipe is system-only. No port is open to the
   network.
 - **Random secret per run.** Any action needs a per-run random token. Inputs are validated. Secrets are never logged.
 - **TUN service protections:** settings and files are admin-owned; the service cannot be stopped or changed by your
   normal account; turning TUN off needs the Windows prompt; no shell strings are built from input.
-- **Droxy does not change** Clash Verge, Windows services or your Pi without you confirming.
+- **Doxy does not change** Clash Verge, Windows services or your Pi without you confirming.
 
-**Not guaranteed:** no software can promise "no leaks, no entry points". What Droxy gives you is tests that you can
+**Not guaranteed:** no software can promise "no leaks, no entry points". What Doxy gives you is tests that you can
 repeat. Known gaps are listed in the task board.
 
 > Where to run the leak checks: Diagnostics screen, leak tests and open ports.
 
-## Updating Droxy
+## Updating Doxy
 
 ```powershell
 cd REDACTED\src; python build.py
 ```
 
-Exit Droxy from the tray, then:
+Exit Doxy from the tray, then:
 
 ```powershell
 & "REDACTED\tools\apply-update.ps1"
@@ -166,6 +166,6 @@ program code it prints.
 
 ## Privacy notes
 
-- `data/core.log` lists programs and sites that used Droxy and is not trimmed. Keep it private. It is not committed
+- `data/core.log` lists programs and sites that used Doxy and is not trimmed. Keep it private. It is not committed
   to git.
 - `config.json` and `data/` are local only and git-ignored.

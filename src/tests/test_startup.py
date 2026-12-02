@@ -1,4 +1,4 @@
-"""Tests for startup cleanup (which processes count as Droxy's) and for the window's buttons."""
+"""Tests for startup cleanup (which processes count as Doxy's) and for the window's buttons."""
 import dataclasses
 import gc
 import shutil
@@ -59,7 +59,7 @@ class WindowBase(unittest.TestCase):
         quiet = mock.patch.object(app.vpnview, "reload")
         quiet.start()
         self.addCleanup(quiet.stop)
-        # ...and must not depend on whether this PC has Droxy's TUN service installed or running
+        # ...and must not depend on whether this PC has Doxy's TUN service installed or running
         self.tun_state = {"state": "off", "detail": "", "route": "", "age": 0.0}
         tun = mock.patch("proxy_gui.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
         tun.start()

@@ -1,7 +1,7 @@
-"""What Droxy itself is sending right now, for the envelopes on the map and the words under it.
+"""What Doxy itself is sending right now, for the envelopes on the map and the words under it.
 
-One entry per request Droxy really makes, started when it really starts. These are requests, not network
-packets: each is carried by several packets that Droxy cannot see. Droxy knows when it sent one, whether a
+One entry per request Doxy really makes, started when it really starts. These are requests, not network
+packets: each is carried by several packets that Doxy cannot see. Doxy knows when it sent one, whether a
 reply came and how long that took, and nothing about where it is on the way.
 """
 from __future__ import annotations
@@ -103,10 +103,10 @@ def explain(request: Request, on_map: bool = True) -> tuple[str, str]:
     if request.done_at is None:
         result = "waiting for a reply"
     else:
-        result = f"reply in {request.ms} ms" if request.ms is not None else "no reply (Droxy cannot tell where it stopped)"
+        result = f"reply in {request.ms} ms" if request.ms is not None else "no reply (Doxy cannot tell where it stopped)"
     via = "" if request.route in ("", "DIRECT") else f"{request.route} → "
     count = "1 " if request.kind == "ping" else ""
-    detail = f"Droxy → {via}{request.host}   ·   {count}{travels}"
+    detail = f"Doxy → {via}{request.host}   ·   {count}{travels}"
     if not on_map:
         detail += "   ·   not on the map: it draws a different path"
     return f"{what}: {result}", detail

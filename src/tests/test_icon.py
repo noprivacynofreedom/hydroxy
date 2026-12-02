@@ -26,15 +26,15 @@ class IconFileTests(unittest.TestCase):
 
 
 class IconChoiceTests(unittest.TestCase):
-    def test_white_is_default_and_bad_values_are_ignored(self):
+    def test_green_is_default_and_bad_values_are_ignored(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(chosen_icon(folder), "white")
+            self.assertEqual(chosen_icon(folder), "green")
             choose_icon(folder, "orange")
             self.assertEqual(chosen_icon(folder), "orange")
             with self.assertRaises(ValueError):
                 choose_icon(folder, "../x")
             (Path(folder) / "icon.txt").write_text("nonsense", encoding="utf-8")
-            self.assertEqual(chosen_icon(folder), "white")
+            self.assertEqual(chosen_icon(folder), "green")
 
     def test_all_four_are_packed_into_the_single_file(self):
         root = Path(__file__).resolve().parent.parent

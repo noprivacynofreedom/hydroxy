@@ -1,13 +1,13 @@
-# Droxy: repo map
+# Doxy: repo map
 
 Read this first. Full explanation: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md). User guide: [README.md](README.md).
 
 Windows desktop app. Python 3.12, standard library only (tkinter). No packages to install.
 
-**Direction:** the owner's own private proxy app; end goal is Droxy only, with Clash Verge uninstalled (today
+**Direction:** the owner's own private proxy app; end goal is Doxy only, with Clash Verge uninstalled (today
 `core_path` still points into its folder). **Order (changed 2 December): C TUN first**, then independence from
 Clash Verge, then A traffic record + B bypass watch, then Clash Verge / mihomo parity. A, B and C are not built.
-Approved design for A + B (needs an update for Droxy's TUN):
+Approved design for A + B (needs an update for Doxy's TUN):
 [docs/superpowers/specs/2026-12-02-traffic-record-design.md](docs/superpowers/specs/2026-12-02-traffic-record-design.md).
 First tests plan (3 and a timed tunnel trial passed, 4 steps 1-5 passed, 1 failed, 2 incomplete; one-command
 scripts `experiments/tun/run-tests.ps1` and `tunnel-trial.ps1`; see `experiments/tun/RESULTS.md`):
@@ -18,7 +18,7 @@ Build plan for the service: [docs/superpowers/plans/2026-12-02-tun-service-build
 `tun/` is the Rust service (`src/settings.rs` settings checks and core config, `wfp.rs` blocking rules, `runner.rs`
 core and snapshot, `service.rs` Windows service, `admin.rs` install/apply/stop/uninstall/unblock; `manage.ps1`
 installer launcher; `settings.proposal.json`; build with `cargo build --release --offline`, copy to `tun/dist/droxy-tun.release.exe`).
-Droxy side: `src/proxy_gui/tunservice.py` (state from the snapshot, start, off through the Windows prompt).
+Doxy side: `src/proxy_gui/tunservice.py` (state from the snapshot, start, off through the Windows prompt).
 Requirement: no loss of functionality before Clash Verge goes.
 A + B build plan (on hold, not started):
 [docs/superpowers/plans/2026-12-02-traffic-record-and-bypass-watch.md](docs/superpowers/plans/2026-12-02-traffic-record-and-bypass-watch.md).
@@ -36,7 +36,7 @@ A + B build plan (on hold, not started):
 | `src/icons/` | The four `.ico` files, made by `make_icon.py` | Regenerate |
 | `src/build.py` | Packs `src/` into `dist/Droxy.pyzw` and stamps the build time | Yes |
 | `src/make_icon.py` | Draws the icons | Yes |
-| `tools/apply-update.ps1` | Puts `dist/Droxy.pyzw` in place (Droxy must be exited) | Yes |
+| `tools/apply-update.ps1` | Puts `dist/Droxy.pyzw` in place (Doxy must be exited) | Yes |
 | `tools/diagnose_vpn.py` | Read-only check to run while the internet is broken; saves `data/vpn-check.txt` | Yes |
 | `dist/` | Build output | Generated |
 | `docs/` | Documentation | Yes |
@@ -89,8 +89,8 @@ cd REDACTED\src; python build.py
 - `vpnview.py`: VPN tab.
 - `scene.py`: 3D wireframe map. `build_state()`, `project()`, `fit()` are pure.
 - `layouts.py`: which map layout to draw for each setup, and previews. Pure.
-- `state.py`: how Droxy was left (`data/state.json`), including the proxy-on-start switch.
-- `activity.py`: Droxy's own requests, for the map's envelopes and the list under it. `flight()`, `explain()` are pure.
+- `state.py`: how Doxy was left (`data/state.json`), including the proxy-on-start switch.
+- `activity.py`: Doxy's own requests, for the map's envelopes and the list under it. `flight()`, `explain()` are pure.
 - `pacing.py`: frame rate and Windows timer precision.
 
 **Core and routing**
@@ -98,8 +98,8 @@ cd REDACTED\src; python build.py
 - `routing.py`: `data/routing.json`. Validate, edit, `build_core_config()`.
 - `wireguard.py`: `.conf` parser, Windows DPAPI encryption.
 - `api.py`: `Controller` (core API), `TrafficMeter`, `site_test()`, `timing()`, `ip_info()`.
-- `winjob.py`: Windows job object, so the core ends with Droxy.
-- `startup.py`: closes an older Droxy and its leftover core.
+- `winjob.py`: Windows job object, so the core ends with Doxy.
+- `startup.py`: closes an older Doxy and its leftover core.
 
 **System and safety**
 - `system.py`: read-only Windows facts (netstat, tasklist, sc, registry, VPN status).
@@ -127,7 +127,7 @@ cd REDACTED\src; python build.py
 3. Anything that changes the system asks first. (Exceptions are listed in the documentation.)
 4. The core listens on 127.0.0.1 only, never elevated, no service, no TUN. (Stage C may change the last
    three only through its own approved design.)
-5. Droxy stops only its own processes.
+5. Doxy stops only its own processes.
 6. Never log or show secrets. Never claim something is protected without evidence.
 7. Never write into Clash Verge's folders.
 8. UI work must not block the window; slow work goes through `App._run()`.

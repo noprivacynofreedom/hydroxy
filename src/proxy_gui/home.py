@@ -1,7 +1,7 @@
 """The Home dashboard and the Connections list.
 
 Both are built once and then updated in place, so buttons never disappear under
-the pointer. Live numbers come from Droxy's core once a second. Website, ping and
+the pointer. Live numbers come from Doxy's core once a second. Website, ping and
 IP tests run only when you press a button.
 """
 from __future__ import annotations
@@ -40,8 +40,8 @@ def mode_text(mode: str, route: str) -> str:
     return {
         "rule": f"My rules: items on your direct list skip {via}. Items with their own route use it. "
                 f"Everything else goes through {via}.",
-        "global": f"Everything Droxy receives goes through {via}. Your direct list and route rules are ignored.",
-        "direct": "Everything Droxy receives goes straight to the internet. "
+        "global": f"Everything Doxy receives goes through {via}. Your direct list and route rules are ignored.",
+        "direct": "Everything Doxy receives goes straight to the internet. "
                   + ("No route is used." if route in ("", "DIRECT") else f"{route} is not used."),
     }.get(mode, "")
 
@@ -64,7 +64,7 @@ class LiveState:
         self.auto_at = 0.0
         self.ip: dict | None = None
         self.ip_shown = False
-        self.activity = activity.Activity()   # the requests Droxy itself is sending
+        self.activity = activity.Activity()   # the requests Doxy itself is sending
 
     def note_delay(self, name: str, ms: int | None) -> None:
         self.delays.setdefault(name, deque(maxlen=60)).append(ms)
@@ -130,7 +130,7 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
     reached = sum(1 for r in live.sites.values() if r["ok"])
     ping = live.pings.get(live.route, "untested")
     if live.sites:
-        detail = f"{reached} of {len(live.sites)} websites reached through Droxy. Route: {live.route or 'unknown'}."
+        detail = f"{reached} of {len(live.sites)} websites reached through Doxy. Route: {live.route or 'unknown'}."
         if reached == len(live.sites):
             return "Working end to end", detail, OK
         return ("Partly working", detail, WARN) if reached else ("Not getting through", detail, BAD)
@@ -313,7 +313,7 @@ class HomeView:
     def _exposure(self):
         card = self.app._card()
         label(card, "Who can see what", FG, BOLD).pack(anchor="w")
-        label(card, "For traffic going through Droxy on this route. ✓ hidden   ▲ can see   ✕ can read   ? not proven",
+        label(card, "For traffic going through Doxy on this route. ✓ hidden   ▲ can see   ✕ can read   ? not proven",
               MUTED, SMALL).pack(anchor="w", pady=(2, 6))
         self.grid_canvas = tk.Canvas(card, height=30, bg=CARD, highlightthickness=0)
         self.grid_canvas.pack(fill="x")
@@ -493,7 +493,7 @@ class HomeView:
             tk.Frame(key, bg=colour, width=14, height=10).pack(side="left", padx=(0, 6))
             label(key, text, MUTED, SMALL).pack(side="left", padx=(0, 18))
         label(card, "Ping is both together. Measure delay splits it for the route in use, "
-                    "through Droxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
+                    "through Doxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         self.route_rows = tk.Frame(card, bg=CARD)
         self.route_rows.pack(fill="x", pady=(4, 0))
@@ -503,7 +503,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Website tests (through Droxy's port)", FG, BOLD).pack(side="left")
+        label(head, "Website tests (through Doxy's port)", FG, BOLD).pack(side="left")
         button(head, "Test all", self.test_sites).pack(side="right")
         grid = tk.Frame(card, bg=CARD)
         grid.pack(fill="x", pady=(6, 0))
@@ -572,7 +572,7 @@ class HomeView:
         return "DIRECT" if live.mode == "direct" else live.route
 
     def _way_to(self, host: str) -> tuple[str, bool]:
-        """(route a page request through Droxy's port should take, whether the map draws that path).
+        """(route a page request through Doxy's port should take, whether the map draws that path).
         A website rule can send one host elsewhere in My rules mode."""
         live = self.app.live
         if live.mode == "rule":
@@ -617,8 +617,8 @@ class HomeView:
     def _activity_panel(self, card):
         box = self.activity_box = tk.Frame(card, bg=CARD)
         box.pack(fill="x")
-        label(box, "What Droxy is sending", FG, BOLD).pack(anchor="w")
-        self.activity_note = label(box, "Each envelope is one request Droxy made (not individual network packets: "
+        label(box, "What Doxy is sending", FG, BOLD).pack(anchor="w")
+        self.activity_note = label(box, "Each envelope is one request Doxy made (not individual network packets: "
                                    "each takes several). It is slowed down; where it is on the way is only an "
                                    "illustration.", MUTED, SMALL, wraplength=900)
         self.activity_note.pack(anchor="w")
@@ -792,9 +792,9 @@ class HomeView:
 
     def explain_tun(self):
         messagebox.showinfo("TUN mode", "TUN is not installed yet.\n\n"
-                            "It captures every program's traffic through a virtual network adapter. Droxy's own "
+                            "It captures every program's traffic through a virtual network adapter. Doxy's own "
                             "service does this, so no program of yours runs with administrator rights. Install it "
-                            "once with tun/manage.ps1 from Droxy's folder; Windows asks for administrator rights "
+                            "once with tun/manage.ps1 from Doxy's folder; Windows asks for administrator rights "
                             "and shows exactly what it will do first. No design can honestly be promised as 100% "
                             "secure.\n\nUntil then, use System proxy or the VPN.")
 
@@ -858,11 +858,11 @@ class HomeView:
         for mode, b in self.mode_btns.items():
             b.configure(text=mode_label(mode, live.route if running else ""),
                         bg=ACCENT if running and live.mode == mode else HOVER)
-        does = mode_text(live.mode, live.route) if running else "Droxy's core is stopped, so nothing goes through it."
+        does = mode_text(live.mode, live.route) if running else "Doxy's core is stopped, so nothing goes through it."
         # second line, always shown: which apps any of this applies to
         covers = ("Which apps: those that follow the Windows proxy. Warning: apps that ignore it, like many games, "
                   "are not covered." if ours else
-                  "Which apps: Windows proxy is not set to Droxy, so only apps you set up yourself "
+                  "Which apps: Windows proxy is not set to Doxy, so only apps you set up yourself "
                   f"(127.0.0.1:{app.cfg.clash_mixed_port}) use it.")
         self.mode_help.configure(text=f"{does}\n{covers}")
         meter = live.meter
@@ -895,9 +895,9 @@ class HomeView:
         live = self.app.live
         self.reveal_btn.configure(text="Hide" if live.ip_shown else "Reveal")
         if live.ip is None:
-            text = "Not checked. Check asks Cloudflare through Droxy which address it sees."
+            text = "Not checked. Check asks Cloudflare through Doxy which address it sees."
         elif not live.ip:
-            text = "The check failed: nothing came back through Droxy."
+            text = "The check failed: nothing came back through Doxy."
         else:
             hidden = lambda value: value if live.ip_shown else "••••••••"
             warp = live.ip.get("warp", "unknown")
@@ -1166,15 +1166,15 @@ class ConnectionsView:
         label(tools, "Filter", MUTED, SMALL, bg=BG).pack(side="right")
         self.summary = label(tools, "", MUTED, SMALL, bg=BG)
         self.summary.pack(side="left")
-        label(app.inner, '"Encrypted?" is a guess from the port number. Droxy does not look inside your traffic.',
+        label(app.inner, '"Encrypted?" is a guess from the port number. Doxy does not look inside your traffic.',
               MUTED, SMALL, bg=BG).pack(anchor="w", padx=6, pady=(0, 6))
         style = ttk.Style(app)
         style.theme_use("clam")
-        style.configure("Droxy.Treeview", background=CARD, fieldbackground=CARD, foreground=FG,
+        style.configure("Doxy.Treeview", background=CARD, fieldbackground=CARD, foreground=FG,
                         borderwidth=0, rowheight=24, font=SMALL)
-        style.configure("Droxy.Treeview.Heading", background=HOVER, foreground=MUTED, relief="flat", font=SMALL)
+        style.configure("Doxy.Treeview.Heading", background=HOVER, foreground=MUTED, relief="flat", font=SMALL)
         self.table = ttk.Treeview(app.inner, columns=[c[0] for c in COLUMNS], show="headings",
-                                  height=20, style="Droxy.Treeview")
+                                  height=20, style="Doxy.Treeview")
         for key, title, width in COLUMNS:
             self.table.heading(key, text=title)
             self.table.column(key, width=width, anchor="w", stretch=key in ("host", "path"))

@@ -1,4 +1,4 @@
-"""Droxy's own TUN service (tun/ in the repo): what state it is in, turning it on, and turning it off.
+"""Doxy's own TUN service (tun/ in the repo): what state it is in, turning it on, and turning it off.
 
 Nothing here changes the service's rights. State comes from a read-only snapshot file the service writes once a
 second. "On" is only ever claimed while that file is fresh and says the tunnel adapter is up; an old file means

@@ -1,4 +1,4 @@
-"""Droxy: native Windows window for the proxy status. Standard library only (tkinter).
+"""Doxy: native Windows window for the proxy status. Standard library only (tkinter).
 
 Speed and quiet rules:
 - The window never waits on a system command or a network probe. Every job runs in a
@@ -43,7 +43,7 @@ LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished j
 SETTLE_MS = 150  # a resize counts as finished after this long without a new size
 RESTORE_MS = 500      # at launch: look again this often until the core is healthy
 RESTORE_TRIES = 120   # a minute, then give up and change nothing
-LIVE_MS = 1_000       # dashboard numbers: asks only Droxy's own core, on this PC
+LIVE_MS = 1_000       # dashboard numbers: asks only Doxy's own core, on this PC
 LIVE_TABS = ("home", "connections")
 
 MAIN_TABS = [("home", "Overview"), ("setup", "Route"), ("vpn", "VPN"), ("connections", "Connections"),
@@ -103,7 +103,7 @@ class App(tk.Tk):
         self.proxy_state: tuple[bool, str] = (False, "")
         self._settle: str | None = None  # waiting for a resize to finish
         self._page_fitted, self._page_width, self._fitted_width = False, 1, 0
-        self.saved = state.load(cfg.data_dir)   # how Droxy was left
+        self.saved = state.load(cfg.data_dir)   # how Doxy was left
         self.map_view = self.saved["map_view"]  # which map layout is picked
         self.tab_restored = self.saved["tab"]
         # True once launch has put things back (or there is nothing to put back): only then is the
@@ -117,7 +117,7 @@ class App(tk.Tk):
         self.core_log: tk.Text | None = None
         self.say_checked = False
 
-        self.title("Droxy")
+        self.title("Doxy")
         self.apply_icon()  # replaces the default feather in the title bar and taskbar
         self.configure(bg=BG)
         self.icon_var = tk.StringVar(self, value=chosen_icon(cfg.data_dir))
@@ -139,7 +139,7 @@ class App(tk.Tk):
     def _core_toggle(self) -> None:
         if self.core.running or self.core.want_running:
             if not messagebox.askokcancel("Stop the core",
-                    "Stop the Clash core that Droxy started? Only that process will be stopped."):
+                    "Stop the Clash core that Doxy started? Only that process will be stopped."):
                 return
             self.footer.configure(text=self.core.stop())
             self.live.forget()
@@ -152,7 +152,7 @@ class App(tk.Tk):
             if not messagebox.askokcancel("Start the core",
                     "Start the Clash core as your normal user, listening only on 127.0.0.1:"
                     f"{self.cfg.clash_mixed_port}. No admin rights, no service, no TUN. "
-                    "The profile is copied into Droxy's folder and tested first."):
+                    "The profile is copied into Doxy's folder and tested first."):
                 return
             self.live.forget()
             message = self.core.start()
@@ -236,7 +236,7 @@ class App(tk.Tk):
         if not steps:
             self.footer.configure(text=f"Already set to {modes.MODES[mode]}.")
             return
-        text = (modes.ABOUT[mode] + "\n\nDroxy will:\n"
+        text = (modes.ABOUT[mode] + "\n\nDoxy will:\n"
                 + "\n".join(f"{n}. {modes.STEP_WORDS[s]}" for n, s in enumerate(steps, 1)))
         if "vpn_disconnect" in steps:
             text += "\n\nIf the VPN's kill switch (lockdown mode) is on, disconnecting blocks all internet."
@@ -284,7 +284,7 @@ class App(tk.Tk):
         self.render()
 
     def run_startup(self) -> None:
-        """Close an older Droxy and its core, then make sure a core is running."""
+        """Close an older Doxy and its core, then make sure a core is running."""
         core_name = Path(self.cfg.core_path).name
         cfg_file = self.core.work_dir.resolve() / "config.yaml"
         self.footer.configure(text="Starting...")
@@ -294,7 +294,7 @@ class App(tk.Tk):
                 return startup.clean_up(core_name, cfg_file)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 # the check failing must not stop the core from starting
-                return startup.Cleanup(f"Could not check for an older Droxy ({type(exc).__name__}).", False)
+                return startup.Cleanup(f"Could not check for an older Doxy ({type(exc).__name__}).", False)
 
         self._run("startup", work, self._on_startup)
 
@@ -345,7 +345,7 @@ class App(tk.Tk):
         try:
             state.save(self.cfg.data_dir, self.saved)
         except OSError:
-            self.footer.configure(text="Droxy could not save how it was left.")
+            self.footer.configure(text="Doxy could not save how it was left.")
 
     def set_proxy_on_start(self, on: bool) -> None:
         self.saved["proxy_on_start"] = on
@@ -363,7 +363,7 @@ class App(tk.Tk):
             self.after(RESTORE_MS, self._restore_tick)
 
     def restore_last_state(self) -> None:
-        """Once per launch, and only after Droxy's own core is healthy, so Windows is never pointed at
+        """Once per launch, and only after Doxy's own core is healthy, so Windows is never pointed at
         something that cannot carry it. The proxy follows the owner's "turn on at start" switch; the VPN is
         only reconnected after a yes, and nothing is ever disconnected to match the past."""
         if self._restored or not self.core.health_ok():
@@ -384,7 +384,7 @@ class App(tk.Tk):
         enabled, server = self.proxy_state
         if self.saved["proxy_on_start"]:
             if enabled and server != f"127.0.0.1:{self.cfg.clash_mixed_port}":
-                self.footer.configure(text="Windows is set to another proxy, so Droxy left it as it is.")
+                self.footer.configure(text="Windows is set to another proxy, so Doxy left it as it is.")
             elif not enabled:
                 result = actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.cfg)
                 self._read_proxy()
@@ -394,7 +394,7 @@ class App(tk.Tk):
             self.set_connection_mode("proxy" if last == "proxy" else "both")   # it asks before changing anything
             return
         if last in ("vpn", "both") and vpn_state == "disconnected" and messagebox.askokcancel(
-                "Reconnect the VPN?", "The VPN was connected when you last used Droxy. Connect it now?"):
+                "Reconnect the VPN?", "The VPN was connected when you last used Doxy. Connect it now?"):
             self._run("vpn-change", lambda: vpn.run(vpn.command("connect")), lambda _result: self.refresh_local())
         self.render()
 
@@ -424,22 +424,22 @@ class App(tk.Tk):
         super().destroy()
 
     def close(self) -> None:
-        """The X button. Droxy and its core keep running; only the window is hidden."""
+        """The X button. Doxy and its core keep running; only the window is hidden."""
         self.remember()
         if self.tray is None or not self.tray.ok:
             # Without a tray icon a hidden window could never be reached again.
-            if messagebox.askokcancel("Close Droxy", "The tray icon is not available. Exit Droxy and stop its core?"):
+            if messagebox.askokcancel("Close Doxy", "The tray icon is not available. Exit Doxy and stop its core?"):
                 self.exit_app()
             return
         self.withdraw()
         self.enter_lite()
         if not self.told_about_tray:
             self.told_about_tray = True
-            self.tray.notice("Droxy is still running",
+            self.tray.notice("Doxy is still running",
                              "Click the tray icon to open it. Right-click it and choose Exit to quit.")
 
     def enter_lite(self) -> None:
-        """Throw the screen away. The core keeps running; Droxy only waits for the tray."""
+        """Throw the screen away. The core keeps running; Doxy only waits for the tray."""
         self.lite = True
         self.vpn_shown.clear()
         for widget in self.inner.winfo_children():
@@ -461,7 +461,7 @@ class App(tk.Tk):
         self.refresh_local()
 
     def exit_app(self) -> None:
-        """A real exit: stop the core Droxy started, and never leave Windows pointing at it."""
+        """A real exit: stop the core Doxy started, and never leave Windows pointing at it."""
         self.remember()   # before the proxy is turned off, so next time knows it was on
         ours = self._proxy_points_here()
         self.core.stop()
@@ -534,7 +534,7 @@ class App(tk.Tk):
     def _build_chrome(self) -> None:
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x", padx=20, pady=(16, 8))
-        self.heading = _label(top, "Droxy", FG, TITLE, bg=BG)
+        self.heading = _label(top, "Doxy", FG, TITLE, bg=BG)
         self.heading.pack(side="left")
         # so it is always clear which copy is running
         _label(top, f"build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
@@ -585,7 +585,7 @@ class App(tk.Tk):
         self.canvas.bind("<Configure>", self._resized)
         self.bind_all("<MouseWheel>", lambda e: self.canvas.yview_scroll(int(-e.delta / 120), "units"))
 
-        self.footer = _label(self, "Droxy sends nothing to the internet until you press a test, ping or check button.", MUTED, SMALL, bg=BG)
+        self.footer = _label(self, "Doxy sends nothing to the internet until you press a test, ping or check button.", MUTED, SMALL, bg=BG)
         self.footer.pack(fill="x", padx=20, pady=(6, 12))
 
     def _resized(self, event) -> None:
@@ -623,16 +623,16 @@ class App(tk.Tk):
         running = self.core.running
         headline, detail, colour = home.verdict(running, self.live)
         if headline == "Working end to end" and not self._proxy_points_here_cached():
-            headline, colour = "Droxy works, but your PC isn't using it", WARN
-            detail += " Windows proxy is not set to Droxy."
+            headline, colour = "Doxy works, but your PC isn't using it", WARN
+            detail += " Windows proxy is not set to Doxy."
         if not self.proxy_state[0] and self.data.get("mullvad") == "connected":
             # Proxy off with the VPN up is a way of working, not a fault. The VPN tool reports "connected".
             tests = ""
             if running and self.live.sites:
                 reached = sum(1 for r in self.live.sites.values() if r["ok"])
-                tests = f" Droxy's own tests: {reached} of {len(self.live.sites)} websites reached."
+                tests = f" Doxy's own tests: {reached} of {len(self.live.sites)} websites reached."
             headline, colour = "Your PC is using the VPN", OK
-            detail = "Windows proxy is off, so Droxy's route is not used." + tests
+            detail = "Windows proxy is off, so Doxy's route is not used." + tests
         self.status_dot.configure(fg=colour)
         self.status_title.configure(text=headline)
         self.status_detail.configure(text=detail)
@@ -966,7 +966,7 @@ class App(tk.Tk):
         editor.settings_view(self)
 
     def restart_core(self) -> None:
-        """Apply the saved setup: stop Droxy's core (if running) and start it again."""
+        """Apply the saved setup: stop Doxy's core (if running) and start it again."""
         if not messagebox.askokcancel("Apply setup",
                 "Restart the core with this setup? Connections through port "
                 f"{self.cfg.clash_mixed_port} drop for a moment."):
@@ -1006,7 +1006,7 @@ class App(tk.Tk):
 
 def main() -> int:
     if sys.platform == "win32":  # its own taskbar button and icon, not Python's
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Droxy")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Doxy")
     cfg = load_config()
     if not cfg.mullvad_enabled and shutil.which("mullvad"):
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
@@ -1017,5 +1017,5 @@ def main() -> int:
     try:
         window.mainloop()
     finally:
-        window.core.stop()  # however the window ends, Droxy's core does not outlive it
+        window.core.stop()  # however the window ends, Doxy's core does not outlive it
     return 0

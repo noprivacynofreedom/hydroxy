@@ -1,6 +1,6 @@
-"""Tie a child process to this one: Windows ends it when Droxy's process ends, however it ends.
+"""Tie a child process to this one: Windows ends it when Doxy's process ends, however it ends.
 
-Uses a job object with "kill on close". The handle is kept for the life of Droxy;
+Uses a job object with "kill on close". The handle is kept for the life of Doxy;
 when the process exits, Windows closes it and ends whatever is in the job.
 Only processes that are explicitly added are affected.
 """
@@ -44,7 +44,7 @@ def _create():
 
 
 def end_with_this_process(proc) -> bool:
-    """Add a subprocess.Popen to Droxy's job. False if that could not be done."""
+    """Add a subprocess.Popen to Doxy's job. False if that could not be done."""
     global _job
     handle = getattr(proc, "_handle", None)
     if sys.platform != "win32" or handle is None:

@@ -1,10 +1,10 @@
-# Droxy: how it is built and wired
+# Doxy: how it is built and wired
 
 Companion to [repo_map.md](../repo_map.md). Written 2 December 2026, last updated the same day.
 
 ## 0. Goal and roadmap
 
-Droxy is the owner's own private proxy app. Over time it should have the capabilities of Clash Verge and its
+Doxy is the owner's own private proxy app. Over time it should have the capabilities of Clash Verge and its
 mihomo core, in its own design, so Clash Verge's window is not needed. mihomo stays as the engine.
 
 What matters most to the owner: **privacy, confidence in the connection, seeing exactly how much goes exactly
@@ -13,38 +13,38 @@ where, and what metadata they leave behind.** That sets the order:
 | Stage | What | State |
 |---|---|---|
 | A | Traffic record: amounts per program, destination and route, kept after connections close | Designed, not built |
-| B | Bypass watch: connections going around Droxy, and who can learn what per destination | Designed, not built |
-| C | TUN inside Droxy | After A + B, with its own design first. Not built |
+| B | Bypass watch: connections going around Doxy, and who can learn what per destination | Designed, not built |
+| C | TUN inside Doxy | After A + B, with its own design first. Not built |
 | Later | Clash Verge parity (table below) | Not designed |
 
 A + B and C: [design](superpowers/specs/2026-12-02-traffic-record-design.md), approved by the owner.
 A + B: [build plan](superpowers/plans/2026-12-02-traffic-record-and-bypass-watch.md), not started.
 
-**End goal: only Droxy, with Clash Verge uninstalled, as soon as possible** (the owner's priority). For now the owner accepts using Clash Verge's service;
-it may later be replaced by a better one of Droxy's own. Droxy does not use that service today. Uninstalling
-Clash Verge is expected to remove the service, so while Droxy relies on it, Clash Verge stays installed.
+**End goal: only Doxy, with Clash Verge uninstalled, as soon as possible** (the owner's priority). For now the owner accepts using Clash Verge's service;
+it may later be replaced by a better one of Doxy's own. Doxy does not use that service today. Uninstalling
+Clash Verge is expected to remove the service, so while Doxy relies on it, Clash Verge stays installed.
 
-**The owner needs TUN, so Clash Verge stays as a compromise until Droxy has its own.** This affects the order
-above: while Clash Verge's TUN is in use, Droxy's core is not running, so A would record nothing from that
+**The owner needs TUN, so Clash Verge stays as a compromise until Doxy has its own.** This affects the order
+above: while Clash Verge's TUN is in use, Doxy's core is not running, so A would record nothing from that
 traffic, and B stops judging under a proxy TUN.
 
 **Decided 2 December 2026: TUN first.** The order is now: (1) design C, (2) build and test it, including DNS,
-IPv6, UDP and crashes, (3) make Droxy independent, (4) uninstall Clash Verge once Droxy works without it (it
-stays if its service is still used), (5) A + B, with their design updated for Droxy's TUN. The table above
+IPv6, UDP and crashes, (3) make Doxy independent, (4) uninstall Clash Verge once Doxy works without it (it
+stays if its service is still used), (5) A + B, with their design updated for Doxy's TUN. The table above
 lists the stages by letter, not by order.
 
 **Before Clash Verge can be uninstalled:**
-- Droxy needs its own copy of the mihomo core: `core_path` points inside Clash Verge's install folder. Where
+- Doxy needs its own copy of the mihomo core: `core_path` points inside Clash Verge's install folder. Where
   the copy comes from, how it is verified and updated, and which folder protects it need a decision.
-- A saved Droxy setup (`routing.json`) must be in use, so `profile_path` into Clash Verge's data is not needed.
-- If stage C used Clash Verge's service, Droxy needs its own protected replacement.
+- A saved Doxy setup (`routing.json`) must be in use, so `profile_path` into Clash Verge's data is not needed.
+- If stage C used Clash Verge's service, Doxy needs its own protected replacement.
 - Remove or change what expects Clash Verge: `clash_gui_path`, the "Open Clash Verge" action, and the
   Diagnostics checks for its service and processes.
-- Then confirm Droxy works with Clash Verge closed and its paths unused, before uninstalling.
+- Then confirm Doxy works with Clash Verge closed and its paths unused, before uninstalling.
 
 Main parity gaps, from a targeted look at the code, not a full feature comparison:
 
-| Area | Droxy now | Missing |
+| Area | Doxy now | Missing |
 |---|---|---|
 | Servers | SOCKS5 and HTTP without passwords; WireGuard import | Shadowsocks, VMess, VLESS, Trojan, Hysteria2, TUIC and others; passwords |
 | Groups | One group you switch by hand | Your own groups, fastest-server, failover, load balancing |
@@ -54,24 +54,24 @@ Main parity gaps, from a targeted look at the code, not a full feature compariso
 
 ## 1. What it is
 
-Droxy is a Windows window that runs and watches a proxy core (`verge-mihomo.exe`, which ships with Clash Verge)
+Doxy is a Windows window that runs and watches a proxy core (`verge-mihomo.exe`, which ships with Clash Verge)
 so the Clash Verge window is not needed. It also shows what is happening, edits routes, and controls the VPN
 already installed on the PC.
 
 ```
- programs ──> 127.0.0.1:7897 (Droxy's core) ──┬── DIRECT ───────────────────────────> internet
+ programs ──> 127.0.0.1:7897 (Doxy's core) ──┬── DIRECT ───────────────────────────> internet
                                               ├── PI-DIRECT  127.0.0.1:1080 ─┐
                                               │                              ├─ ssh ─> Pi ──> internet
                                               ├── PI-WARP    127.0.0.1:1082 ─┘          (WARP on the Pi)
                                               └── WireGuard server or multihop chain
 ```
 
-- The SSH tunnel is **not** part of Droxy. Separate scripts (`Pi-WARP-Integrated`) run `ssh.exe`, which opens
-  1080 (SOCKS) and 1082 (forwarded to port 1081 on the Pi). Droxy's header button only asks Windows to run the
+- The SSH tunnel is **not** part of Doxy. Separate scripts (`Pi-WARP-Integrated`) run `ssh.exe`, which opens
+  1080 (SOCKS) and 1082 (forwarded to port 1081 on the Pi). Doxy's header button only asks Windows to run the
   task named by `tunnel_task` (`schtasks /Run /TN ...`, after a confirmation). It shows "Tunnel: on" when
-  `ssh.exe` listens on both ports. Droxy never stops the tunnel. Starting it from the button is not yet verified
+  `ssh.exe` listens on both ports. Doxy never stops the tunnel. Starting it from the button is not yet verified
   on the real PC.
-- The VPN is a separate layer on this PC. Droxy controls it through its command-line tool. Traffic that goes
+- The VPN is a separate layer on this PC. Doxy controls it through its command-line tool. Traffic that goes
   through the Pi leaves from the Pi and is not covered by this PC's VPN.
 
 ## 2. How it was built
@@ -129,24 +129,24 @@ window can pause briefly while starting.
 ## 4. Start and stop
 
 **Start** (`main` → `App.enable_tray` → `App.run_startup`):
-1. `startup.clean_up` closes an older Droxy window, then a core started with **this folder's** config file.
+1. `startup.clean_up` closes an older Doxy window, then a core started with **this folder's** config file.
    Other programs, including Clash Verge's core, never match.
 2. If no core is running, start it.
 
 **Core start** (`CoreManager.start`):
-1. Refuse if Droxy runs as administrator.
+1. Refuse if Doxy runs as administrator.
 2. Build the config. `data/routing.json` wins; otherwise the Clash profile in `config.json` is copied and
    rewritten.
 3. Check that port 7897 is free. If not, name the owner and stop.
 4. Add a controller on a random 127.0.0.1 port with a new random password.
 5. Run the core's own test (`-t`). A failure stops here.
-6. Launch, then add the process to a Windows job object so it ends if Droxy ends.
+6. Launch, then add the process to a Windows job object so it ends if Doxy ends.
 
 **Supervision:** after an unexpected exit it retries up to 5 times, waiting 1, 2, 4, 8 and 16 seconds. The count
 resets after 60 seconds of healthy running.
 
 **X** hides to the tray and enters *lite mode*: all screen widgets are destroyed. **Exit** on the tray stops the
-core, turns the Windows proxy off if it points at Droxy, and quits. If the tray icon cannot be created, X asks
+core, turns the Windows proxy off if it points at Doxy, and quits. If the tray icon cannot be created, X asks
 to exit instead of hiding a window that could never be reopened.
 
 ## 5. Routing
@@ -178,8 +178,8 @@ follows into chains, rules and the active route.
 
 On screen (owner's request, 2 December) the modes are **My rules** (`rule`), **All via PI-WARP** or whatever the
 route is (`global`; "All via route" if the route is DIRECT, unknown or over 16 characters) and **Skip route**
-(`direct`). Two lines under the buttons say what the mode does and which apps reach Droxy; wording is in
-`home.mode_label` and `home.mode_text`. The block applies in Rule mode only. In Global mode, Droxy first points the core's `GLOBAL` group at your route,
+(`direct`). Two lines under the buttons say what the mode does and which apps reach Doxy; wording is in
+`home.mode_label` and `home.mode_text`. The block applies in Rule mode only. In Global mode, Doxy first points the core's `GLOBAL` group at your route,
 because that group otherwise starts on `DIRECT`.
 
 ### Chains
@@ -206,15 +206,15 @@ is behind. Picking the route in use switches live.
 | `DELETE /connections/{id}` | Close one connection |
 
 - **Ping** = opening a new connection plus the first reply. It is not one round trip.
-- **Measure delay** (`api.timing`) sends several HTTPS requests on one connection through Droxy and splits the
+- **Measure delay** (`api.timing`) sends several HTTPS requests on one connection through Doxy and splits the
   time into *opening* and *one round trip*. It reports nothing if the connection was reopened.
 - **Website tests** go through port 7897. Any answer from the site, even HTTP 403, counts as reached.
-- **IP information** asks Cloudflare through Droxy. It is hidden until you press Reveal.
+- **IP information** asks Cloudflare through Doxy. It is hidden until you press Reveal.
 
-Droxy sends nothing to the internet on its own. Tests, pings and checks run when you press them. **Auto ping**
+Doxy sends nothing to the internet on its own. Tests, pings and checks run when you press them. **Auto ping**
 is off until you switch it on.
 
-**What this data does not cover yet:** the core lists only open connections. Droxy asks while its window is
+**What this data does not cover yet:** the core lists only open connections. Doxy asks while its window is
 open, on any tab, but not when minimised or in the tray, and keeps no record by destination after a connection
 closes.
 Traffic that skips the core is not measured. The traffic record design addresses this.
@@ -253,47 +253,47 @@ The Overview exit IP, country and data centre stay behind their own Reveal butto
 - Items are created once and then moved. A full rebuild happens only when the shapes or lanes change.
 - Drawing commands for a frame are sent to Tk in one batch.
 - **Action view** ([design](superpowers/specs/2026-12-02-action-view-design.md)): `activity.py` records each
-  request Droxy itself makes (ping, compare, measure delay, website tests, exit address; auto ping and full
+  request Doxy itself makes (ping, compare, measure delay, website tests, exit address; auto ping and full
   check use the same), from the thread that sends it. The map flies one envelope per request along the drawn
   path (purple out, white back only after a real reply; overlapping ones show a count); a list under the map
   explains the latest four, including ones whose path the map is not drawing. Requests, not packets; flight is
   slowed to 0.9 s each way. The 30 s background WARP check and other programs' traffic are not shown.
 - **Top status:** with the Windows proxy off and the VPN reporting connected it is green, "Your PC is using the
-  VPN", whatever Droxy's own tests say (they stay in the second line). The bottom "Now: ..." line follows the
+  VPN", whatever Doxy's own tests say (they stay in the second line). The bottom "Now: ..." line follows the
   current connection mode.
 - **Traffic squares:** 6 px, centred on the line, no tails; white towards This PC (download), violet away
   (upload); a steady 90 px/s on every line; more bytes a second means more squares; they pass behind
-  padlocks. Droxy's own straight-out bytes continue along the VPN shields when the VPN is on.
-- **Envelopes need a road in every setup:** with route DIRECT and the VPN on they follow Droxy → shields →
+  padlocks. Doxy's own straight-out bytes continue along the VPN shields when the VPN is on.
+- **Envelopes need a road in every setup:** with route DIRECT and the VPN on they follow Doxy → shields →
   Internet (before 2 December's fix they were not drawn at all there). The request list sits directly under
   the map; the legend and the connection help have their own lines so a narrow window does not cut them off.
 - **Map layouts** (`layouts.py`, [design](superpowers/specs/2026-12-02-map-layouts-design.md)): Auto picks VPN +
-  Proxy, Proxy only, VPN only or Off from what Droxy detects; a picker previews any of them and TUN. A view that
+  Proxy, Proxy only, VPN only or Off from what Doxy detects; a picker previews any of them and TUN. A view that
   is not current says PREVIEW ONLY and shows no results, padlocks, traffic or server names. Picking a view
-  changes no setting. In VPN only and Off, Droxy appears while something uses it.
-- VPN lines are green while the VPN reports connected (reported, not tested). The step into Droxy has a blue
+  changes no setting. In VPN only and Off, Doxy appears while something uses it.
+- VPN lines are green while the VPN reports connected (reported, not tested). The step into Doxy has a blue
   computer mark, "Stays on this PC". Row line words sit in a band above the shapes; the map is 266 px (360 with
   the VPN underneath), 22 px taller than the short version, so shapes no longer cover words.
 - **Chain layout and machine icons** ([design](superpowers/specs/2026-12-02-chain-layout-design.md)): Auto uses
   the chain layout from three servers; six or more shapes wrap to a second row. Steps are numbered with a short
   status; full words are listed under the map. It leaves out straight-out and VPN traffic and says so. A server
   can be marked Raspberry Pi, Windows PC (Remote Desktop), Server or Cloud (`routing.MACHINES`, `icon` in
-  `routing.json`, removed before the core config). Picture only; Droxy does not detect machines. App-added
+  `routing.json`, removed before the core config). Picture only; Doxy does not detect machines. App-added
   server types are still SOCKS5, HTTP and imported WireGuard.
 - Layout checks also require: no connection line through words, and no line between shapes under 44 px.
 - **Coming back as it was left** (`state.py`, `data/state.json`): window size and place, maximised, page, map
-  view, auto ping, routing mode and the last connection setup. Restored once per launch, only after Droxy's core
+  view, auto ping, routing mode and the last connection setup. Restored once per launch, only after Doxy's core
   passes its health check; given up after about a minute otherwise.
 - **Turn the Windows proxy on at start** (Settings, **on by default**, owner's request of 2 December: "proxy
-  should start for me default on"). This is the one Windows change Droxy makes without a question. It never
-  replaces another proxy. Off: Droxy asks, and only if the proxy was on last time. Exit still turns the proxy
-  off. Reconnecting the VPN always asks; Droxy never disconnects it to match the past.
+  should start for me default on"). This is the one Windows change Doxy makes without a question. It never
+  replaces another proxy. Off: Doxy asks, and only if the proxy was on last time. Exit still turns the proxy
+  off. Reconnecting the VPN always asks; Doxy never disconnects it to match the past.
 - **Lines (owner's request):** each step is one solid 2 px line, no glow or dots. Lower paths run down, across
   and up (`scene.screen_route`), because Tk does not smooth slanted lines. `scene.line_look`: green works,
   amber partly or going round, violet VPN, grey not tested; faded with a red slash = failed; faded with a grey
   slash = off or unused; a slashed step has no padlock. When the route's first step is an SSH tunnel port that
   ssh.exe is not listening on (checked every 30 s), that step is red-slashed with "SSH tunnel is not running"
-  and later route steps are grey-slashed. For other failures Droxy cannot tell which step broke, so a failed
+  and later route steps are grey-slashed. For other failures Doxy cannot tell which step broke, so a failed
   website test still marks the whole route.
 - **Depth:** one camera (`project`) sees fixed 3D positions. Drawing order follows distance from it: the core's
   front edges go over its solid centre and back edges under it, and nearer shapes go over farther ones
@@ -307,16 +307,16 @@ The Overview exit IP, country and data centre stay behind their own Reveal butto
 - Nothing is decoration pretending to be data: dots appear only when bytes move; a link is green only after a
   real test (the **last** test: it can be old).
 - **The map follows the Windows proxy switch**, read every second while the window is shown. When it does not
-  point at Droxy, a line runs from This PC to the Internet saying so (amber "Windows proxy is off" or "another
-  proxy"; red if it points at a stopped Droxy; when the VPN is connected it goes through the VPN shield and says
-  in green "Your PC is using the VPN"), and the Droxy
+  point at Doxy, a line runs from This PC to the Internet saying so (amber "Windows proxy is off" or "another
+  proxy"; red if it points at a stopped Doxy; when the VPN is connected it goes through the VPN shield and says
+  in green "Your PC is using the VPN"), and the Doxy
   path is grey "Standby", unless some app
-  is really connected to Droxy, in which case that path stays live. Droxy cannot see traffic that goes round it,
-  including another program's TUN. The top status also says when the PC is not using Droxy.
+  is really connected to Doxy, in which case that path stays live. Doxy cannot see traffic that goes round it,
+  including another program's TUN. The top status also says when the PC is not using Doxy.
 - Each line in use carries two short plain lines: what is happening, then what it means (`exposure.link_tags`,
-  `scene.BYPASS`, `scene.VPN_WORDS`). The one exception is Droxy's short line into the VPN, explained on the
+  `scene.BYPASS`, `scene.VPN_WORDS`). The one exception is Doxy's short line into the VPN, explained on the
   VPN's way out.
-- **Lower lines show only what is in use.** Droxy's skip-the-route line appears only while connections use it
+- **Lower lines show only what is in use.** Doxy's skip-the-route line appears only while connections use it
   (and 6 s after). With no route (Skip route or DIRECT) it is a straight line along the row.
 - **VPN shields** appear only while the VPN tool reports connected. Multihop shows two linked shields, entry on
   the left, with server names and server addresses from the VPN's own list, hidden until the map's eye is
@@ -355,7 +355,7 @@ is split, not stacked.**
   copy of the file on its own. It does **not** protect against programs running as you, an administrator who
   can run code as you or capture your sign-in, or someone who has both your Windows key files and password.
 - The core needs the plain key, so it is written to `data/core/config.yaml` at start, and wiped once the core is
-  listening (checked every 5 s), or when a start fails or the core stops. If Droxy is force-killed in that short
+  listening (checked every 5 s), or when a start fails or the core stops. If Doxy is force-killed in that short
   window, the key stays in the file until the next start rewrites it.
 - The original `.conf` is not changed or deleted.
 
@@ -371,24 +371,24 @@ is split, not stacked.**
 | Processes | Stops only its own core and older copies of itself |
 | Router | No router password stored |
 
-**Changes without a confirmation:** starting the core when Droxy opens; replacing an older Droxy and its core;
-stopping the core and turning off Droxy's own Windows proxy on tray Exit or Windows sign-out; switching the
+**Changes without a confirmation:** starting the core when Doxy opens; replacing an older Doxy and its core;
+stopping the core and turning off Doxy's own Windows proxy on tray Exit or Windows sign-out; switching the
 route or the Rule / Global / Direct mode when you click it; closing a selected connection; and switches on the
 Route tab such as the plain-web block button, which are saved at once but reach the core only after Apply.
 
-**Private files:** `data/core.log` lists programs and sites that used Droxy and grows without limit.
+**Private files:** `data/core.log` lists programs and sites that used Doxy and grows without limit.
 `data/routing.json` lists your servers.
 
-**What Droxy cannot do:** add end-to-end encryption, hide your browser fingerprint or signed-in accounts, or
+**What Doxy cannot do:** add end-to-end encryption, hide your browser fingerprint or signed-in accounts, or
 prove the whole path is secure. "Encrypted?" in Connections is a guess from the port number. The kill switch
 under Diagnostics only records a setting and blocks nothing; the VPN's own lockdown mode is the real one.
 
-## 11. TUN (not built in Droxy)
+## 11. TUN (not built in Doxy)
 
 TUN sends programs' traffic through a virtual network adapter and needs administrator rights. It is stage C.
 
-**Meanwhile, in Clash Verge** (the owner sets this up; Droxy changes nothing there):
-- Droxy's core cannot run at the same time: both use port 7897. Droxy's tunnel button still works.
+**Meanwhile, in Clash Verge** (the owner sets this up; Doxy changes nothing there):
+- Doxy's core cannot run at the same time: both use port 7897. Doxy's tunnel button still works.
 - Use **Rule** mode with `ROUTE` set to `PI-WARP`. **Global** skips the rules.
 - Direct rules (games, `ssh.exe`, home network) must be above `MATCH`.
 - The Pi routes have `udp: false`. From knowledge of the core, not tested here: UDP that no rule's route can
@@ -411,7 +411,7 @@ permission check blocked that):
   DNS sent to the local network on Windows. This PC's resolvers are on the local network. `strict-route` adds
   Windows firewall rules against DNS leaks. This must be tested.
 
-**Owner's choice: Droxy's own service.** [TUN design, revision 2](superpowers/specs/2026-12-02-tun-service-design.md)
+**Owner's choice: Doxy's own service.** [TUN design, revision 2](superpowers/specs/2026-12-02-tun-service-design.md)
 is **approved** and not built. Turning TUN off (and Direct) will need an administrator prompt. Next:
 [first tests plan](superpowers/plans/2026-12-02-tun-first-tests.md), under way. The owner also requires **no
 loss of functionality**, V2Ray and Shadowsocks support (whether the Pi runs them is not checked), obfs4
@@ -421,17 +421,17 @@ here), so blocking is part of the first release.
 
 **First tests:** see `experiments/tun/RESULTS.md`. **Test 3 passed:** the core's own SSH link to the Pi works on
 both routes, was not slower than today's tunnel, refused a wrong host key and reconnected within 1 s. After failed
-SSH handshakes the Pi turned away new connections for a while, so Droxy must back off, not retry tightly. Seen on this PC's core (v1.19.33): its control **pipe**, if a
+SSH handshakes the Pi turned away new connections for a while, so Doxy must back off, not retry tightly. Seen on this PC's core (v1.19.33): its control **pipe**, if a
 config turns one on, takes no password and by default lets local users in. Restricting it to the system account
 is not yet proven. Clash Verge's current public source limits its core pipe to the owner, system and
 administrators (installed version not matched); its service's own pipe also admits other signed-in accounts,
-with further checks not read. Details in the results file. Droxy now removes every
+with further checks not read. Details in the results file. Doxy now removes every
 `external-...` and extra listener key from a copied Clash profile (214 tests pass; apply the new build).
 
 **Later results (2 December 2026, run by the owner; details in the results file).** Test 1 **failed**: an elevated
 .NET program on this PC tries to load code named in a user setting, so the real service and approval tool must be
 native code (a compiler is still to be chosen and downloaded with the owner's approval). Test 4, steps 1-5,
-**passed**: blocking rules that Droxy adds and removes itself, with the removal tool and a safety timer always
+**passed**: blocking rules that Doxy adds and removes itself, with the removal tool and a safety timer always
 getting the internet back (restart check skipped by the owner). A **timed tunnel trial passed** (`experiments/tun/tunnel-trial.ps1`):
 the core's gvisor tunnel with the blocking rules sent websites through the Pi and WARP (warp=on), answered
 lookups itself, refused UDP, had no listening TCP port, and left traffic blocked when the tunnel was killed.
@@ -447,7 +447,7 @@ and the owner can start it and ask its state but **not stop it**. At start it co
 recorded at install, starts the core in a job object with a clean environment and no listening port, waits for
 the adapter, then applies the blocking rules in one atomic change (core, tunnel adapter, home ranges, DHCP, no DNS
 outside the tunnel, everything else blocked). If the core stops the rules stay and it restarts with a growing
-pause. State is a read-only `snapshot.json` once a second; Droxy shows **On** only for a fresh snapshot with the
+pause. State is a read-only `snapshot.json` once a second; Doxy shows **On** only for a fresh snapshot with the
 adapter up (`src/proxy_gui/tunservice.py`, 10 tests). The Overview **TUN** button starts it; turning it off
 runs `droxy-tun.exe stop` through the Windows prompt. **First release limits:** one route per start (change it
 with `apply`), the route is the existing SSH tunnel port (a local port, as in the trial) rather than the core's own
@@ -461,13 +461,13 @@ reproducible.
 **Live display requirement:** realtime and accurate without lag or weight; targets are in the TUN design. Not
 built.
 
-Points a Droxy design must solve:
+Points a Doxy design must solve:
 
-- Python here is installed in a user-writable folder, so running Droxy itself elevated would let any program
+- Python here is installed in a user-writable folder, so running Doxy itself elevated would let any program
   running as the user change what runs as administrator.
 - An elevated core reading a user-writable config, or accepting commands with a user-readable password, has a
   similar problem.
-- A non-elevated Droxy cannot simply stop an elevated core.
+- A non-elevated Doxy cannot simply stop an elevated core.
 - No design can honestly be called 100% secure.
 
 ## 12. Build, test, release
@@ -477,20 +477,20 @@ src/ --python build.py--> dist/Droxy.pyzw --tools/apply-update.ps1--> Droxy.pyzw
 ```
 
 - `build.py` uses `zipapp`, adds the icons and writes the build time shown in the header.
-- The apply script refuses to run while Droxy is open, keeps the previous app as `_old/Droxy.last.pyzw`,
+- The apply script refuses to run while Doxy is open, keeps the previous app as `_old/Doxy.last.pyzw`,
   and refreshes the shortcut.
-- To go back, exit Droxy and copy `_old/Droxy.last.pyzw` over `Droxy.pyzw`.
+- To go back, exit Doxy and copy `_old/Doxy.last.pyzw` over `Droxy.pyzw`.
 - Running from source (`cd src; python -m proxy_gui`) looks for `config.json` and `data/` inside `src/`.
-- Git: the private repository `noprivacynofreedom/droxy`. The owner's rule: commit only once Droxy is confirmed
+- Git: the private repository `noprivacynofreedom/droxy`. The owner's rule: commit only once Doxy is confirmed
   working end to end. `.gitignore` keeps out `data/`, `config.json`, key and `.conf` files, old copies and builds.
 
 ## 13. What has been checked, and what has not
 
 **End to end, 2 December 2026, build 02 Dec 03:52** (owner's screenshot): "Working end to end", 8 of 8 websites
-reached through Droxy on PI-WARP, core running on port 7897, tunnel button showing "Tunnel: on". The system proxy
-was off, so this does not cover a browser using Droxy. Not covered: the **Start tunnel** press (the tunnel was
+reached through Doxy on PI-WARP, core running on port 7897, tunnel button showing "Tunnel: on". The system proxy
+was off, so this does not cover a browser using Doxy. Not covered: the **Start tunnel** press (the tunnel was
 already up), VPN, and the other routes' website tests. The app also showed "2 local problem(s) to look at", which
-cleared by itself. Cause: a stale result. Droxy's history shows the "mixed port" and "core process" checks recovering
+cleared by itself. Cause: a stale result. Doxy's history shows the "mixed port" and "core process" checks recovering
 together at 04:06:31, 29 s after its log shows the core starting. Local checks repeat every 30 s (and not in the
 tray), so the warning outlived the problem. Not fixed. Also, these checks are still named for Clash Verge, and
 `clash_service` requires Clash Verge's service, so "Everything local looks fine" depends on it today.

@@ -1,6 +1,6 @@
 """One switch for how this PC connects: Proxy only, VPN only, VPN + Proxy, or Off.
 
-"Proxy" means Droxy's core is running and the Windows system proxy points at it.
+"Proxy" means Doxy's core is running and the Windows system proxy points at it.
 The plan and the current state are pure functions, so both can be tested.
 """
 from __future__ import annotations
@@ -8,16 +8,16 @@ from __future__ import annotations
 MODES = {"proxy": "Proxy only", "vpn": "VPN only", "both": "VPN + Proxy", "off": "Off"}
 
 ABOUT = {
-    "proxy": "Apps that use the Windows proxy go through Droxy and your route. The VPN is off.",
-    "vpn": "The Windows proxy is off, so this PC's traffic goes through the VPN. Droxy's route is not used.",
-    "both": "Split, not stacked: what Droxy sends through your Pi leaves from the Pi, without the VPN. "
-            "Everything else, including Droxy's direct rules, goes through the VPN.",
+    "proxy": "Apps that use the Windows proxy go through Doxy and your route. The VPN is off.",
+    "vpn": "The Windows proxy is off, so this PC's traffic goes through the VPN. Doxy's route is not used.",
+    "both": "Split, not stacked: what Doxy sends through your Pi leaves from the Pi, without the VPN. "
+            "Everything else, including Doxy's direct rules, goes through the VPN.",
     "off": "Neither. This PC connects normally.",
 }
 
 STEP_WORDS = {
-    "core_start": "Start Droxy's core",
-    "proxy_on": "Turn the Windows system proxy on (pointing at Droxy)",
+    "core_start": "Start Doxy's core",
+    "proxy_on": "Turn the Windows system proxy on (pointing at Doxy)",
     "proxy_off": "Turn the Windows system proxy off",
     "vpn_connect": "Connect the VPN",
     "vpn_disconnect": "Disconnect the VPN",

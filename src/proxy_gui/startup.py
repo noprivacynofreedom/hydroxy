@@ -1,8 +1,8 @@
-"""Startup cleanup: close an older Droxy window and a core that Droxy left running.
+"""Startup cleanup: close an older Doxy window and a core that Doxy left running.
 
-A process counts as Droxy's only if:
+A process counts as Doxy's only if:
 - window: it is python or pythonw running `-m proxy_gui` (and is not this process);
-- core: it is the core program started with the config file in Droxy's own folder.
+- core: it is the core program started with the config file in Doxy's own folder.
 Clash Verge's core uses its own config file, so it never matches.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ def list_processes(names: set[str]) -> list[dict]:
 
 
 def find_leftovers(procs: list[dict], own_pids: set[int], core_name: str, cfg_file: Path) -> tuple[list[int], list[int]]:
-    """Return (older Droxy window pids, leftover Droxy core pids). Pure function."""
+    """Return (older Doxy window pids, leftover Doxy core pids). Pure function."""
     wanted = str(cfg_file).lower()
     apps, cores = [], []
     for p in procs:
@@ -65,7 +65,7 @@ def clean_up(core_name: str, cfg_file: Path, own_pids: set[int] | None = None,
     apps, cores = find_leftovers(procs, own, core_name, cfg_file)
     stopped, failed = [], []
     # Window first: an older window would restart its core if the core went first.
-    targets = [("older Droxy window", p) for p in apps] + [("older Droxy core", p) for p in cores]
+    targets = [("older Doxy window", p) for p in apps] + [("older Doxy core", p) for p in cores]
     for kind, pid in targets:
         try:
             kill(pid)

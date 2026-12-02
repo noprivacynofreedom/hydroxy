@@ -1,6 +1,6 @@
 """One map layout per setup. Pure functions: what to draw for each view.
 
-Auto shows what Droxy detects. A picked view that is not the current setup is a preview: it shows the order
+Auto shows what Doxy detects. A picked view that is not the current setup is a preview: it shows the order
 only, with no results, padlocks, traffic or server names, so it can never be mistaken for what is happening.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ TUN_ACTIVE = ("on", "starting", "route-down", "core-down", "error", "unknown")  
 
 
 def current(proxy_ours: bool, vpn_connected: bool, tun: str = "") -> str:
-    """The layout for how this PC is set right now. While Droxy's TUN service is running, or in trouble (its
+    """The layout for how this PC is set right now. While Doxy's TUN service is running, or in trouble (its
     blocking may still be on), TUN is what is happening to every program."""
     if tun in TUN_ACTIVE:
         return "tun"
@@ -141,8 +141,8 @@ def _rate(value: float) -> str:
 
 
 def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[Link]]:
-    """Droxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
-    internet. Colours follow the service's own state. No traffic numbers: Droxy does not see the TUN core's
+    """Doxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
+    internet. Colours follow the service's own state. No traffic numbers: Doxy does not see the TUN core's
     connections yet, and the map never invents them."""
     state = tun["state"]
     top = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "bad")
@@ -156,7 +156,7 @@ def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[L
              "error": "problem", "unknown": "not sure"}.get(state, "")
     nodes = [Node("pc", "pc", "All programs", "", "ok"),
              Node("tun", "tun", "TUN adapter", value, top, note=note),
-             Node("core", "core", "Droxy TUN", "blocking on" if state in ("on", "route-down") else "", mid),
+             Node("core", "core", "Doxy TUN", "blocking on" if state in ("on", "route-down") else "", mid),
              *[Node(f"hop{i}", "hop", name, "", far) for i, name in enumerate(names)],
              Node("net", "net", "Internet", "", far if state != "route-down" else "off")]
     first = {"on": ("ALL CAPTURED\nevery program", "local"),
@@ -210,13 +210,13 @@ def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node]
         return [pc, *servers, net], links
     if layout == "chain":
         names = hops if len(hops) > 1 else ["Server 1", "Server 2", "Server 3"]
-        nodes = [pc, node("core", "core", "Droxy"),
+        nodes = [pc, node("core", "core", "Doxy"),
                  *[node(f"hop{index}", "hop", name) for index, name in enumerate(names)], net]
         links = [line(a.key, b.key, "proxy", f"STEP {number}")
                  for number, (a, b) in enumerate(zip(nodes, nodes[1:]), 1)]
         return _wrap(nodes, links)
     hop_nodes = [node(f"hop{index}", "hop", name) for index, name in enumerate(hops)]
-    droxy = node("core", "core", "Droxy")
+    droxy = node("core", "core", "Doxy")
     row = ["core", *[n.key for n in hop_nodes], "net"]
     onward = [line(a, b, "proxy") for a, b in zip(row, row[1:])] if hops else []
     if onward:

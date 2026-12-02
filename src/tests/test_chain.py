@@ -63,7 +63,7 @@ class CaptionTests(unittest.TestCase):
 class ChainLayoutTests(unittest.TestCase):
     def test_the_chain_is_drawn_in_order_with_numbered_steps(self):
         nodes, links, steps = chain(3)
-        self.assertEqual([n.title for n in nodes], ["This PC", "Droxy", "PI-DIRECT", "Office box", "Web proxy",
+        self.assertEqual([n.title for n in nodes], ["This PC", "Doxy", "PI-DIRECT", "Office box", "Web proxy",
                                                      "Internet"])
         self.assertEqual([n.icon for n in nodes[2:5]], ["pi", "rdp", "server"])
         self.assertEqual([k.tag.split("\n")[0] for k in links], [f"STEP {n}" for n in range(1, 6)])
@@ -71,7 +71,7 @@ class ChainLayoutTests(unittest.TestCase):
         self.assertEqual([k.tag.split("\n")[1] for k in links],
                          ["stays on PC", "encrypted", "not proven", "not proven", "encrypted"])
         self.assertEqual(len(steps), 5)
-        self.assertTrue(steps[0].startswith("1  This PC → Droxy: stays on this pc"))
+        self.assertTrue(steps[0].startswith("1  This PC → Doxy: stays on this pc"))
         self.assertIn("Office box → Web proxy: not proven", steps[3])
 
     def test_without_evidence_no_step_between_servers_is_ever_locked(self):

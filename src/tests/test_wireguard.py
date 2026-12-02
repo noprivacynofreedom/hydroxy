@@ -169,7 +169,7 @@ class ImportFormTests(test_startup.WindowBase):
         self.assertNotIn(PRIVATE, saved)
         self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["servers"][-1]["name"], "My VPN")
         self.assertIn("PostUp", told.call_args[0][1])
-        self.assertTrue(source.is_file())    # Droxy never deletes your file
+        self.assertTrue(source.is_file())    # Doxy never deletes your file
 
 
 class ExposureTests(unittest.TestCase):

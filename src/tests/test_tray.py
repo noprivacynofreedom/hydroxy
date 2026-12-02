@@ -1,4 +1,4 @@
-"""Auto-start, hide to tray, exit, and the rule that the core never outlives Droxy.
+"""Auto-start, hide to tray, exit, and the rule that the core never outlives Doxy.
 
 Nothing here shows a window or a tray icon.
 """
@@ -97,7 +97,7 @@ class WindowsTrayTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
-class CoreDiesWithDroxyTests(unittest.TestCase):
+class CoreDiesWithDoxyTests(unittest.TestCase):
     def test_child_ends_when_the_parent_is_ended_without_cleanup(self):
         parent_code = textwrap.dedent("""
             import os, subprocess, sys, time

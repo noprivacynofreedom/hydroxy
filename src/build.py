@@ -1,4 +1,4 @@
-"""Pack Droxy into one file: python build.py  ->  dist/Droxy.pyzw (needs Python to run)."""
+"""Pack Doxy into one file: python build.py  ->  dist/Droxy.pyzw (needs Python to run)."""
 import shutil
 import tempfile
 import time

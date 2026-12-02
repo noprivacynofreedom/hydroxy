@@ -1,10 +1,12 @@
-# Droxy
+# Doxy
+
+*Renamed from Droxy on 2 December 2026. Only the visible name changed. File and folder names (`Droxy.pyzw`, `C:\Program Files\Droxy`, `C:\ProgramData\Droxy`) and the Windows service `droxy-tun` keep the old name until a planned reinstall.*
 
 Your own private Windows proxy app. It runs your proxy core, shows what your connection is doing, and controls
 your VPN.
 
 **Where it is heading:** first, a record of how much goes where and what that reveals, plus a warning for
-connections going around Droxy. Then TUN. Later, the capabilities of Clash Verge and mihomo. **None of those
+connections going around Doxy. Then TUN. Later, the capabilities of Clash Verge and mihomo. **None of those
 three is built yet.** See the [roadmap](docs/DOCUMENTATION.md#0-goal-and-roadmap).
 
 It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No other packages.
@@ -16,11 +18,11 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 
 ## Everyday use
 
-1. Open Droxy from the Desktop shortcut. It starts the core if one is not running.
+1. Open Doxy from the Desktop shortcut. It starts the core if one is not running.
 2. PI-DIRECT and PI-WARP need the SSH tunnel. The header shows **Tunnel: on** when it is running. If it shows
    **Start tunnel**, press it. This runs the Windows task from your Pi-WARP scripts.
 3. Press **Run full check** to prove traffic gets through.
-4. **X** hides Droxy to the tray. Right-click the tray icon and choose **Exit** to quit and stop the core.
+4. **X** hides Doxy to the tray. Right-click the tray icon and choose **Exit** to quit and stop the core.
 
 ## Screens
 
@@ -43,17 +45,17 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 ## Worth knowing
 
 - **VPN + Proxy is split, not stacked:** what goes through your Pi leaves from the Pi without this PC's VPN.
-- **System proxy off:** only programs set to use 127.0.0.1:7897 go through Droxy.
-- **TUN (new, not yet confirmed on your PC):** Droxy's own Windows service lives in `tun/` (Rust, builds offline).
+- **System proxy off:** only programs set to use 127.0.0.1:7897 go through Doxy.
+- **TUN (new, not yet confirmed on your PC):** Doxy's own Windows service lives in `tun/` (Rust, builds offline).
   Install it once with `tun\manage.ps1` (you answer the Windows prompt); the **TUN** button on Overview then
   turns it on, and turning it off needs the Windows prompt again. While it is on, everything outside the tunnel is
   blocked. If you are ever offline: `tun\manage.ps1 -Action unblock`, or restart Windows. See
   [the notes](docs/DOCUMENTATION.md#11-tun-not-built-in-droxy). To use Clash Verge's TUN meanwhile, see
-  [the notes](docs/DOCUMENTATION.md#11-tun-not-built-in-droxy). Exit Droxy first: both use port 7897.
-- **Droxy does not yet show everything.** It only measures traffic going through its core, and stops while it
+  [the notes](docs/DOCUMENTATION.md#11-tun-not-built-in-droxy). Exit Doxy first: both use port 7897.
+- **Doxy does not yet show everything.** It only measures traffic going through its core, and stops while it
   is minimised or in the tray.
 - The kill switch under Diagnostics blocks nothing. The VPN tab's lockdown mode is the real one.
-- `data/core.log` lists programs and sites that used Droxy, and is not trimmed. Keep it private.
+- `data/core.log` lists programs and sites that used Doxy, and is not trimmed. Keep it private.
 
 ## Updating after a change
 
@@ -61,7 +63,7 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 cd REDACTED\src; python build.py
 ```
 
-Exit Droxy from the tray, then:
+Exit Doxy from the tray, then:
 
 ```powershell
 & "REDACTED\tools\apply-update.ps1"

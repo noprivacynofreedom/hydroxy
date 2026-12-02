@@ -4,7 +4,7 @@ from __future__ import annotations
 import ctypes
 import sys
 
-FAST_MS = 16        # packets moving, Droxy in front: about 60 frames a second
+FAST_MS = 16        # packets moving, Doxy in front: about 60 frames a second
 CALM_MS = 33        # only the shapes turning: about 30
 BEHIND_MS = 66      # visible, but another window is in front (a game, a browser): about 15
 MAX_STEP = 0.1      # seconds; after a pause the animation carries on and does not jump

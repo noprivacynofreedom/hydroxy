@@ -19,7 +19,7 @@ from .config import Config
 TYPES = ("socks5", "http")          # typed in by hand; wireguard comes from a .conf file
 RULE_KINDS = ("PROCESS-NAME", "DOMAIN-SUFFIX", "IP-CIDR")
 MAX_HOPS = 5
-# what machine a server is, for its picture on the map only; Droxy cannot detect this and never guesses
+# what machine a server is, for its picture on the map only; Doxy cannot detect this and never guesses
 MACHINES = {"": "Not set", "pi": "Raspberry Pi", "rdp": "Windows PC (Remote Desktop)", "server": "Server",
             "cloud": "Cloud (for example WARP)"}
 RESERVED = {"ROUTE", "DIRECT", "REJECT", "GLOBAL", "PASS", "COMPATIBLE"}
@@ -63,7 +63,7 @@ def check_rule(rule) -> None:
 
 
 def _for_core(server: dict) -> dict:
-    """A saved server without the parts that are only for Droxy's screen."""
+    """A saved server without the parts that are only for Doxy's screen."""
     return {key: value for key, value in server.items() if key != "icon"}
 
 

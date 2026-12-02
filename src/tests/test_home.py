@@ -180,7 +180,7 @@ class DashboardTests(test_startup.WindowBase):
         self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
         self.win.proxy_state = (False, "")
         self.win.update_header()
-        self.assertEqual(self.win.status_title.cget("text"), "Droxy works, but your PC isn't using it")
+        self.assertEqual(self.win.status_title.cget("text"), "Doxy works, but your PC isn't using it")
         self.win.proxy_state = (True, f"127.0.0.1:{self.win.cfg.clash_mixed_port}")
         self.win.update_header()
         self.assertNotIn("isn't using it", self.win.status_title.cget("text"))
@@ -195,7 +195,7 @@ class DashboardTests(test_startup.WindowBase):
         self.snapshot()
         self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
         self.assertEqual(self.header((False, ""), "connected"), ("Your PC is using the VPN", app.OK))
-        self.assertIn("Droxy's route is not used", self.win.status_detail.cget("text"))
+        self.assertIn("Doxy's route is not used", self.win.status_detail.cget("text"))
         self.assertNotEqual(self.header((False, ""), "disconnected")[1], app.OK)
         self.assertNotEqual(self.header((False, ""), "connecting")[1], app.OK)
         self.assertNotEqual(self.header((True, "10.0.0.1:9"), "connected")[0], "Your PC is using the VPN")

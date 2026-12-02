@@ -51,7 +51,7 @@ class FindingTests(unittest.TestCase):
                                         leaks=(("DNS", "fail", "x"),)))
         self.assertEqual(found[0].level, "readable")
         titles = [f.title for f in found]
-        for expected in ("Unencrypted connections open", "Leak test failed: DNS", "Most apps can bypass Droxy",
+        for expected in ("Unencrypted connections open", "Leak test failed: DNS", "Most apps can bypass Doxy",
                          "Weak or unsteady link"):
             self.assertIn(expected, titles)
 

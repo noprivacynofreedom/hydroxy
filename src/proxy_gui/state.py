@@ -1,4 +1,4 @@
-"""How Droxy was left, so it can come back that way. data/state.json. No secrets, addresses or results."""
+"""How Doxy was left, so it can come back that way. data/state.json. No secrets, addresses or results."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ from . import api, layouts, modes
 FILE = "state.json"
 TABS = ("home", "setup", "vpn", "connections", "core", "settings")
 DEFAULTS = {
-    "proxy_on_start": True,   # turn the Windows proxy on once Droxy's core is healthy (a switch in Settings)
+    "proxy_on_start": True,   # turn the Windows proxy on once Doxy's core is healthy (a switch in Settings)
     "geometry": "",           # window size and place
     "zoomed": False,
     "tab": "home",

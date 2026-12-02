@@ -4,7 +4,7 @@ Drawn in the style of the Nyx visualizers: dark stage, glowing purple wireframes
 cube packets and monospace labels.
 
 What the picture means (nothing here is decoration pretending to be data):
-- Shape: monitor = this PC, icosahedron = Droxy, octahedron = proxy hop, globe = internet.
+- Shape: monitor = this PC, icosahedron = Doxy, octahedron = proxy hop, globe = internet.
 - Purple shapes are live. Red means a test through them failed. Grey means stopped or untested.
 - Link: always one solid line. Green = a real test got through, grey = not tested. A step that is not
   communicating is faded with a small slash: red = failed, grey = off or unused.
@@ -100,7 +100,7 @@ def path_status(running: bool, live) -> str:
     return "bad" if ping is None else "ok"
 
 
-BYPASS = {  # how this PC connects when Windows is not sending it to Droxy: (status, words, tag colour)
+BYPASS = {  # how this PC connects when Windows is not sending it to Doxy: (status, words, tag colour)
     "normal": ("warn", "WINDOWS PROXY IS OFF\nyour route is not applied", "seen"),
     "other": ("warn", "WINDOWS USES ANOTHER PROXY\napps are sent there instead", "seen"),
     "broken": ("bad", "PROXY POINTS AT STOPPED DROXY\napps using it have no internet", "readable"),
@@ -112,7 +112,7 @@ VPN_WORDS = {  # the line from This PC into the VPN, by how the Windows proxy is
     "broken": ("bad", "PROXY POINTS AT STOPPED DROXY\nproxy apps have no internet", "readable"),
 }
 USING = ("STAYS ON THIS PC\nonly apps using the proxy", "local")
-STILL_USING = ("STAYS ON THIS PC\nsome apps still use Droxy", "local")
+STILL_USING = ("STAYS ON THIS PC\nsome apps still use Doxy", "local")
 STANDBY = ("STANDBY\nWindows apps skip this", "unknown")
 # A padlock is drawn from the same evidence as the words: closed only when that step is proven encrypted.
 LOCK_FOR = {"hidden": "locked", "seen": "open", "readable": "plain", "unknown": "unknown"}
@@ -123,7 +123,7 @@ LOCK_COLOUR = {"locked": MAP_OK, "open": MAP_WARN, "plain": MAP_BAD, "unknown": 
 def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
                 pc_path: str = "droxy", vpn=False, recent_direct: bool = False,
                 eye: str = "", first_down: bool = False) -> tuple[list[Node], list[Link]]:
-    """pc_path: "droxy" when the Windows proxy points at Droxy, otherwise a key of BYPASS.
+    """pc_path: "droxy" when the Windows proxy points at Doxy, otherwise a key of BYPASS.
 
     vpn: False unless the VPN is connected; True, or [(title, value)] with the entry server first.
     The lower lanes show only what is in use.
@@ -138,7 +138,7 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
     sites = live.sites
     delay = f"{split['trip']} ms trip · {split['first']} new" if split else (f"ping {ping} ms" if ping else "")
     nodes = [Node("pc", "pc", "This PC", "", "ok" if running else "off"),
-             Node("core", "core", "Droxy", f"{meter.active} open" if running else "stopped",
+             Node("core", "core", "Doxy", f"{meter.active} open" if running else "stopped",
                   "ok" if running else "off")]
     for index, name in enumerate(hops):
         last = index == len(hops) - 1
@@ -173,7 +173,7 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
             marked[index] = replace(marked[index], status="off", lock="", tag="", tag_state="", down=0.0,
                                     up=0.0)
         nodes = [replace(n, status={"hop": "off", "net": "unknown"}.get(n.kind, n.status)) for n in nodes]
-    # The straight-out lane is drawn only while something uses it, or when it is Droxy's only way out.
+    # The straight-out lane is drawn only while something uses it, or when it is Doxy's only way out.
     lower = marked.pop()
     used = running and bool(direct[2])
     show_lower = used or (running and (recent_direct or not hops))
@@ -181,7 +181,7 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
         lower = replace(lower, tag=f"{direct[2]} SKIPPING YOUR ROUTE\nprovider can see which sites",
                         tag_state="seen")
     elif not used:
-        words = "DIRECT LIST JUST USED\nit skipped your route" if hops else "SKIP ROUTE\nDroxy goes straight out"
+        words = "DIRECT LIST JUST USED\nit skipped your route" if hops else "SKIP ROUTE\nDoxy goes straight out"
         lower = replace(lower, tag=words, tag_state="seen", lock="open")
     if used and not lower.lock:
         lower = replace(lower, lock="open")
@@ -196,7 +196,7 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
     elif running and (proxy[2] or direct[2]):
         marked[0] = replace(marked[0], tag=STILL_USING[0], tag_state=STILL_USING[1], lock="local")
     else:
-        # Nothing is using Droxy: its path is only standing by, whatever its own tests found.
+        # Nothing is using Doxy: its path is only standing by, whatever its own tests found.
         values = {"core": "not in use" if running else "stopped", "hop": "standby"}
         nodes = [replace(n, value=values.get(n.kind, ""),
                          status={"pc": "ok", "net": "unknown"}.get(n.kind, "off")) for n in nodes]
@@ -213,7 +213,7 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
             if show_lower and hops:   # no room for two lines under the row: say it on this PC's line
                 show_lower = False
                 if used:
-                    words = words.split("\n")[0] + f"\n+{direct[2]} skip it through Droxy"
+                    words = words.split("\n")[0] + f"\n+{direct[2]} skip it through Doxy"
             marked.append(Link("pc", "net", "bypass", state, tag=words, tag_state=colour,
                                lock="" if state == "bad" else "open"))
         return nodes, marked + ([lower] if show_lower else [])
@@ -233,8 +233,8 @@ def build_state(running: bool, live, hops: list[str], tags: dict | None = None,
     plain = show_lower and lower.lock == "plain"
     marked.append(Link(ids[-1], "net", "vpn", "vpn", tag=f"VPN TUNNEL\n{more}", tag_state="unknown",
                        lock="plain" if plain else "open"))   # past the VPN only HTTPS protects it
-    if show_lower:   # Droxy's own straight-out traffic joins the VPN; its words are on the VPN's lines
-        if used:   # Droxy's measured traffic carries on through the VPN to the Internet
+    if show_lower:   # Doxy's own straight-out traffic joins the VPN; its words are on the VPN's lines
+        if used:   # Doxy's measured traffic carries on through the VPN to the Internet
             marked = [replace(k, down=direct[0], up=direct[1]) if k.lane == "vpn" and k.a != "pc" else k
                       for k in marked]
         marked.append(replace(lower, b=ids[0], tag="", tag_state="", lock="", row=False,
@@ -383,7 +383,7 @@ def screen_route(link: Link, path: list) -> list[tuple[float, float]]:
                    (bx - WRAP_OUT, by), (bx, by)]
     elif link.lane == "proxy" or link.row or (low_a and low_b):
         corners = [(ax, ay), (bx, by)]
-    elif link.lane == "direct" and low_b:          # Droxy down into the first shield
+    elif link.lane == "direct" and low_b:          # Doxy down into the first shield
         middle = (ay + by) / 2
         corners = [(ax, ay), (ax, middle), (bx, middle), (bx, by)]
     elif low_b:                                    # down, then across into the shield
@@ -458,7 +458,7 @@ def lane_path(link: Link, where: dict, samples: int = 24) -> list[tuple[float, f
         return [(ax + (bx - ax) * t, ay, az) for t in
                 (gap + (1 - 2 * gap) * i / samples for i in range(samples + 1))]
     low_a, low_b = link.a.startswith("vpn"), link.b.startswith("vpn")
-    if link.lane == "direct" and low_b:    # Droxy down into the first shield: one straight drop
+    if link.lane == "direct" and low_b:    # Doxy down into the first shield: one straight drop
         return [(ax + (bx - ax) * i / samples, -0.8 + (by + 0.62 + 0.8) * i / samples, 0.0)
                 for i in range(samples + 1)]
     if low_a and low_b:                    # between two shields: straight along the bottom
@@ -496,7 +496,7 @@ class SceneView(tk.Canvas):
         self.moving = True
         self._redraw_due = False
         self.on_eye = lambda: None          # the eye beside the VPN addresses was clicked
-        self.flights = lambda: []           # Droxy's own requests on their way: (direction, 0..1)
+        self.flights = lambda: []           # Doxy's own requests on their way: (direction, 0..1)
         self._envelopes: list = []
         self._had_flights = False
         self.tag_bind("eye", "<Button-1>", lambda _e: self.on_eye())
@@ -635,7 +635,7 @@ class SceneView(tk.Canvas):
             halos = [self.create_line(0, 0, 0, 0, width=4, capstyle="round", tags="halo") for _ in edges]
             lines = [self.create_line(0, 0, 0, 0, width=1, capstyle="round") for _ in edges]
             heart = []
-            if node.kind == "core":  # solid octahedron inside the Droxy wireframe
+            if node.kind == "core":  # solid octahedron inside the Doxy wireframe
                 heart = [self.create_polygon(0, 0, 0, 0, 0, 0, outline="") for _ in range(8)]
             title = self.create_text(0, 0, text=node.title.upper(), font=LABEL,
                                      fill="#F0F0FF" if node.status != "off" else MUTED)
@@ -770,9 +770,9 @@ class SceneView(tk.Canvas):
         self._flush()
         self._move_envelopes(paths)
 
-    # ----- envelopes: one per request Droxy itself is making -----
+    # ----- envelopes: one per request Doxy itself is making -----
     def _road(self, paths: dict) -> list:
-        """The drawn path from Droxy to the Internet: along the route, straight out when there is none, or
+        """The drawn path from Doxy to the Internet: along the route, straight out when there is none, or
         down through the VPN's shields when that is where its straight-out traffic goes."""
         links = [k for k in self.links if k.a != "pc" and (k.lane == "proxy" or k.row)]
         if not links:
@@ -993,7 +993,7 @@ class SceneView(tk.Canvas):
         for link in self.links:
             if link.a == "core":
                 total[link.lane] = (link.down, link.up, link.count)
-        names = {"proxy": "Through your route", "direct": "Through Droxy, skipping your route"}
+        names = {"proxy": "Through your route", "direct": "Through Doxy, skipping your route"}
         key = "\nPadlocks:  closed = encrypted on that step    open = can be seen    red open = " \
               "unencrypted traffic now    ? = not proven    computer = stays on this PC"
         return "     ".join(f"{names[name]}: {c} open, ↓ {human_bytes(d)}/s ↑ {human_bytes(u)}/s"

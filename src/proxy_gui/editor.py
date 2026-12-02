@@ -1,7 +1,7 @@
 """The Setup tab: servers, multihop chains, the route in use and direct rules.
 
 Every change is checked and saved at once. The running core picks it up when you
-press Apply, which restarts only Droxy's own core.
+press Apply, which restarts only Doxy's own core.
 """
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def settings_state(app) -> str:
 
 
 def _start_card(app) -> None:
-    card = _section(app, "When Droxy starts")
+    card = _section(app, "When Doxy starts")
     row = tk.Frame(card, bg=CARD)
     row.pack(fill="x")
     label(row, "Turn the Windows proxy on", FG, SMALL, width=28).pack(side="left")
@@ -123,9 +123,9 @@ def _start_card(app) -> None:
     app.start_proxy_btn = button(row, "On" if on else "Off", lambda: app.set_proxy_on_start(not on))
     app.start_proxy_btn.configure(bg=ACCENT if on else HOVER, pady=3)
     app.start_proxy_btn.pack(side="left")
-    label(card, "On: once its core passes the health check, Droxy points Windows at itself without asking. It "
-                "leaves another program's proxy alone. Off: Droxy asks first. Exit always turns it off again. "
-                "Droxy also comes back with your window, page, map view and routing mode; it asks before "
+    label(card, "On: once its core passes the health check, Doxy points Windows at itself without asking. It "
+                "leaves another program's proxy alone. Off: Doxy asks first. Exit always turns it off again. "
+                "Doxy also comes back with your window, page, map view and routing mode; it asks before "
                 "reconnecting the VPN.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))
 
 
@@ -272,7 +272,7 @@ def _guard_card(app, data: dict) -> None:
     toggle.configure(bg=ACCENT if on else HOVER)
     toggle.pack(side="right")
     label(row, "Block plain web pages (port 80) from using a proxy", FG).pack(side="left")
-    label(card, "Works in Rule mode, for traffic sent to Droxy. Direct rules are not affected. It does not check "
+    label(card, "Works in Rule mode, for traffic sent to Doxy. Direct rules are not affected. It does not check "
                 "other ports. End-to-end encryption comes from HTTPS between your app and the website; "
                 "a proxy cannot add it.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))
 
@@ -449,10 +449,10 @@ def import_wireguard(app, data: dict) -> None:
         return
     if _commit(app, lambda: routing.put_server(data, entry)):
         text = (f"Imported as '{entry['name']}'. Pick it under Route in use or add it to a chain, then press Apply.\n\n"
-                "Your original .conf file still holds the key in plain text. Droxy did not change or delete it; "
+                "Your original .conf file still holds the key in plain text. Doxy did not change or delete it; "
                 "delete it yourself if you no longer need it.")
         if ignored:
-            text += f"\n\nThe file also had command lines ({', '.join(ignored)}). Droxy ignores them and never runs them."
+            text += f"\n\nThe file also had command lines ({', '.join(ignored)}). Doxy ignores them and never runs them."
         messagebox.showinfo("WireGuard profile imported", text)
 
 
