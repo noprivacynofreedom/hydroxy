@@ -83,7 +83,7 @@ class Switch(tk.Canvas):
     """An on/off switch that shows what the backend really reports. States: off, on, starting, stopping, bad.
     While starting or stopping it shows a spinner and ignores clicks. set() only changes what is drawn."""
 
-    W, H = 46, 24
+    W, H = 84, 26
     COLOURS = {"off": WAIT, "on": OK, "starting": WARN, "stopping": WARN, "bad": BAD}
 
     def __init__(self, parent, command, bg=CARD, label_w=104):
@@ -124,20 +124,25 @@ class Switch(tk.Canvas):
             return 1.0
 
     def _draw(self) -> None:
+        """One square box, ON / OFF: the accent colour sits on the side that is active, like the mode buttons."""
         self.delete("all")
         s = self._scale()
         if s != self._made_for:
             self._made_for, self._images = s, {}
             self.configure(width=int((self.W + self._label_w) * s), height=int((self.H + 6) * s))
         colour = self.COLOURS.get(self.state, BAD)
-        on = self.state in ("on", "starting")                  # the knob leans the way it is going
-        key = (on, colour, self.state == "off")
-        if key not in self._images:
-            knob = "#0D0D0D" if self.state == "off" else FG
-            self._images[key] = _pill(round(self.W * s), round(self.H * s), on, colour, knob, self._bg)
+        on_side = self.state in ("on", "starting")                 # the highlight sits where the switch is going
+        fill = {"on": ACCENT, "off": ACCENT, "starting": WARN, "stopping": WARN}.get(self.state, BAD)
         x0, y0 = 2 * s, 3 * s
-        self.create_image(x0, y0, image=self._images[key], anchor="nw")
-        mid = y0 + self.H * s / 2
+        half, height = self.W * s / 2, self.H * s
+        for index, word in enumerate(("ON", "OFF")):
+            active = (index == 0) == on_side
+            left = x0 + index * half
+            self.create_rectangle(left, y0, left + half, y0 + height, outline=LINE,
+                                  fill=fill if active else HOVER)
+            self.create_text(left + half / 2, y0 + height / 2, text=word, font=BOLD,
+                             fill="#FFFFFF" if active else MUTED)
+        mid = y0 + height / 2
         x1 = x0 + self.W * s
         if self.state in ("starting", "stopping"):
             frame = (self._spin // 30) % 12

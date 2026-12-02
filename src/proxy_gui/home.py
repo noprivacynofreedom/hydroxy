@@ -625,14 +625,25 @@ class HomeView:
     def _controls(self, card):
         self.connection_btns = {}
         self.connection_help = None
+        top = tk.Frame(card, bg=CARD)
+        top.pack(fill="x", pady=(8, 0))
+        label(top, "Connect with", FG, BOLD).pack(side="left", padx=(0, 10))
         if self.app.cfg.mullvad_enabled:
-            top = tk.Frame(card, bg=CARD)
-            top.pack(fill="x", pady=(8, 0))
-            label(top, "Connect with", FG, BOLD).pack(side="left", padx=(0, 10))
             for key, title in modes.MODES.items():
                 b = button(top, title, lambda k=key: self.app.set_connection_mode(k))
                 b.pack(side="left", padx=1)
                 self.connection_btns[key] = b
+        # TUN only: every program through the tunnel, no proxy, no VPN. Its switch sits right beside it.
+        self.tun_only_btn = button(top, "TUN only", self.tun_only)
+        self.tun_only_btn.pack(side="left", padx=1)
+        self.tun_sw = Switch(top, self.toggle_tun, label_w=120)
+        self.tun_sw.pack(side="left", padx=(8, 18))
+        label(top, "Strict mode", FG, BOLD).pack(side="left", padx=(0, 8))
+        self.strict_sw = Switch(top, self.toggle_strict, label_w=70)
+        self.strict_sw.pack(side="left")
+        self._strict_test = False
+        self._tun: dict = {}
+        if self.app.cfg.mullvad_enabled:
             self.connection_help = label(card, "", MUTED, SMALL, wraplength=840)   # its own line: never clipped
             self.connection_help.pack(anchor="w", pady=(4, 0))
         row = tk.Frame(card, bg=CARD)
@@ -649,9 +660,6 @@ class HomeView:
             b = button(row, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
-        label(row, "TUN", FG, BOLD).pack(side="left", padx=(22, 8))
-        self.tun_sw = Switch(row, self.toggle_tun)
-        self.tun_sw.pack(side="left")
         self.vpn_sw = None
         if self.app.cfg.mullvad_enabled:
             self.vpn_sw = Switch(row, self.toggle_mullvad)
@@ -665,6 +673,40 @@ class HomeView:
             self._vpn_ours = False      # True once this window connected it; False means it was already up
         self.mode_help = label(card, "", MUTED, SMALL)
         self.mode_help.pack(anchor="w", pady=(4, 0))
+
+    def tun_only(self):
+        """TUN alone: the proxy and the VPN come off, every program goes through the tunnel."""
+        if self._tun.get("state") == "on" and not self._proxy_is_ours():
+            self.app.footer.configure(text="Already TUN only.")
+            return
+        if self._tun.get("state") != "on":
+            self.toggle_tun()      # asks first; also takes the proxy and the VPN down, which TUN cannot share
+
+    def _is_strict(self) -> bool:
+        return self._tun.get("state") == "on" and not self._proxy_is_ours() and not self.app.exceptions
+
+    def toggle_strict(self):
+        """Strict mode: TUN on, proxy off, no program exceptions, then the leak test runs by itself."""
+        if self._is_strict():
+            self.toggle_tun()      # turning it off is turning TUN off
+            return
+        listed = len(self.app.exceptions)
+        if not messagebox.askyesno("Strict mode", "Doxy will:\n1. Remove all " + (f"{listed} " if listed else "") +
+                                   "program exceptions, so nothing skips the tunnel\n2. Turn the Windows proxy off\n"
+                                   "3. Turn TUN on (every program through the route; the VPN disconnects, because it "
+                                   "cannot share the tunnel)\n4. Run the UDP / WebRTC leak test\n\n"
+                                   "Games and anything that needs UDP will not work while this is on."):
+            return
+        if listed:
+            self.app.exceptions = []
+            exceptions.save(self.app.cfg.data_dir, [])
+            self._draw_exceptions()
+        self._want("strict", "on", 90.0)
+        self._strict_test = True
+        if self._tun.get("state") != "on":
+            self.toggle_tun()
+        elif listed:
+            self.apply_exceptions()     # TUN is already on with the old list: send the empty one to it
 
     def toggle_mullvad(self):
         """The switch is the owner's yes: no extra question. It shows STARTING / STOPPING until the VPN itself reports."""
@@ -1170,6 +1212,11 @@ class HomeView:
         running = app.core.running
         app.update_header()
         tun = self._tun = tunservice.read()
+        self._drive("strict", self.strict_sw, "on" if self._is_strict() else "off")
+        if self._strict_test and tun["state"] == "on":       # strict is up: prove it, once
+            self._strict_test = False
+            self.after(6000, self.test_udp)
+        self.tun_only_btn.configure(bg=ACCENT if tun["state"] == "on" else HOVER)
         self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
                                          "stopping": "stopping"}.get(tun["state"], "bad"))
         self.auto_btn.set("on" if live.auto_ping else "off",
@@ -1181,7 +1228,7 @@ class HomeView:
         if self.connection_btns:
             now = app.connection_mode()
             for key, b in self.connection_btns.items():
-                b.configure(bg=ACCENT if key == now else HOVER)
+                b.configure(bg=ACCENT if key == now and tun["state"] != "on" else HOVER)
             self.connection_help.configure(text=modes.ABOUT.get(now, "Reading the VPN state..."))
         if self.vpn_sw is not None:
             state = app.data.get("mullvad")
