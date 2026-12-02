@@ -41,3 +41,12 @@ Edit hops in the GUI instead of config files:
 - Rules to keep: secrets (keys, passwords) never go in the log, the map, or a screenshot; the file is readable only by
   this Windows user; the existing route editor is reused, not replaced.
 Not started. Best built as its own piece of work after the leak tests are proven.
+
+### 4b. Added by the owner the same day: presets and pre-flight checks
+- **One-click preset profiles** in the GUI, for example "Gaming: Direct", "Daily privacy: PC > Pi WARP",
+  "Full lab chain: PC > Pi > Oracle > Mullvad". A preset is one set of hops in `profiles.json`; choosing it rewrites the
+  core config and the Overview map together, so the map can never disagree with what the TUN interface is doing.
+- **Per-node diagnostic checks before Strict Mode:** each node's address is tested for a TCP and a UDP handshake. Strict
+  Mode refuses to turn on (and says which node failed) while a node in the chain does not answer, so the owner is never
+  left blocked behind a dead hop.
+- Instant swapping: change an Oracle address or a Mullvad exit by typing it in the GUI and pressing Apply & Restart Core.
