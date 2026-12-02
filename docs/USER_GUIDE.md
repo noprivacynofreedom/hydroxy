@@ -97,6 +97,16 @@ Each step is gated by an integrity check and a typed confirmation.
 6. Verify: Doxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
    (adapter up, core alive, blocking rules counted, route answering).
 
+**Update everything in one step.** Exit Doxy from the tray, then run in an ordinary PowerShell:
+
+```powershell
+& "REDACTED\tools\update-all.ps1"
+```
+
+It applies the app update, then compares the new service build with the installed one. If they differ it runs
+uninstall and install through the usual administrator prompts. It prints the build's SHA-256; the installer window
+must show the same code. `apply-update.ps1` alone updates only the app, never the service.
+
 **Update (replace the binary)**
 1. Turn TUN off in Doxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
 2. `& "REDACTED\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
