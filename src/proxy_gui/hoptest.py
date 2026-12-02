@@ -80,6 +80,22 @@ def tcp_pc(host: str, port: int, connect=socket.create_connection) -> Result:
     return Result("This PC", f"TCP {host}:{port}", "ok", f"connected in {int((time.monotonic() - start) * 1000)} ms")
 
 
+MTU_PAYLOAD = 1252      # 1280 (the inner WireGuard tunnel) minus 28 bytes of IP and ICMP headers
+
+
+def mtu_pc(target: str, runner=subprocess.run, payload: int = MTU_PAYLOAD) -> Result:
+    """Send one packet that may not be split. If it arrives, a nested tunnel with this MTU does not need fragmenting."""
+    title = f"MTU {payload + 28} to {target}"
+    if not valid_target(target):
+        return Result("This PC", "MTU", "skip", "not a valid address")
+    _, out = _run(["ping.exe", "-n", "2", "-w", "1500", "-f", "-l", str(payload), target], 12, runner)
+    if "needs to be fragmented" in out.lower():
+        return Result("This PC", title, "fail", f"{payload}-byte packets do not fit: lower the MTU of the tunnel or the packets will split")
+    if re.search(r"Reply from", out) and "TTL=" in out.upper():
+        return Result("This PC", title, "ok", f"a {payload}-byte packet that may not be split went through whole")
+    return Result("This PC", title, "info", "no reply (a firewall can also block ping); this proves nothing either way")
+
+
 def trace_pc(target: str, runner=subprocess.run) -> Result:
     if not valid_target(target):
         return Result("This PC", "Trace", "skip", "not a valid address")
@@ -288,9 +304,15 @@ def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
                   + ". A browser's WebRTC would reveal this address.")
 
 
+LEAK_TITLES = ("UDP / WebRTC leak", "Pi uplink through WARP")   # a result that means traffic is exposed
+
+
 def leak_facts(results: list[Result]) -> tuple:
-    """The failed tests, in the shape the exposure rules read: (title, status, reason)."""
-    return tuple((r.title, "fail", r.detail) for r in results if r.status == "fail")
+    """The tests that FOUND A LEAK, in the shape the exposure rules read: (title, status, reason).
+
+    Only a leak test counts. A ping with no reply, a refused connection or a name lookup with no answer is a
+    broken step, not a leak: it shows in the test results but must never be labelled LEAK FOUND on the map."""
+    return tuple((r.title, "fail", r.detail) for r in results if r.status == "fail" and r.title in LEAK_TITLES)
 
 
 def merge(old: list[Result], new: list[Result]) -> list[Result]:

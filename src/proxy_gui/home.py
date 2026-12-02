@@ -294,7 +294,7 @@ class HomeView:
         self.addr_btn = Switch(row, self.toggle_addresses, label_w=190)
         self.addr_btn.pack(side="left", padx=1)
         for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the Pi", self.test_from_pi),
-                         ("UDP / WebRTC leak test", self.test_udp), ("What TUN blocks and carries", self.tun_details),
+                         ("UDP / WebRTC leak test", self.test_udp), ("MTU check", self.test_mtu), ("What TUN blocks and carries", self.tun_details),
                          ("Check router exposure", self.check_router),
                          ("Accept router as normal", self.accept_router)):
             button(row, text, fn).pack(side="left", padx=1)
@@ -457,6 +457,12 @@ class HomeView:
             return
         routercheck.save(self.app.cfg.data_dir, entries)
         self._show_results("The router", routercheck.judge(entries, "", routercheck.load(self.app.cfg.data_dir)))
+
+    def test_mtu(self):
+        """A packet that may not be split, as big as the inner tunnel allows: proves the nested tunnels fit."""
+        host = self.app.cfg.pi_host
+        self._busy_text("Sending a packet that may not be split...")
+        self.app._run("hoptest-mtu", lambda: [hoptest.mtu_pc(host)], lambda r: self._show_results("MTU", r))
 
     def test_udp(self):
         exit_ip = (self.app.live.ip or {}).get("ip", "")
@@ -664,7 +670,8 @@ class HomeView:
         if self.app.cfg.mullvad_enabled:
             self.vpn_sw = Switch(row, self.toggle_mullvad)
             self.vpn_sw.pack(side="right")
-            label(row, "VPN", FG, BOLD).pack(side="right")
+            self.vpn_label = label(row, "VPN", FG, BOLD)
+            self.vpn_label.pack(side="right")
             self.vpn_where = label(row, "", MUTED, SMALL)       # where the VPN exits: hidden until clicked
             self.vpn_where.configure(cursor="hand2")
             self.vpn_where.bind("<Button-1>", lambda _e: self._toggle_map_eye())
@@ -1232,6 +1239,7 @@ class HomeView:
             self.connection_help.configure(text=modes.ABOUT.get(now, "Reading the VPN state..."))
         if self.vpn_sw is not None:
             state = app.data.get("mullvad")
+            self._place_vpn(tun["state"] != "on")        # hidden while TUN is on
             if state is None:                                 # not read yet: ask now, and say so instead of guessing OFF
                 self.vpn_sw.set("starting", "READING VPN...")
                 if not self._vpn_asked:
@@ -1498,6 +1506,15 @@ class HomeView:
         return [(title, vpnview.HIDDEN if not shown else
                  (f"{name}\n{address or 'address not listed'}" if name else "server not reported"))
                 for title, (name, address) in zip(titles, servers)]
+
+    def _place_vpn(self, visible: bool) -> None:
+        """The Windows VPN switch is hidden while TUN is on: the VPN cannot share the tunnel (and in the final route
+        WireGuard lives on the Pi, not on this PC)."""
+        shown = bool(self.vpn_sw.winfo_manager())
+        if visible == shown:
+            return
+        for widget in (self.vpn_sw, self.vpn_label, self.vpn_where):
+            widget.pack(side="right", padx=10 if widget is self.vpn_where else 0) if visible else widget.pack_forget()
 
     def _show_vpn_where(self, state: str) -> None:
         if state != "connected":

@@ -191,6 +191,21 @@ class MapReflectsTests(unittest.TestCase):
         tags = exposure.link_tags(self.facts(plain_proxy=2))
         self.assertEqual((tags["exit"][1], tags["exit"][0].split("\n")[0]), ("readable", "✕ UNENCRYPTED TRAFFIC"))
 
+    def test_a_step_that_is_merely_broken_is_not_called_a_leak(self):
+        broken = [Result("This PC", "DNS example.com", "fail", "no answer"), Result("This PC", "Ping 1.2.3.4", "fail", "no reply"),
+                  Result("This PC", "TCP 1.2.3.4:22", "fail", "refused"), Result("The Pi", "Pi DNS", "fail", "x")]
+        self.assertEqual(hoptest.leak_facts(broken), ())
+
+    def test_the_mtu_check_sends_one_unsplittable_packet_and_reads_the_answer(self):
+        seen = []
+        def fits(args, *a, **k):
+            seen.append(args)
+            return SimpleNamespace(returncode=0, stdout="Reply from 192.168.1.69: bytes=1252 time=1ms TTL=64", stderr="")
+        self.assertEqual(hoptest.mtu_pc("192.168.1.69", fits).status, "ok")
+        self.assertEqual(seen[0][-4:-1], ["-f", "-l", "1252"])
+        split = hoptest.mtu_pc("192.168.1.69", done(0, "Packet needs to be fragmented but DF set."))
+        self.assertEqual(split.status, "fail")
+
     def test_passing_tests_add_nothing_red(self):
         self.assertEqual(hoptest.leak_facts([Result("p", "t", "ok", ""), Result("p", "t", "info", "")]), ())
 
