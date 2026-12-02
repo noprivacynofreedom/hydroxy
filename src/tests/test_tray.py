@@ -65,6 +65,17 @@ class StartAndExitTests(test_startup.WindowBase):
             self.assertFalse(self.win._read_tray())
         self.assertEqual(calls, ["stop", "proxy off", "destroy"])
 
+    def test_exit_still_quits_when_a_step_fails(self):
+        """A core that will not stop, or a proxy that cannot be cleared, must never leave the window stuck open."""
+        calls = []
+
+        def boom(*a):
+            raise PermissionError("access denied")
+        with mock.patch.object(self.win, "_proxy_points_here", return_value=True),                 mock.patch.object(self.win.core, "stop", boom),                 mock.patch.object(self.win, "_proxy_off", lambda: (calls.append("proxy off"), boom())),                 mock.patch.object(self.win, "destroy", lambda: calls.append("destroy")):
+            self.win.tray_events.put("exit")
+            self.assertFalse(self.win._read_tray())
+        self.assertEqual(calls, ["proxy off", "destroy"])
+
     def test_tray_exit_leaves_someone_elses_proxy_alone(self):
         with mock.patch.object(self.win, "_proxy_points_here", return_value=False), \
                 mock.patch.object(self.win, "_proxy_off") as off, mock.patch.object(self.win, "destroy"):

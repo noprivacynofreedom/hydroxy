@@ -491,12 +491,28 @@ class App(tk.Tk):
 
     def exit_app(self) -> None:
         """A real exit: stop the core Doxy started, and never leave Windows pointing at it."""
-        self.remember()   # before the proxy is turned off, so next time knows it was on
-        ours = self._proxy_points_here()
-        self.core.stop()
+        # Each step is allowed to fail: an exit that stops half way leaves the window open and the tray dead.
+        try:
+            self.remember()   # before the proxy is turned off, so next time knows it was on
+        except Exception:
+            pass
+        try:
+            ours = self._proxy_points_here()
+        except Exception:
+            ours = False
+        try:
+            self.core.stop()
+        except Exception:
+            pass
         if ours:
-            self._proxy_off()
-        self.destroy()
+            try:
+                self._proxy_off()
+            except Exception:
+                pass
+        try:
+            self.destroy()
+        except Exception:
+            self.quit()
 
     def _session_end(self) -> None:
         """Windows is signing out or shutting down. Runs on the tray thread: no window calls."""
