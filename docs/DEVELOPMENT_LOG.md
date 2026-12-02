@@ -51,3 +51,17 @@ confirmation; no hiding from investigators; no plain-text router admin credentia
 
 ## Not done
 See [TASK_BOARD.md](TASK_BOARD.md).
+
+## Pi audit, step 1 (2 December 2026, read-only)
+Good: SSH key-only, root login off, no password auth, fail2ban and CrowdSec active, Wi-Fi down, WireGuard tools present.
+Findings, most serious first:
+- Remote desktop (VNC) listens on all interfaces. Needs authentication and encryption checked, or bound to localhost.
+- Database server (MariaDB) listens on all interfaces. Bind to localhost unless a LAN program needs it.
+- A public relay agent (playit) is enabled. It can publish services to the internet: list what it exposes.
+- Several web and app ports on all interfaces (Pi-hole 80/443 are intended; two others are not yet explained).
+- SSH: X11 forwarding on, six auth attempts allowed. Tighten to off and three.
+- Many pending updates, including a browser six major versions behind, CrowdSec, WARP client and CUPS.
+- Firewall (ufw) inactive; CrowdSec manages its own rules. A second firewall layer must be tested against it.
+- Router DHCP is used, not the Pi's. Pi-hole's resolver (unbound) queries the internet in plain text: household DNS
+  is readable at the router and the ISP.
+- Shadowsocks server exists on loopback only (TCP and UDP). Not reachable from the LAN as configured.

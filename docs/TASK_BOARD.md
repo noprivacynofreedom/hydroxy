@@ -19,6 +19,9 @@ Updated 2 December 2026.
 - [ ] **Owner:** find which program owns UDP port 53 on all interfaces (Task Manager, Details, PID 4108 at audit
       time) and report back
 - [ ] **Pi audit:** owner runs Step 1 audit commands and sends the output
+- [ ] **Pi findings to fix (from audit step 1):** VNC on all interfaces; database on all interfaces; public relay agent
+      (list its exposed services); two unexplained listeners; SSH X11 off and 3 attempts; pending updates; firewall
+      layered with CrowdSec; household DNS upstream to encrypted (DoT) so the router and ISP cannot read it
 - [ ] **Pi hardening:** SSH key-only, fail2ban, unattended upgrades, LAN-only firewall (with rollback timer)
 - [ ] **WireGuard PC to Pi:** server key on the Pi; PC key made by the service; new `wg-droxy` interface; LAN-only
       port 51820; UDP then works; Shadowsocks as a second route
