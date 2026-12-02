@@ -151,6 +151,7 @@ class HomeView:
         self._signature: dict[str, str] = {}
         self.hover_x: int | None = None
         self._direct_seen = float("-inf")
+        self._restore_proxy = False   # TUN turned the Windows proxy off, so TUN off turns it back on
         self._droxy_seen = float("-inf")
         self._routes(app.inner)           # the proxy in use comes first
         self._path()
@@ -483,8 +484,13 @@ class HomeView:
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
         label(row, "System proxy", FG, BOLD).pack(side="left")
-        self.proxy_btn = button(row, "Off", self.toggle_system_proxy)
-        self.proxy_btn.pack(side="left", padx=(8, 22))
+        # two buttons, so the state is always visible and both choices are always there
+        self.proxy_on_btn = button(row, "On", lambda: self.set_system_proxy(True))
+        self.proxy_off_btn = button(row, "Off", lambda: self.set_system_proxy(False))
+        self.proxy_on_btn.pack(side="left", padx=(8, 1))
+        self.proxy_off_btn.pack(side="left", padx=(1, 8))
+        self.proxy_text = label(row, "", MUTED, SMALL)
+        self.proxy_text.pack(side="left", padx=(0, 22))
         label(row, "Mode", FG, BOLD).pack(side="left", padx=(0, 8))
         self.mode_btns = {}
         for mode in api.MODES:
@@ -847,8 +853,24 @@ class HomeView:
         """While TUN is on, going straight out is blocked by design: a failed DIRECT test is that, not a fault."""
         return route == "DIRECT" and getattr(self, "_tun", {}).get("state", "") in layouts.TUN_ACTIVE
 
-    def toggle_system_proxy(self):
-        self.app.do_action("clear_system_proxy" if self._proxy_is_ours() else "set_system_proxy_clash")
+    def set_system_proxy(self, want_on: bool):
+        """On points Windows at Doxy; Off clears whatever Windows proxy is set. Already there: nothing to do."""
+        enabled, _ = self.app.proxy_state
+        if want_on and self._proxy_is_ours():
+            return
+        if not want_on and not enabled:
+            return
+        self._restore_proxy = False        # the owner chose; TUN will not undo that
+        self.app.do_action("set_system_proxy_clash" if want_on else "clear_system_proxy")
+
+    def proxy_words(self) -> tuple[str, str]:
+        """(state, words) exactly as Windows has it now: "on" (Doxy), "off", or "other" (another proxy)."""
+        enabled, server = self.app.proxy_state
+        if self._proxy_is_ours():
+            return "on", f"Windows sends proxy-aware apps to Doxy ({server})"
+        if enabled:
+            return "other", f"Windows is set to another proxy ({server or 'address not shown'})"
+        return "off", "Windows proxy is off: apps connect on their own"
 
     def explain_tun(self):
         messagebox.showinfo("TUN mode", "TUN is not installed yet.\n\n"
@@ -870,9 +892,16 @@ class HomeView:
             if not messagebox.askyesno("Turn TUN on?", f"Every program's internet traffic will go through "
                     f"{tun['route'] or 'your route'}. While TUN is on, everything else is blocked, so if the "
                     "route is down you have no internet until TUN is off.\n\nTurning it off needs a Windows "
-                    "administrator prompt." + way_back):
+                    "administrator prompt." + (
+                        "\n\nThe Windows proxy will be turned off while TUN is on (TUN already covers every program, "
+                        "and apps that follow the proxy would hit Doxy's own blocked direct route). It comes back "
+                        "when TUN is off." if self._proxy_is_ours() else "") + way_back):
                 return
             done, text = tunservice.start()
+            if done and self._proxy_is_ours():   # TUN already captures every program; the proxy only gets in the way
+                self.app._proxy_off()
+                self._restore_proxy = True
+                text += "\nThe Windows proxy was turned off because TUN covers every program. It comes back when TUN is off."
         elif state in tunservice.PROBLEMS or state == "starting":
             what = tun["detail"] or tunservice.WORDS[state]
             answer = messagebox.askyesnocancel("TUN needs attention", f"{tunservice.WORDS[state]}: {what}\n\n"
@@ -892,7 +921,16 @@ class HomeView:
         enabled, server = self.app.proxy_state
         return enabled and server == f"127.0.0.1:{self.app.cfg.clash_mixed_port}"
 
-    # ----- drawing -----
+    def _maybe_restore_proxy(self, tun: dict) -> None:
+        """TUN turned the Windows proxy off for the owner: put it back once TUN is really off, if Doxy runs."""
+        if not self._restore_proxy or tun["state"] != "off":
+            return
+        self._restore_proxy = False
+        if self.app.core.running and not self.app.proxy_state[0]:
+            actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.app.cfg)
+            self.app._read_proxy()
+
+# ----- drawing -----
     def refresh(self):
         app, live = self.app, self.app.live
         running = app.core.running
@@ -917,7 +955,11 @@ class HomeView:
             self.vpn_text.configure(text=state, fg=OK if state == "connected" else MUTED)
             self.vpn_btn.configure(text="Disconnect" if state in ("connected", "connecting") else "Connect")
         ours = self._proxy_is_ours()
-        self.proxy_btn.configure(text="On" if ours else "Off", bg=ACCENT if ours else HOVER)
+        which, words = self.proxy_words()
+        self.proxy_on_btn.configure(bg=ACCENT if which == "on" else HOVER)
+        self.proxy_off_btn.configure(bg=ACCENT if which == "off" else HOVER)
+        self.proxy_text.configure(text=words, fg=WARN if which == "other" else MUTED)
+        self._maybe_restore_proxy(tun)
         for mode, b in self.mode_btns.items():
             b.configure(text=mode_label(mode, live.route if running else ""),
                         bg=ACCENT if running and live.mode == mode else HOVER)

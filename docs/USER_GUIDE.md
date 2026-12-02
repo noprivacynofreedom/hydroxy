@@ -87,6 +87,13 @@ Turning TUN **off** needs the Windows administrator prompt again. That is on pur
 After the next service update it also shows how many connections are open and the download and upload speed. Until
 then it says "no live numbers". It never invents numbers.
 
+**The Windows proxy switch.** Overview shows **On** and **Off** side by side, with the real Windows setting lit
+and a sentence beside it: Doxy, off, or another proxy (then neither is lit and the address is shown). Pressing the
+state already set does nothing. **TUN and the proxy:** TUN already captures every program, and programs that follow the
+Windows proxy would reach Doxy's own core, whose direct route TUN blocks (this is why Steam failed). So turning TUN
+on turns the Windows proxy off if Doxy had it on, tells you first, and turns it back on when TUN is off. If you press
+the proxy switch yourself in between, your choice wins and nothing is restored.
+
 **Direct is blocked under TUN.** If you pick the DIRECT route while TUN is on, Doxy shows "blocked by TUN". That is
 correct: the whole point is that nothing goes around the tunnel.
 
