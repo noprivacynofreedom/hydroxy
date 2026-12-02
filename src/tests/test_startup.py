@@ -59,6 +59,11 @@ class WindowBase(unittest.TestCase):
         quiet = mock.patch.object(app.vpnview, "reload")
         quiet.start()
         self.addCleanup(quiet.stop)
+        # ...and must not depend on whether this PC has Droxy's TUN service installed or running
+        self.tun_state = {"state": "off", "detail": "", "route": "", "age": 0.0}
+        tun = mock.patch("proxy_gui.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
+        tun.start()
+        self.addCleanup(tun.stop)
         self.tmp = tempfile.mkdtemp()
         try:
             cfg = dataclasses.replace(Config(), data_dir=self.tmp)

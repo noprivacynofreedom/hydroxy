@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .scene import Link, Node, build_state
+from .scene import LOCK_FOR, Link, Node, build_state
 
 VIEWS = {"auto": "Auto", "both": "VPN + Proxy", "proxy": "Proxy only", "vpn": "VPN only", "off": "Off",
          "chain": "Chain", "tun": "TUN"}
@@ -19,15 +19,21 @@ TYPE_WORDS = {"socks5": "SOCKS5", "http": "HTTP", "wireguard": "WireGuard"}
 MACHINE_WORDS = {"pi": "Raspberry Pi", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
 
 
-def current(proxy_ours: bool, vpn_connected: bool) -> str:
-    """The layout for how this PC is set right now."""
+TUN_ACTIVE = ("on", "starting", "route-down", "core-down", "error", "unknown")   # service states that draw TUN
+
+
+def current(proxy_ours: bool, vpn_connected: bool, tun: str = "") -> str:
+    """The layout for how this PC is set right now. While Droxy's TUN service is running, or in trouble (its
+    blocking may still be on), TUN is what is happening to every program."""
+    if tun in TUN_ACTIVE:
+        return "tun"
     if proxy_ours:
         return "both" if vpn_connected else "proxy"
     return "vpn" if vpn_connected else "off"
 
 
 def shown(choice: str, now: str) -> tuple[str, bool]:
-    """(layout to draw, is it only a preview). TUN is not built, so it is never the current setup."""
+    """(layout to draw, is it only a preview)."""
     if choice == "auto":
         return now, False
     return choice, choice != now
@@ -127,6 +133,51 @@ def live(layout: str, running: bool, state, hops: list[str], tags: dict, droxy_i
     return [pc, *servers, net], links
 
 
+def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[Link]]:
+    """Droxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
+    internet. Colours follow the service's own state. No traffic numbers: Droxy does not see the TUN core's
+    connections yet, and the map never invents them."""
+    state = tun["state"]
+    top = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "bad")
+    mid = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "off")
+    far = {"on": "ok", "starting": "unknown", "route-down": "bad"}.get(state, "off")
+    names = hops or ["Route"]
+    value = {"on": "on", "starting": "starting", "route-down": "on", "core-down": "core down",
+             "error": "problem", "unknown": "not sure"}.get(state, "")
+    nodes = [Node("pc", "pc", "All programs", "", "ok"),
+             Node("tun", "tun", "TUN adapter", value, top, note="no live numbers yet"),
+             Node("core", "core", "Droxy TUN", "blocking on" if state in ("on", "route-down") else "", mid),
+             *[Node(f"hop{i}", "hop", name, "", far) for i, name in enumerate(names)],
+             Node("net", "net", "Internet", "", far if state != "route-down" else "off")]
+    first = {"on": ("ALL CAPTURED\nevery program", "local"),
+             "starting": ("STARTING\nnot proven yet", "unknown"),
+             "route-down": ("ALL CAPTURED\nevery program", "local")}.get(
+        state, ("NO TUNNEL\neverything is blocked", "readable"))
+    second = {"on": ("BLOCKING ON\nthe rest is blocked", "local"),
+              "starting": ("STARTING\nrules not set yet", "unknown"),
+              "route-down": ("BLOCKING ON\nthe rest is blocked", "local")}.get(state, ("", ""))
+    links = [Link("pc", "tun", "proxy", top, tag=first[0], tag_state=first[1],
+                  lock="local" if first[1] == "local" else ""),
+             Link("tun", "core", "proxy", mid, tag=second[0], tag_state=second[1],
+                  lock="local" if second[1] == "local" else "")]
+    keys = ["core", *[f"hop{i}" for i in range(len(names))], "net"]
+    for index, (a, b) in enumerate(zip(keys, keys[1:])):
+        link = Link(a, b, "proxy", "off" if state == "route-down" and index else far)    # past the break: unproven
+        which = "first" if index == 0 else ("exit" if index == len(keys) - 2 else "")
+        if state == "on" and which in tags:
+            # Only the first line fits between five shapes; home.py lists the full words under the map.
+            link = replace(link, tag=tags[which][0].split("\n")[0], tag_state=tags[which][1],
+                           lock=LOCK_FOR.get(tags[which][1], ""))
+        elif state == "route-down" and index == 0:
+            link = replace(link, tag="ROUTE NOT ANSWERING\ntraffic is blocked, not leaked", tag_state="readable")
+        elif state == "on":
+            link = replace(link, lock="unknown")      # a step nothing here can prove
+        if not link.tag and link.status != "off":
+            link = replace(link, tag="NOT PROVEN\nno check on this step", tag_state="unknown")
+        links.append(link)
+    return _wrap(nodes, links)
+
+
 def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node], list[Link]]:
     """The order traffic would take in a setup that is not in use. Every line is plain grey."""
     def node(key, kind, title, row=False):
@@ -163,7 +214,7 @@ def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node]
     straight = "DIRECT LIST\nskips your route"
     if layout == "tun":
         nodes = [node("pc", "pc", "All apps"), node("tun", "tun", "TUN"), droxy, *hop_nodes, net]
-        links = [line("pc", "tun", "proxy", "ALL CAPTURED"), line("tun", "core", "proxy", "NOT BUILT YET")]
+        links = [line("pc", "tun", "proxy", "ALL CAPTURED"), line("tun", "core", "proxy", "BLOCKS THE REST")]
         links += onward or [line("core", "net", "proxy", "STRAIGHT OUT")]
         if hops:
             links.append(line("core", "net", "direct", straight))

@@ -66,7 +66,7 @@ class OrderTests(unittest.TestCase):
         nodes, links = layouts.preview("tun", ["PI-WARP"], vpn_hops=1)
         self.assertEqual([n.key for n in nodes], ["pc", "tun", "core", "hop0", "net"])
         self.assertEqual(nodes[0].title, "All apps")
-        self.assertIn("NOT BUILT YET", " ".join(k.tag for k in links))
+        self.assertIn("BLOCKS THE REST", " ".join(k.tag for k in links))
 
     def test_a_preview_makes_no_claim_about_now(self):
         for key in layouts.VIEWS:
@@ -125,7 +125,7 @@ class ViewWindowTests(test_home.DashboardTests):
         self.assertEqual(self.win.view.preview_note.cget("text"), "")
         self.assertEqual(len(self.win.view.scene.flights()), 1)
         self.win.view.view_btns["tun"].invoke()
-        self.assertIn("not built yet", self.win.view.preview_note.cget("text"))
+        self.assertIn("TUN is not on", self.win.view.preview_note.cget("text"))
         self.assertEqual(self.win.view.scene.flights(), [])
         self.win.view.view_btns["auto"].invoke()
         self.assertEqual(self.win.view.preview_note.cget("text"), "")

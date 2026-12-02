@@ -14,6 +14,11 @@ scripts `experiments/tun/run-tests.ps1` and `tunnel-trial.ps1`; see `experiments
 [docs/superpowers/plans/2026-12-02-tun-first-tests.md](docs/superpowers/plans/2026-12-02-tun-first-tests.md).
 TUN design (approved, nothing built):
 [docs/superpowers/specs/2026-12-02-tun-service-design.md](docs/superpowers/specs/2026-12-02-tun-service-design.md).
+Build plan for the service: [docs/superpowers/plans/2026-12-02-tun-service-build.md](docs/superpowers/plans/2026-12-02-tun-service-build.md).
+`tun/` is the Rust service (`src/settings.rs` settings checks and core config, `wfp.rs` blocking rules, `runner.rs`
+core and snapshot, `service.rs` Windows service, `admin.rs` install/apply/stop/uninstall/unblock; `manage.ps1`
+installer launcher; `settings.proposal.json`; build with `cargo build --release --offline`, copy to `tun/dist/droxy-tun.release.exe`).
+Droxy side: `src/proxy_gui/tunservice.py` (state from the snapshot, start, off through the Windows prompt).
 Requirement: no loss of functionality before Clash Verge goes.
 A + B build plan (on hold, not started):
 [docs/superpowers/plans/2026-12-02-traffic-record-and-bypass-watch.md](docs/superpowers/plans/2026-12-02-traffic-record-and-bypass-watch.md).

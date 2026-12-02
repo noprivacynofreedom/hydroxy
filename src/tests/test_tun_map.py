@@ -1,0 +1,92 @@
+"""The map follows Droxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
+what its state proves."""
+import unittest
+
+from proxy_gui import layouts, exposure
+from tests import test_home, test_map_layout
+from tests.test_layouts import live_state
+
+STATES = ("on", "starting", "route-down", "core-down", "error", "unknown")
+
+
+def tun(state, route="PI-WARP", detail=""):
+    return {"state": state, "detail": detail, "route": route, "age": 0.5}
+
+
+def scene(state, hops=("PI-WARP",)):
+    found = exposure.link_tags(exposure.Facts(running=True, direct=False, ssh_leg=True, warp="on"))
+    return layouts.tun_live(tun(state), list(hops), found)
+
+
+class LayoutChoiceTests(unittest.TestCase):
+    def test_auto_draws_tun_for_every_active_state_and_nothing_else(self):
+        for state in STATES:
+            self.assertEqual(layouts.current(True, True, state), "tun", state)
+        for state in ("off", "not-installed", "stopping", ""):
+            self.assertEqual(layouts.current(True, False, state), "proxy", state)
+        self.assertEqual(layouts.shown("auto", "tun"), ("tun", False))
+        self.assertEqual(layouts.shown("tun", "tun"), ("tun", False))    # not a preview while it is the real setup
+        self.assertEqual(layouts.shown("tun", "proxy"), ("tun", True))
+
+    def test_a_long_route_is_not_turned_into_a_chain_layout(self):
+        self.assertEqual(layouts.for_route("tun", 5), "tun")
+
+
+class TunSceneTests(unittest.TestCase):
+    def test_on_is_green_end_to_end_with_honest_words(self):
+        nodes, links = scene("on")
+        self.assertEqual([n.title for n in nodes], ["All programs", "TUN adapter", "Droxy TUN", "PI-WARP", "Internet"])
+        self.assertEqual({k.status for k in links}, {"ok"})
+        self.assertEqual(links[0].tag.split("\n")[0], "ALL CAPTURED")
+        self.assertTrue(all(k.down == 0 and k.up == 0 for k in links), "no traffic numbers are invented")
+        self.assertEqual(nodes[1].note, "no live numbers yet")
+
+    def test_the_route_down_shows_where_it_stops(self):
+        nodes, links = scene("route-down")
+        self.assertEqual([k.status for k in links], ["ok", "ok", "bad", "off"][:len(links)])
+        self.assertIn("blocked, not leaked", links[2].tag)
+
+    def test_a_dead_core_or_a_problem_says_everything_is_blocked(self):
+        for state in ("core-down", "error", "unknown"):
+            _, links = scene(state)
+            self.assertEqual(links[0].status, "bad", state)
+            self.assertIn("blocked", links[0].tag, state)
+            self.assertEqual({k.status for k in links[1:]}, {"off"}, state)
+
+    def test_starting_proves_nothing(self):
+        _, links = scene("starting")
+        self.assertEqual({k.status for k in links}, {"unknown"})
+
+    def test_a_chain_of_servers_keeps_its_order(self):
+        nodes, links = scene("on", ("PI-DIRECT", "PI-WARP"))
+        self.assertEqual([n.title for n in nodes][3:5], ["PI-DIRECT", "PI-WARP"])
+        self.assertEqual(len(links), 5)
+
+
+class TunFitsTests(test_map_layout.LayoutTests):
+    scenes = {f"tun {state}": (lambda s=state: scene(s)) for state in STATES}
+    scenes["tun chain"] = lambda: scene("on", ("PI-DIRECT", "PI-WARP"))
+
+
+class TunWindowTests(test_home.DashboardTests):
+    def test_the_map_draws_tun_when_the_service_is_on(self):
+        self.snapshot()
+        self.tun_state.update(state="on", route="PI-WARP")
+        self.win.view.refresh()
+        self.assertEqual(self.win.view.tun_btn.cget("text"), "On")
+        self.assertIn("Auto: TUN", self.win.view.view_btns["auto"].cget("text"))
+        self.assertEqual(self.win.view.preview_note.cget("text"), "")
+        titles = [n.title for n in self.win.view.scene.nodes] if hasattr(self.win.view.scene, "nodes") else []
+        self.assertTrue(not titles or "TUN adapter" in titles)
+
+    def test_off_goes_back_to_the_normal_map(self):
+        self.snapshot()
+        self.tun_state.update(state="on", route="PI-WARP")
+        self.win.view.refresh()
+        self.tun_state.update(state="off")
+        self.win.view.refresh()
+        self.assertNotIn("TUN", self.win.view.view_btns["auto"].cget("text"))
+
+
+if __name__ == "__main__":
+    unittest.main()

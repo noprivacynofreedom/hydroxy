@@ -436,7 +436,24 @@ getting the internet back (restart check skipped by the owner). A **timed tunnel
 the core's gvisor tunnel with the blocking rules sent websites through the Pi and WARP (warp=on), answered
 lookups itself, refused UDP, had no listening TCP port, and left traffic blocked when the tunnel was killed.
 Not covered: router lookups (this PC's router did not answer the test lookup before the trial, so that check was
-skipped), IPv6, a packet capture, the system-only pipe, and a long run. **Droxy has no TUN button yet.**
+skipped), IPv6, a packet capture, the system-only pipe, and a long run.
+
+**Service built, not yet confirmed (2 December 2026).** `tun/` holds the Rust service from
+[the build plan](superpowers/plans/2026-12-02-tun-service-build.md): 8 unit tests for settings checks and core
+config, a release build, and no-administrator checks only. It has **not been installed or run**. How it works:
+`manage.ps1` runs `droxy-tun.exe install` through the Windows prompt (it prints its own SHA-256 and the core's,
+shows the settings, and waits for a typed word); the service runs as the system account, starts only when started,
+and the owner can start it and ask its state but **not stop it**. At start it compares the core with the hash
+recorded at install, starts the core in a job object with a clean environment and no listening port, waits for
+the adapter, then applies the blocking rules in one atomic change (core, tunnel adapter, home ranges, DHCP, no DNS
+outside the tunnel, everything else blocked). If the core stops the rules stay and it restarts with a growing
+pause. State is a read-only `snapshot.json` once a second; Droxy shows **On** only for a fresh snapshot with the
+adapter up (`src/proxy_gui/tunservice.py`, 10 tests). The Overview **TUN** button starts it; turning it off
+runs `droxy-tun.exe stop` through the Windows prompt. **First release limits:** one route per start (change it
+with `apply`), the route is the existing SSH tunnel port (a local port, as in the trial) rather than the core's own
+SSH link, no live connections or speeds, no controller pipe (test 2 unproven), UDP refused, IPv6 not carried, the
+map's TUN layout draws the service's state but has no traffic numbers (Auto picks it while the service runs or is in trouble; its words follow the snapshot: On, Route down, Core down, Problem, Unknown). The exit IP is asked for at `https://1.1.1.1/cdn-cgi/trace` so it is an IPv4 address (the name is only a fallback and may answer with IPv6). The installer's SHA-256 comparison trusts the list Claude gives; the build is not
+reproducible.
 
 **Live display requirement:** realtime and accurate without lag or weight; targets are in the TUN design. Not
 built.

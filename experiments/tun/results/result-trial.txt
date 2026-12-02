@@ -1,4 +1,4 @@
-﻿TUN trial: 2026-12-02 08:46
+﻿TUN trial: 2026-12-02 08:48
 Before: internet=True warp=off routerDns=False routerTcp53=True udp=True pi=True
 Step 1: start the tunnel
   ok    the Droxy tunnel adapter is up

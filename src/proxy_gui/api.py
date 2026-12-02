@@ -27,6 +27,9 @@ SITES = [
     ("Wikipedia", "https://www.wikipedia.org/"),
 ]
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+# Asking by number connects over IPv4 only, so the exit address comes back as an IPv4 address. Through WARP the
+# name would often be reached over IPv6 and answer with an IPv6 address.
+TRACE_URL_V4 = "https://1.1.1.1/cdn-cgi/trace"
 MODES = ("rule", "global", "direct")
 
 
@@ -242,12 +245,17 @@ def timing(proxy_port: int, trips: int = 6, timeout: float = 8.0, watch=None) ->
     return {"first": round(first), "trip": trip, "setup": max(0, round(first) - trip), "best": round(later[0])}
 
 
-def ip_info(proxy_port: int, url: str = TRACE_URL, timeout: float = 8.0) -> dict:
-    """Exit address as Cloudflare sees it, asked through the proxy port."""
-    try:
-        with _opener(proxy_port).open(url, timeout=timeout) as reply:
-            text = reply.read(65536).decode("utf-8", "replace")
-    except (OSError, ValueError, http.client.HTTPException):
-        return {}
-    fields = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
-    return {k: fields[k] for k in ("ip", "loc", "colo", "warp") if k in fields}
+def ip_info(proxy_port: int, url: str | None = None, timeout: float = 8.0) -> dict:
+    """Exit address as Cloudflare sees it, asked through the proxy port. IPv4 first (see TRACE_URL_V4); the
+    name is only the fallback if the number cannot be reached, and may then answer with an IPv6 address."""
+    for address in ([url] if url else [TRACE_URL_V4, TRACE_URL]):
+        try:
+            with _opener(proxy_port).open(address, timeout=timeout) as reply:
+                text = reply.read(65536).decode("utf-8", "replace")
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
+        fields = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+        found = {k: fields[k] for k in ("ip", "loc", "colo", "warp") if k in fields}
+        if found:
+            return found
+    return {}

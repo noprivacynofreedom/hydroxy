@@ -42,7 +42,11 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 
 - **VPN + Proxy is split, not stacked:** what goes through your Pi leaves from the Pi without this PC's VPN.
 - **System proxy off:** only programs set to use 127.0.0.1:7897 go through Droxy.
-- **TUN is not built.** To use TUN in Clash Verge for now, see
+- **TUN (new, not yet confirmed on your PC):** Droxy's own Windows service lives in `tun/` (Rust, builds offline).
+  Install it once with `tun\manage.ps1` (you answer the Windows prompt); the **TUN** button on Overview then
+  turns it on, and turning it off needs the Windows prompt again. While it is on, everything outside the tunnel is
+  blocked. If you are ever offline: `tun\manage.ps1 -Action unblock`, or restart Windows. See
+  [the notes](docs/DOCUMENTATION.md#11-tun-not-built-in-droxy). To use Clash Verge's TUN meanwhile, see
   [the notes](docs/DOCUMENTATION.md#11-tun-not-built-in-droxy). Exit Droxy first: both use port 7897.
 - **Droxy does not yet show everything.** It only measures traffic going through its core, and stops while it
   is minimised or in the tray.

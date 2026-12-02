@@ -12,7 +12,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, api, exposure, layouts, modes, routing, scene, vpn, vpnview
+from . import actions, activity, api, exposure, layouts, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -281,7 +281,7 @@ class HomeView:
 
     def _now_layout(self) -> str:
         vpn = self.app.data.get("mullvad") == "connected"
-        return layouts.current(self._proxy_is_ours(), vpn)
+        return layouts.current(self._proxy_is_ours(), vpn, getattr(self, "_tun", {}).get("state", ""))
 
     def _draw_key(self, c):
         """The legend is drawn with the same marks the map uses."""
@@ -431,7 +431,8 @@ class HomeView:
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
         label(row, "TUN", FG, BOLD).pack(side="left", padx=(22, 8))
-        button(row, "Not set up", self.explain_tun).pack(side="left")
+        self.tun_btn = button(row, "Not set up", self.toggle_tun)
+        self.tun_btn.pack(side="left")
         self.vpn_btn = None
         if self.app.cfg.mullvad_enabled:
             self.vpn_btn = button(row, "Connect", self.toggle_mullvad)
@@ -785,11 +786,42 @@ class HomeView:
         self.app.do_action("clear_system_proxy" if self._proxy_is_ours() else "set_system_proxy_clash")
 
     def explain_tun(self):
-        messagebox.showinfo("TUN mode", "TUN is not built into Droxy yet.\n\n"
-                            "It captures every program's traffic through a virtual network adapter, which Windows "
-                            "only allows with administrator rights. Running the core as administrator needs extra "
-                            "protection, so that other programs cannot use it to gain those rights. No design "
-                            "can honestly be promised as 100% secure.\n\nUntil then, use System proxy or the VPN.")
+        messagebox.showinfo("TUN mode", "TUN is not installed yet.\n\n"
+                            "It captures every program's traffic through a virtual network adapter. Droxy's own "
+                            "service does this, so no program of yours runs with administrator rights. Install it "
+                            "once with tun/manage.ps1 from Droxy's folder; Windows asks for administrator rights "
+                            "and shows exactly what it will do first. No design can honestly be promised as 100% "
+                            "secure.\n\nUntil then, use System proxy or the VPN.")
+
+    def toggle_tun(self):
+        tun = tunservice.read()
+        state = tun["state"]
+        if state == "not-installed":
+            self.explain_tun()
+            return
+        way_back = ("\n\nIf you are ever left without internet: run tun/manage.ps1 -Action unblock in a "
+                    "normal PowerShell window (Windows asks for administrator rights), or restart Windows.")
+        if state == "off":
+            if not messagebox.askyesno("Turn TUN on?", f"Every program's internet traffic will go through "
+                    f"{tun['route'] or 'your route'}. While TUN is on, everything else is blocked, so if the "
+                    "route is down you have no internet until TUN is off.\n\nTurning it off needs a Windows "
+                    "administrator prompt." + way_back):
+                return
+            done, text = tunservice.start()
+        elif state in tunservice.PROBLEMS or state == "starting":
+            what = tun["detail"] or tunservice.WORDS[state]
+            answer = messagebox.askyesnocancel("TUN needs attention", f"{tunservice.WORDS[state]}: {what}\n\n"
+                    "Yes: turn TUN off (Windows asks for administrator rights).\nNo: try starting it again.\n"
+                    "Cancel: do nothing." + way_back)
+            if answer is None:
+                return
+            done, text = tunservice.stop_elevated() if answer else tunservice.start()
+        else:
+            if not messagebox.askyesno("Turn TUN off?", "This asks Windows for administrator rights, removes the "
+                    "blocking rules and stops the tunnel. Traffic goes back to how it was before." + way_back):
+                return
+            done, text = tunservice.stop_elevated()
+        (messagebox.showinfo if done else messagebox.showerror)("TUN", text)
 
     def _proxy_is_ours(self) -> bool:
         enabled, server = self.app.proxy_state
@@ -800,6 +832,9 @@ class HomeView:
         app, live = self.app, self.app.live
         running = app.core.running
         app.update_header()
+        tun = self._tun = tunservice.read()
+        self.tun_btn.configure(text=tunservice.WORDS[tun["state"]], bg=ACCENT if tun["state"] == "on" else
+                               BAD if tun["state"] in tunservice.PROBLEMS else HOVER)
         self.auto_btn.configure(text=f"Auto ping every {AUTO_PING_S}s: {'On' if live.auto_ping else 'Off'}",
                                 bg=ACCENT if live.auto_ping else HOVER)
         self._auto_ping()
@@ -961,7 +996,7 @@ class HomeView:
             b.configure(bg=ACCENT if key == self.app.map_view else HOVER,
                         text=f"Auto: {layouts.VIEWS[now]}" if key == "auto" else layouts.VIEWS[key])
         if previewing:
-            why = ("TUN is not built yet: this is the planned order." if view == "tun"
+            why = ("TUN is not on: this is the order it would take." if view == "tun"
                    else f"You are on {layouts.VIEWS[now]}.")
             self.preview_note.configure(text=f"PREVIEW ONLY, not your current connection. {why}")
             vpn_state = self.app.extra.get("vpn") or {}
@@ -974,6 +1009,17 @@ class HomeView:
             self.lane_text.configure(text="Preview: order only. No live results or traffic.")
             return
         self.preview_note.configure(text="")
+        if view == "tun":
+            tun = getattr(self, "_tun", None) or tunservice.read()
+            names = [tun["route"]] if tun["route"] else hops
+            nodes, links = layouts.tun_live(tun, names, exposure.link_tags(self._facts()))
+            self.scene.show(layouts.with_machines(nodes, layouts.machines(self._saved_setup(), names)), links)
+            if tun["state"] == "on":
+                tags = exposure.link_tags(self._facts())
+                self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
+            self.lane_text.configure(text="TUN is on: every program goes through the tunnel; the rest is blocked."
+                                     if tun["state"] == "on" else tun["detail"] or "TUN: " + tunservice.WORDS[tun["state"]])
+            return
         if self._flights():
             self._droxy_seen = time.monotonic()
         recent = time.monotonic() - self._droxy_seen < DIRECT_STAYS_S

@@ -2,7 +2,7 @@
 
 2 December 2026. Status: **approved by the owner on 2 December 2026** (own service; turning TUN off needs a
 prompt). Revised after a security review and the owner's new requirements; revision 2 has not been reviewed
-again. Nothing is built. [First tests plan](../plans/2026-12-02-tun-first-tests.md). Items marked **(test first)** are unproven; if a test fails, the design comes back to the owner.
+again. Stage 2 first slice built, **not installed or run** ([build plan](../plans/2026-12-02-tun-service-build.md)); native Rust, because test 1 failed. [First tests plan](../plans/2026-12-02-tun-first-tests.md). Items marked **(test first)** are unproven; if a test fails, the design comes back to the owner.
 
 ## What the owner requires
 
