@@ -224,6 +224,31 @@ class OneMapTests(unittest.TestCase):
         self.assertEqual([n.title for n in nodes if n.key in ("vpn1", "vpn2")], ["VPN entry", "VPN exit"])
 
 
+class AdviceTests(unittest.TestCase):
+    def teach(self, **kw):
+        from proxy_gui import advice
+        nodes, links = one(**kw)
+        return advice.lessons(nodes, links, bool(kw.get("vpn")))
+
+    def test_warp_at_the_end_says_cloudflare_sees_the_sites_and_to_route_on_through_the_vpn(self):
+        found = self.teach(tun=tun("on"), hops=["PI-WARP"])
+        warp = [l for l in found if l.where.endswith("Internet") and "Cloudflare" in l.where]
+        self.assertTrue(warp and "Pi > VPN" in warp[0].fix and "Cloudflare" in warp[0].risk)
+
+    def test_without_a_vpn_the_browser_identifier_leaks_are_taught(self):
+        found = self.teach(tun=tun("on"), hops=["PI-WARP"])
+        self.assertTrue(any(l.where == "Your browser" and "WebRTC" in l.risk for l in found))
+        with_vpn = self.teach(tun=tun("on"), hops=["PI-WARP"], vpn=True)
+        self.assertFalse(any(l.where == "Your browser" for l in with_vpn))
+
+    def test_nothing_connected_says_nothing_hides_this_pc(self):
+        found = self.teach(running=False)
+        self.assertIn("Nothing hides this PC", found[0].risk)
+
+    def test_a_step_that_is_not_carrying_traffic_gets_no_lesson(self):
+        self.assertEqual(self.teach(tun=tun("core-down")), [])
+
+
 class TopologyTests(unittest.TestCase):
     def test_the_topology_view_draws_every_machine_grey_ones_included(self):
         nodes, links = one(show_all=True)

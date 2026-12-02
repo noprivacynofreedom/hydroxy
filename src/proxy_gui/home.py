@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from . import advice, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -260,6 +260,8 @@ class HomeView:
         self._show_motion_state()
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
+        self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
+        self.advice_text.pack(anchor="w", pady=(4, 0))
         self.proto_text = label(card, "", MUTED, SMALL)
         self.proto_text.pack(anchor="w")
         self._test_panel(card)
@@ -1363,6 +1365,7 @@ class HomeView:
         self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
                                     if self.editing else "")
         self._show_scene(nodes, links)
+        self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()))))
         self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
         self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"
                                  else "Start the core to bring the map to life.")
