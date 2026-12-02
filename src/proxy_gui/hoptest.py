@@ -291,3 +291,9 @@ def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
 def leak_facts(results: list[Result]) -> tuple:
     """The failed tests, in the shape the exposure rules read: (title, status, reason)."""
     return tuple((r.title, "fail", r.detail) for r in results if r.status == "fail")
+
+
+def merge(old: list[Result], new: list[Result]) -> list[Result]:
+    """Replace the earlier results that a new run covers (same place and title); keep the rest."""
+    again = {(r.where, r.title) for r in new}
+    return [r for r in old if (r.where, r.title) not in again] + list(new)

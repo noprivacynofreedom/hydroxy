@@ -58,6 +58,12 @@ as safe if the PC has internet at that moment; otherwise the test says inconclus
 the Pi by default, so that single test is skipped there. The Pi's own ordinary traffic (updates, DNS lookups) is not
 inside WARP by design; the test shows this as information, not as a failure.
 
+### Router check, kill switch and timed leak test
+
+- **Check router exposure** (Look closer): asks the router over UPnP which ports it forwards in from the internet. It is read-only, uses no password and only contacts private addresses. A forward you have not accepted is shown as a failure. **Accept router as normal** stores the current forwards as the ones you set up yourself, so later new ones are flagged. UPnP cannot show the firewall level or the DMZ switch; check those in the router pages.
+- **Kill switch on the map:** with TUN on the link reads "KILL SWITCH ON". If the service gives no fresh answer it reads "KILL SWITCH UNSURE".
+- **Timed leak test:** every five minutes, while a route with a known exit is in use and you are not in game mode, Doxy runs the UDP / WebRTC test quietly. A failure turns the exit link red until a later run passes.
+
 ## TUN mode
 
 TUN is a separate Windows service called `droxy-tun`. It is a program Doxy installs once, with your approval.

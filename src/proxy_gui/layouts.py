@@ -163,9 +163,10 @@ def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "") -> tupl
              "starting": ("STARTING\nnot proven yet", "unknown"),
              "route-down": ("ALL CAPTURED\nevery program", "local")}.get(
         state, ("NO TUNNEL\neverything is blocked", "readable"))
-    second = {"on": ("BLOCKING ON\nthe rest is blocked", "local"),
+    second = {"on": ("✓ KILL SWITCH ON\nthe rest is blocked", "local"),
               "starting": ("STARTING\nrules not set yet", "unknown"),
-              "route-down": ("BLOCKING ON\nthe rest is blocked", "local")}.get(state, ("", ""))
+              "route-down": ("✓ KILL SWITCH ON\nthe rest is blocked", "local")}.get(
+        state, ("? KILL SWITCH UNSURE\nno fresh answer", "unknown"))
     flow = (down, up, active) if state == "on" and counted else (0.0, 0.0, 0)
     links = [Link("pc", "tun", "proxy", top, *flow, tag=first[0], tag_state=first[1],
                   lock="local" if first[1] == "local" else ""),

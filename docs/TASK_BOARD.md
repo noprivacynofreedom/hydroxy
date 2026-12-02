@@ -52,3 +52,8 @@ Updated 2 December 2026.
 - [ ] Wireshark capture viewer (design stage)
 - [ ] Encryption status panel
 - [ ] Screenshots in the user guide (owner adds)
+
+- [x] Router exposure check (UPnP, read-only), kill switch wording on the map, timed UDP/WebRTC leak test every 5 minutes (built 2 December 2026).
+- [ ] Pi host firewall: `tools/pi-firewall.sh` is on the Pi, waiting for the owner to run `apply` with sudo, test, then `keep`.
+- [ ] Encrypted DNS in front of the Pi-hole (unbound refused local queries; needs a sudo session to debug).
+- [ ] Database certificate pinning: public certificate saved as data/pi-db.crt (not committed) for the CS2 plugin; enforce REQUIRE SSL after the plugin is confirmed.

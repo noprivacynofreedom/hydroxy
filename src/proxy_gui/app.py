@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, exceptions, home, modes, routing, services, startup, state, tray, vpn, vpnview
+from . import actions, editor, exceptions, home, hoptest, modes, routing, services, startup, state, tray, vpn, vpnview
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -36,6 +36,7 @@ except ImportError:
     BUILD = "from source"
 
 REFRESH_MS = 30_000
+AUTO_LEAK_MS = 300_000    # quiet leak test every five minutes
 SUPERVISE_MS = 5_000  # core health and restart checks: local port test only
 
 POLL_MS = 50
@@ -134,6 +135,7 @@ class App(tk.Tk):
         self.refresh_local()
         self.after(REFRESH_MS, self._tick)
         self.after(SUPERVISE_MS, self._supervise_tick)
+        self.after(60_000, self._auto_leak_tick)
         self._read_proxy()
         self.render()
         self.after(LIVE_MS, self._live_tick)
@@ -698,6 +700,19 @@ class App(tk.Tk):
         except queue.Empty:
             pass
         self.after(LITE_POLL_MS if self.lite else POLL_MS, self._poll)
+
+    def _auto_leak_tick(self) -> None:
+        """The UDP / WebRTC test, run quietly. A failure turns the exit link red until a later run passes."""
+        self.after(AUTO_LEAK_MS, self._auto_leak_tick)
+        exit_ip = (self.live.ip or {}).get("ip", "")
+        if self.lite or not exit_ip:          # not while playing, and not without a known exit to compare with
+            return
+        self._run("hoptest-auto", lambda: [hoptest.udp_leak(exit_ip)], self.merge_hop_results)
+
+    def merge_hop_results(self, results: list) -> None:
+        self.hop_results = hoptest.merge(self.hop_results, results)
+        self.hop_leaks = hoptest.leak_facts(self.hop_results)
+        self.render()
 
     def _tick(self) -> None:
         if not self.lite:  # these checks run Windows commands; not while you are playing

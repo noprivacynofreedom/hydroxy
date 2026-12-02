@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, modes, routing, scene, tunservice, vpn, vpnview
+from . import actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -290,7 +290,8 @@ class HomeView:
         self.addr_btn = button(row, "Show addresses", self.toggle_addresses)
         self.addr_btn.pack(side="left", padx=1)
         for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the Pi", self.test_from_pi),
-                         ("UDP / WebRTC leak test", self.test_udp)):
+                         ("UDP / WebRTC leak test", self.test_udp), ("Check router exposure", self.check_router),
+                         ("Accept router as normal", self.accept_router)):
             button(row, text, fn).pack(side="left", padx=1)
         self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
                               "Tests: this PC, and the Pi over SSH with read-only commands.", MUTED, SMALL)
@@ -378,7 +379,7 @@ class HomeView:
 
     def _show_results(self, title: str, results: list) -> None:
         app = self.app
-        app.hop_results = [r for r in app.hop_results if r.where != (results[0].where if results else "")] + list(results)
+        app.hop_results = hoptest.merge(app.hop_results, list(results))
         app.hop_leaks = hoptest.leak_facts(app.hop_results)
         mark = {"ok": "✓", "fail": "✕", "info": "·", "skip": "-"}
         lines = [f"{title}"] + [f"  {mark[r.status]} {r.title}: {r.detail}" for r in results]
@@ -411,6 +412,29 @@ class HomeView:
         self._busy_text("Testing from the Pi over SSH (read-only commands)...")
         self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"]),
                       lambda r: self._show_results("From the Pi", r))
+
+    def check_router(self):
+        """Ask the router which ports it forwards in (UPnP, read-only) and compare with what the owner accepted."""
+        self._busy_text("Asking the router over UPnP which ports it forwards (read-only, no password)...")
+        folder = self.app.cfg.data_dir
+
+        def work():
+            entries, reason = routercheck.read_mappings()
+            self._router_seen = entries
+            return routercheck.judge(entries, reason, routercheck.load(folder))
+        self.app._run("hoptest-router", work, lambda r: self._show_results("The router", r))
+
+    def accept_router(self):
+        """Remember the forwards the router shows now as the normal ones. Later new ones are flagged."""
+        entries = getattr(self, "_router_seen", None)
+        if entries is None:
+            self._busy_text("Run Check router exposure first. Nothing is accepted until the router has answered.")
+            return
+        if not messagebox.askyesno("Accept the router's forwards?", f"{len(entries)} forwarded port(s) will count as "
+                                   "normal. Only accept ones you set up yourself."):
+            return
+        routercheck.save(self.app.cfg.data_dir, entries)
+        self._show_results("The router", routercheck.judge(entries, "", routercheck.load(self.app.cfg.data_dir)))
 
     def test_udp(self):
         exit_ip = (self.app.live.ip or {}).get("ip", "")
