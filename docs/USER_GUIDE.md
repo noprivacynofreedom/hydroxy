@@ -198,6 +198,11 @@ sets the route in one step, then offers to restart the core, so the core and the
 want, press **Save current as preset** and name it (for example "Full lab chain"). A preset stores names only, never a
 key. Doxy refuses a preset that would leave a hop on while the hop it goes through is off.
 
+**The map follows your hops.** A hop shown as a plain stop is drawn once. For the Mullvad WireGuard hop, switch **Draw as a
+VPN (entry + exit stops)** ON and type an exit location label (for example the server name). The Overview map then
+shows "Mullvad entry" and "Mullvad exit" stops after the other hops, with their places hidden until you click the eye.
+No key ever reaches the map. **Import WireGuard file** on the hop card turns a `.conf` into a hop with its keys sealed.
+
 What the test button proves: SOCKS5 gets a real handshake and SSH shows its banner. Shadowsocks proves only that the
 TCP port is open (not the UDP relay). WireGuard is pinged, and its real handshake shows only when the route is on. A
 hop that is reached through another hop cannot be tested from this PC, and the test says so.

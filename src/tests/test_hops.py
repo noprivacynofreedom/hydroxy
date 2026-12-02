@@ -223,6 +223,68 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(config["proxy-groups"][0]["proxies"][0], "DIRECT")
 
 
+class VpnStopsTests(unittest.TestCase):
+    def chain(self):
+        return build(socks("Raspberry Pi"), ss("Oracle relay", detour="Raspberry Pi"),
+                     wg("Mullvad", detour="Oracle relay", vpn=True, location="Melbourne, au-mel-wg-401"))
+
+    def test_a_vpn_hop_is_drawn_as_entry_and_exit_not_as_a_plain_stop(self):
+        data = self.chain()
+        self.assertEqual(hops.map_names(data, "Mullvad"), ["Raspberry Pi", "Oracle relay"])
+        stops = hops.vpn_stops(data, "Mullvad")
+        self.assertEqual([t for t, _ in stops], ["Mullvad entry", "Mullvad exit"])
+        self.assertIn("198.51.100.7", stops[0][1])
+        self.assertIn("Melbourne", stops[1][1])
+
+    def test_no_vpn_flag_means_no_vpn_stops(self):
+        data = build(socks("Pi"), ss("Oracle", detour="Pi"))
+        self.assertEqual(hops.vpn_stops(data, "Oracle"), [])
+        self.assertEqual(hops.map_names(data, "Oracle"), ["Pi", "Oracle"])
+
+    def test_the_location_label_is_checked_and_holds_no_key(self):
+        for bad in ("x" * 61, "a\nb"):
+            with self.assertRaises(ValueError):
+                build(wg(vpn=True, location=bad))
+        text = repr(hops.vpn_stops(self.chain(), "Mullvad"))
+        for secret in (KEY, SS_SECRET, "SEALED"):
+            self.assertNotIn(secret, text)
+
+    def test_the_live_map_draws_the_real_chain_with_hidden_locations(self):
+        from proxy_gui import layouts
+        data = self.chain()
+        stops = [(t, "hidden") for t, _ in hops.vpn_stops(data, "Mullvad")]
+        nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
+                                       vpn=False, tags={}, route_vpn=stops)
+        self.assertEqual([n.title for n in nodes], ["This PC", "Doxy", "Raspberry Pi", "Oracle relay", "Mullvad entry",
+                                                    "Mullvad exit", "Internet"])
+        keys = [n.key for n in nodes]
+        self.assertEqual([(k.a, k.b) for k in links if k.status != "off"], list(zip(keys, keys[1:])))
+        self.assertEqual({n.value for n in nodes if n.title.startswith("Mullvad")}, {"location hidden"})
+        self.assertNotIn("198.51.100.7", repr(nodes) + repr(links))
+
+    def test_locations_show_when_revealed_and_a_long_chain_wraps_to_two_rows(self):
+        from proxy_gui import layouts
+        data = self.chain()
+        nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
+                                       vpn=False, tags={}, route_vpn=hops.vpn_stops(data, "Mullvad"), eye="shown")
+        self.assertTrue(any("Melbourne" in n.value for n in nodes))
+        self.assertEqual({n.line for n in nodes}, {0, 1})
+
+
+class ImportTests(unittest.TestCase):
+    def test_a_wireguard_file_becomes_a_hop_with_sealed_keys(self):
+        conf = ("[Interface]\nPrivateKey = %s\nAddress = 10.10.0.2/32\nDNS = 1.1.1.1\nMTU = 1280\n"
+                "[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = 192.168.1.69:51820\nAllowedIPs = 0.0.0.0/0\n"
+                % (KEY, KEY2, PSK))
+        from proxy_gui import wireguard
+        entry, _ = wireguard.parse(conf, "doxy-pc", protect=seal)
+        data = hops.put_hop(hops.empty(), hops.plain_from_entry(entry, unseal), seal=seal)
+        out = hops.compile_proxies(data, unseal)[0]
+        self.assertEqual((out["server"], out["port"], out["ip"], out["private-key"], out["pre-shared-key"], out["mtu"]),
+                         ("192.168.1.69", 51820, "10.10.0.2", KEY, PSK, 1280))
+        self.assertNotIn(KEY, json.dumps(data))
+
+
 class MapTests(unittest.TestCase):
     def test_the_map_is_drawn_from_the_configured_hops_in_order(self):
         from proxy_gui import layouts

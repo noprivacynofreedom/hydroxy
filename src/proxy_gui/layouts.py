@@ -282,7 +282,8 @@ def _vpn_steps(keys: list) -> dict:
 
 def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
             flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
-            eye: str = "", show_all: bool = False, mix: tuple = ()) -> tuple[list[Node], list[Link]]:
+            eye: str = "", show_all: bool = False, mix: tuple = (),
+            route_vpn: list | None = None) -> tuple[list[Node], list[Link]]:
     """show_all draws the whole network, grey stops included: the topology view where the route is set.
     The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
@@ -292,6 +293,9 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     doxy_on = tun_on or (proxy_ours and running)
     stops = _stops(hops if doxy_on else [])
     lit = [key for key, _, _, on in stops if on and doxy_on]
+    chain_vpn = bool(route_vpn) and doxy_on      # VPN hops from the Route tab are stops of the route itself
+    if chain_vpn:
+        vpn = route_vpn
     vpn_on = bool(vpn)
     down, up, active = flow
     counted = tun_on and "down_rate" in tun
@@ -314,13 +318,16 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
                           icon=icon))
     multihop = isinstance(vpn, list) and len(vpn) > 1
     said_vpn = "multihop" if multihop else "connected"
-    nodes.append(Node("vpn", "vpn", "VPN", said_vpn if vpn_on else "disconnected", "ok" if vpn_on else "off",
-                      eye if vpn_on else "", row=True))
-    vpn_keys = ["vpn"]
-    if multihop and vpn_on:       # one stop per server, entry first: VPN > entry > exit > Internet
+    vpn_keys = []
+    if not chain_vpn:
+        nodes.append(Node("vpn", "vpn", "VPN", said_vpn if vpn_on else "disconnected", "ok" if vpn_on else "off",
+                          eye if vpn_on else "", row=True))
+        vpn_keys = ["vpn"]
+    if (multihop or chain_vpn) and vpn_on:       # one stop per server, entry first: VPN > entry > exit > Internet
         for i, (title, value) in enumerate(vpn):
             where = str(value).splitlines()[0] if str(value) else ""
-            nodes.append(Node(f"vpn{i + 1}", "vpn", title, where if eye == "shown" and where else "location hidden", "ok", row=True))
+            nodes.append(Node(f"vpn{i + 1}", "vpn", title, where if eye == "shown" and where else "location hidden", "ok",
+                          eye if chain_vpn and i == 0 else "", row=True))
             vpn_keys.append(f"vpn{i + 1}")
     nodes.append(Node("net", "net", "Internet", "", "ok"))
     # the live map draws only what is connected right now; the whole network, grey parts included, is the topology view
@@ -338,16 +345,20 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     path: list[str] = ["pc"]
     said_on: dict[tuple[str, str], tuple[str, str, str]] = {}
     if doxy_on and lit:
-        path += ["core", *lit, "net"]
+        path += ["core", *lit, *(vpn_keys if chain_vpn else []), "net"]
         said_on[("pc", "core")] = top
         said_on[("core", lit[0])] = said(first)
         for a, b in zip(lit, lit[1:]):
             said_on[(a, b)] = ("ON THE PI\nhanded on", "local", "local") if a == "pi" else unproven
-        said_on[(lit[-1], "net")] = said(exit_)
+        if chain_vpn:
+            said_on[(lit[-1], vpn_keys[0])] = ("INNER TUNNEL\nthe VPN rides inside the chain", "hidden", "locked")
+            said_on.update(_vpn_steps(vpn_keys))
+        else:
+            said_on[(lit[-1], "net")] = said(exit_)
     elif doxy_on and vpn_on:
         path += ["core", *vpn_keys, "net"]
         said_on[("pc", "core")] = top
-        said_on[("core", "vpn")] = ("DIRECT INTO THE VPN\nDoxy sends it out", "hidden", "locked")
+        said_on[("core", vpn_keys[0])] = ("DIRECT INTO THE VPN\nDoxy sends it out", "hidden", "locked")
         said_on.update(_vpn_steps(vpn_keys))
     elif doxy_on:
         path += ["core", "net"]

@@ -19,6 +19,7 @@ Updated 2 December 2026.
       lights up; then delete `doxy-pc.conf` on the Pi and the PC
 - [ ] **After WireGuard is confirmed:** TUN rule keeping the Pi address DIRECT; Strict Mode pre-flight node checks;
       real WireGuard handshake test; presets that also set the routing.json route
+- [x] Overview map drawn from the hop list: Pi, Oracle relay, VPN entry and exit stops (3 December)
 - [ ] **Owner:** Oracle login (password refused; use an SSH key)
 - [ ] **Owner:** reinstall the new service (`manage.ps1 -Action uninstall`, then `manage.ps1`, check code `F5B4E269...`),
       then check the map shows live numbers

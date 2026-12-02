@@ -24,7 +24,7 @@ DEFAULT_MTU = 1280
 SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password"}
 COMMON = {"name", "protocol", "server", "port", "mtu", "enabled", "detour"}
 EXTRA = {"shadowsocks": {"cipher", "key", "udp"},
-         "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns"},
+         "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns", "vpn", "location"},
          "socks5": {"username", "password", "remote_dns"},
          "ssh": {"username", "password"}}
 NO_WINDOW = 0x08000000
@@ -88,6 +88,10 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
             hop["preshared_key_protected"] = seal(plain["preshared_key"])
         elif old and old.get("preshared_key_protected"):
             hop["preshared_key_protected"] = old["preshared_key_protected"]
+        location = plain.get("location", "")
+        if not isinstance(location, str) or len(location) > 60 or any(ord(c) < 32 for c in location):
+            raise ValueError("The location label must be short text on one line.")
+        hop["vpn"], hop["location"] = bool(plain.get("vpn", False)), location
         try:
             hop["ip"] = str(ipaddress.IPv4Address(plain.get("ip", "")))
             hop["dns"] = [str(ipaddress.ip_address(a)) for a in plain.get("dns", [])]
@@ -261,6 +265,35 @@ def chain_names(data: dict, final: str) -> list[str]:
         if len(chain) > len(by):
             break
     return chain
+
+
+def map_names(data: dict, final: str) -> list[str]:
+    """The chain for the map, PC outward, without the hops that are drawn as a VPN (entry and exit)."""
+    flagged = {h["name"] for h in data["hops"] if h.get("vpn")}
+    return [n for n in chain_names(data, final) if n not in flagged]
+
+
+def vpn_stops(data: dict, final: str) -> list[tuple[str, str]]:
+    """(title, text) for each VPN hop in the chain: its entry server address, then its exit location label.
+    The text is shown on the map only after the eye is clicked. Holds no key."""
+    by = {h["name"]: h for h in data["hops"]}
+    out: list[tuple[str, str]] = []
+    for name in chain_names(data, final):
+        h = by[name]
+        if h.get("vpn"):
+            out += [(f"{name} entry", f"Entry\n{h['server']}"), (f"{name} exit", h.get("location") or "location not set")]
+    return out
+
+
+def plain_from_entry(entry: dict, unseal=None) -> dict:
+    """A WireGuard server entry (routing.json form, keys sealed) as a hop form. Opens the keys only to seal them again."""
+    unseal = unseal or wireguard.unprotect
+    out = {"name": entry["name"], "protocol": "wireguard", "server": entry["server"], "port": entry["port"],
+           "mtu": entry.get("mtu", DEFAULT_MTU), "public_key": entry["public-key"], "ip": entry["ip"],
+           "dns": list(entry.get("dns", [])), "private_key": unseal(entry["private-key-protected"])}
+    if entry.get("pre-shared-key-protected"):
+        out["preshared_key"] = unseal(entry["pre-shared-key-protected"])
+    return out
 
 
 def describe(hop: dict) -> str:

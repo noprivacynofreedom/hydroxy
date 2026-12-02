@@ -1394,9 +1394,9 @@ class HomeView:
         for chain in (self._saved_setup() or {}).get("chains", []):
             if chain["name"] == live.route:
                 return list(chain["hops"])
-        configured = hops.chain_names(self._saved_hops(), live.route)   # the hop manager's nodes, PC outward
-        if configured:
-            return configured
+        saved = self._saved_hops()
+        if hops.chain_names(saved, live.route):       # the hop manager's nodes, PC outward (VPN hops are drawn apart)
+            return hops.map_names(saved, live.route)
         return [live.route] if live.route else ["proxy"]
 
     def _show_scene(self, nodes, links):
@@ -1467,7 +1467,7 @@ class HomeView:
         lane = live.meter.lanes.get("proxy", (0.0, 0.0, 0)) if running else (0.0, 0.0, 0)
         tags = exposure.link_tags(self._facts())
         nodes, links = layouts.unified(
-            running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(),
+            running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(), route_vpn=self._route_vpn() if running else None,
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
             programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
             show_all=self.editing, mix=self._mix())
@@ -1475,7 +1475,7 @@ class HomeView:
         self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
                                     if self.editing else "")
         self._show_scene(nodes, links)
-        self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()))))
+        self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()) or bool(self._route_vpn()))))
         self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
         self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"
                                  else "Start the core to bring the map to life.")
@@ -1503,6 +1503,15 @@ class HomeView:
                 host, port = server["server"], server["port"]
         return host == "127.0.0.1" and port in (self.app.cfg.socks_port, self.app.cfg.warp_forward_port) \
             and port not in ports
+
+    def _route_vpn(self) -> list:
+        """The route's own VPN stops (entry and exit) from the hop list. Locations stay hidden until the eye is clicked."""
+        live = self.app.live
+        if live.mode == "direct" or live.route == "DIRECT" or not live.route:
+            return []
+        shown = "map" in self.app.vpn_shown
+        return [(title, text if shown else vpnview.HIDDEN)
+                for title, text in hops.vpn_stops(self._saved_hops(), live.route)]
 
     def _vpn_shields(self):
         """False unless the VPN is connected now; otherwise its servers, entry first.

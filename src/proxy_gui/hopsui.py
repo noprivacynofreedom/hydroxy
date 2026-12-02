@@ -35,6 +35,7 @@ def card(app) -> None:
     label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved encrypted for "
                "your Windows account and are never shown. Switch a node ON, then press Apply and restart core.",
           MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 4))
+    button(box, "Import WireGuard file", lambda: _import(app, data)).pack(anchor="w", pady=(0, 4))
     _presets(app, box, data)
     if not data["hops"]:
         label(box, "No hops yet.", MUTED, SMALL).pack(anchor="w")
@@ -98,6 +99,29 @@ def _row(app, box, data: dict, h: dict) -> None:
                lambda: _commit(app, lambda: hops.set_active(data, name))).pack(side="right", padx=2)
     result = label(row, "", MUTED, SMALL, wraplength=740)
     result.pack(anchor="w", padx=(96, 0))
+
+
+def _import(app, data: dict) -> None:
+    """A WireGuard .conf becomes a hop. Its keys are sealed at once and never shown."""
+    from pathlib import Path
+    from tkinter import filedialog
+    from . import wireguard
+    chosen = filedialog.askopenfilename(title="Choose a WireGuard profile",
+                                        filetypes=[("WireGuard profile", "*.conf"), ("All files", "*.*")])
+    if not chosen:
+        return
+    source = Path(chosen)
+    try:
+        if source.stat().st_size > 64_000:
+            raise ValueError("That file is too large to be a WireGuard profile.")
+        entry, _ = wireguard.parse(source.read_text(encoding="utf-8-sig"), source.stem[:32] or "WireGuard")
+        plain = hops.plain_from_entry(entry)
+    except (OSError, UnicodeError, ValueError) as exc:
+        messagebox.showwarning("Not imported", str(exc))
+        return
+    if _commit(app, lambda: hops.put_hop(data, plain)):
+        messagebox.showinfo("Imported", f"Imported as '{plain['name']}'. Your .conf file still holds the keys in plain "
+                                        "text: delete it yourself when you are done.")
 
 
 def _drop(app, data: dict, name: str) -> None:
@@ -179,6 +203,9 @@ def dialog(app, data: dict, old: dict | None = None) -> None:
             editor._field(extra, 5, "Local tunnel IP", fields["ip"])
             fields["dns"] = editor._entry(extra, ", ".join(old.get("dns", [])) if same else "")
             editor._field(extra, 6, "DNS", fields["dns"])
+            fields["vpn"] = switch_row(7, "Draw as a VPN (entry + exit stops)", old.get("vpn", False) if same else False)
+            fields["location"] = editor._entry(extra, old.get("location", "") if same else "")
+            editor._field(extra, 8, "Exit location label (map)", fields["location"])
         else:
             fields["username"] = editor._entry(extra, old.get("username", "") if same else "")
             editor._field(extra, 0, "User name" if p == "ssh" else "User name (optional)", fields["username"])
