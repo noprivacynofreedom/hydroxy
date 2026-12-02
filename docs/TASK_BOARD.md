@@ -36,7 +36,7 @@ Updated 2 December 2026.
 - [ ] Capture viewer (needs a packet-capture driver and administrator rights; design first)
 - [ ] **Pi, most urgent:** database reachable from any address; remote desktop without a password; no host
       firewall policy; relay agent secret on its command line; list the relay's public tunnels
-- [ ] **Program exceptions for TUN (requested 2 December 2026, plan agreed in chat):**
+- [x] **Program exceptions for TUN (built 2 December 2026; map shows N SKIP TUNNEL; amber line and recent-connections list still open) (requested 2 December 2026, plan agreed in chat):**
       (1) pick programs with a file picker, plus a list of recent ones from open connections, full paths only;
       (2) saved as requests in Doxy's data folder; (3) "Apply to TUN" writes a proposal and opens the service's own
       apply step (Windows prompt, shows the difference, typed confirmation), which turns them into approved direct

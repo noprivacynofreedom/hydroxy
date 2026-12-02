@@ -27,16 +27,16 @@ A + B build plan (on hold, not started):
 
 | Path | What it is | Safe to edit? |
 |---|---|---|
-| `Droxy.pyzw` | The packed app. The Desktop shortcut opens it. | No. Build and apply instead. |
+| `Doxy.pyzw` | The packed app. The Desktop shortcut opens it. | No. Build and apply instead. |
 | `config.json` | Machine paths and settings | Yes |
 | `direct-rules.yaml` | Starting direct rules for **Create my setup** | Yes |
 | `data/` | Runtime data: routes, logs, icons, core files. Private. | Use the app |
 | `src/proxy_gui/` | Source code | Yes |
 | `src/tests/` | Unit tests (`unittest`) | Yes |
 | `src/icons/` | The four `.ico` files, made by `make_icon.py` | Regenerate |
-| `src/build.py` | Packs `src/` into `dist/Droxy.pyzw` and stamps the build time | Yes |
+| `src/build.py` | Packs `src/` into `dist/Doxy.pyzw` and stamps the build time | Yes |
 | `src/make_icon.py` | Draws the icons | Yes |
-| `tools/apply-update.ps1` | Puts `dist/Droxy.pyzw` in place (Doxy must be exited) | Yes |
+| `tools/apply-update.ps1` | Puts `dist/Doxy.pyzw` in place (Doxy must be exited) | Yes |
 | `tools/diagnose_vpn.py` | Read-only check to run while the internet is broken; saves `data/vpn-check.txt` | Yes |
 | `dist/` | Build output | Generated |
 | `docs/` | Documentation | Yes |

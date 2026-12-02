@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, home, modes, routing, services, startup, state, tray, vpn, vpnview
+from . import actions, editor, exceptions, home, modes, routing, services, startup, state, tray, vpn, vpnview
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -112,6 +112,7 @@ class App(tk.Tk):
         self._restore_tries = 0
         self.vpn_shown: set[str] = set()  # which VPN locations are revealed; nothing is until asked
         self.addr_until = 0.0             # addresses on the map show until this time (monotonic); never saved
+        self.exceptions: list = exceptions.load(cfg.data_dir)   # programs the owner lists as skipping the tunnel
         self.hop_results: list = []       # the last per-point test results, this window only
         self.hop_leaks: tuple = ()        # failed tests, as the exposure rules read them
         self.jobs: queue.Queue = queue.Queue()

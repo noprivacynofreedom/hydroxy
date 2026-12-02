@@ -99,6 +99,10 @@ correct: the whole point is that nothing goes around the tunnel.
 
 > Screenshot: TUN on, with the map (add yours here)
 
+### Program exceptions
+
+Overview, "Program exceptions": **Add program...** picks an .exe (full path only), **Remove selected** drops it, **Apply to TUN (Windows prompt)** hands the list to the TUN service. Nothing changes in the tunnel until you answer the Windows administrator prompt, read the difference it shows and type the confirmation. Listed programs then leave unencrypted through your internet provider (UDP allowed). A triangle marks a program in a folder ordinary programs can write to: whatever replaces that file would skip the tunnel too. The map note on All programs reads "N SKIP TUNNEL: name".
+
 ## TUN service: install, update, remove
 
 The service runs as LocalSystem. Every elevated step is performed by the operator, never by Doxy or an assistant.

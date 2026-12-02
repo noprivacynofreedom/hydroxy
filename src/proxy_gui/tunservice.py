@@ -77,6 +77,18 @@ def start(run=subprocess.run) -> tuple[bool, str]:
     return False, next((line.strip() for line in text if line.strip()), f"Windows refused (code {done.returncode}).")
 
 
+def apply_elevated(proposal: Path, shell=None) -> tuple[bool, str]:
+    """Save new settings: the installed program, through the Windows administrator prompt. It shows the difference
+    and waits for a typed confirmation. The path is quoted and may not contain a quote."""
+    if '"' in str(proposal):
+        return False, "The proposal path has a character that is not allowed."
+    shell = shell or ctypes.windll.shell32.ShellExecuteW
+    result = shell(None, "runas", str(EXE), f'apply --file "{proposal}"', None, 1)
+    if int(result) > 32:
+        return True, "Answer the Windows prompt, read the difference it shows, and type the confirmation."
+    return False, "Windows did not open the administrator prompt."
+
+
 def stop_elevated(shell=None) -> tuple[bool, str]:
     """TUN off: the installed program, started through the Windows administrator prompt."""
     shell = shell or ctypes.windll.shell32.ShellExecuteW

@@ -140,7 +140,7 @@ def _rate(value: float) -> str:
     return f"{value:.0f} B/s"
 
 
-def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[Link]]:
+def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "") -> tuple[list[Node], list[Link]]:
     """Doxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
     internet. Colours follow the service's own state. No traffic numbers: Doxy does not see the TUN core's
     connections yet, and the map never invents them."""
@@ -154,7 +154,7 @@ def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[L
     note = (f"{active} open · {_rate(down)} down · {_rate(up)} up" if counted else "no live numbers")
     value = {"on": "on", "starting": "starting", "route-down": "on", "core-down": "core down",
              "error": "problem", "unknown": "not sure"}.get(state, "")
-    nodes = [Node("pc", "pc", "All programs", "", "ok"),
+    nodes = [Node("pc", "pc", "All programs", "", "ok", note=skipping),
              Node("tun", "tun", "TUN adapter", value, top, note=note),
              Node("core", "core", "Doxy TUN", "blocking on" if state in ("on", "route-down") else "", mid),
              *[Node(f"hop{i}", "hop", name, "", far) for i, name in enumerate(names)],

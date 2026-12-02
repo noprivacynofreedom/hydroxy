@@ -7,12 +7,13 @@ IP tests run only when you press a button.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, addresses, api, exposure, hoptest, layouts, modes, routing, scene, tunservice, vpn, vpnview
+from . import actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -257,6 +258,7 @@ class HomeView:
         self.proto_text = label(card, "", MUTED, SMALL)
         self.proto_text.pack(anchor="w")
         self._test_panel(card)
+        self._exceptions_panel(card)
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -294,6 +296,85 @@ class HomeView:
                               "Tests: this PC, and the Pi over SSH with read-only commands.", MUTED, SMALL)
         self.hop_text.configure(justify="left", anchor="w")
         self.hop_text.pack(anchor="w", pady=(4, 0))
+
+    def _exceptions_panel(self, card):
+        """Programs that may skip the tunnel. Listed here, made real only by the service's own Windows step."""
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", pady=(8, 0))
+        label(row, "Program exceptions", FG, BOLD).pack(side="left", padx=(0, 10))
+        button(row, "Add program...", self.add_exception).pack(side="left", padx=1)
+        button(row, "Remove selected", self.remove_exception).pack(side="left", padx=1)
+        button(row, "Apply to TUN (Windows prompt)", self.apply_exceptions).pack(side="left", padx=1)
+        self.exception_list = tk.Listbox(card, height=3, bg=HOVER, fg=FG, selectbackground=ACCENT, borderwidth=0,
+                                         highlightthickness=0, activestyle="none", exportselection=False)
+        self.exception_list.pack(fill="x", pady=(4, 0))
+        self.exception_note = label(card, "", MUTED, SMALL)
+        self.exception_note.configure(justify="left", anchor="w", wraplength=840)
+        self.exception_note.pack(anchor="w")
+        self._draw_exceptions()
+
+    def _draw_exceptions(self) -> None:
+        box = self.exception_list
+        box.delete(0, "end")
+        for path in self.app.exceptions:
+            box.insert("end", ("▲ " if exceptions.risky(path) else "") + path)
+        box.configure(height=max(1, min(5, len(self.app.exceptions))))
+        self.exception_note.configure(text=(
+            "Listed programs skip the tunnel once you apply: their traffic then leaves unencrypted through your "
+            "internet provider, with UDP allowed. ▲ marks a program in a folder ordinary programs can write to. "
+            "Nothing here changes the tunnel until the Windows step is done."
+            if self.app.exceptions else "No exceptions: every program goes through the tunnel."))
+
+    def add_exception(self, chosen: str | None = None) -> None:
+        if chosen is None:
+            from tkinter import filedialog
+            chosen = filedialog.askopenfilename(title="Choose the program that may skip the tunnel",
+                                                filetypes=[("Programs", "*.exe")])
+        if not chosen:
+            return
+        items, problem = exceptions.add(self.app.exceptions, chosen)
+        if problem:
+            messagebox.showinfo("Program exceptions", problem)
+            return
+        self.app.exceptions = items
+        exceptions.save(self.app.cfg.data_dir, items)
+        self._draw_exceptions()
+        self.app.render()
+
+    def remove_exception(self) -> None:
+        picked = self.exception_list.curselection()
+        if not picked:
+            return
+        path = self.app.exceptions[picked[0]]
+        self.app.exceptions = exceptions.remove(self.app.exceptions, path)
+        exceptions.save(self.app.cfg.data_dir, self.app.exceptions)
+        self._draw_exceptions()
+        self.app.render()
+
+    def apply_exceptions(self) -> None:
+        """Write a proposal and hand it to the service's own apply step. Doxy changes nothing by itself."""
+        import json
+        from .config import APP_DIR
+        try:
+            found = next(p for p in (APP_DIR / "tun" / "settings.proposal.json",
+                                     APP_DIR.parent / "tun" / "settings.proposal.json") if p.is_file())
+            base = json.loads(found.read_text(encoding="utf-8"))
+        except (StopIteration, OSError, ValueError):
+            messagebox.showerror("Program exceptions", "The approved base settings (tun/settings.proposal.json) cannot be read.")
+            return
+        risky = [p for p in self.app.exceptions if exceptions.risky(p)]
+        if not messagebox.askyesno("Apply program exceptions?", (
+                f"{len(self.app.exceptions)} program(s) will skip the tunnel. Their traffic will leave unencrypted "
+                "through your internet provider.\n\nWindows asks for administrator rights, shows what changes, and "
+                "waits for you to type a confirmation. Nothing changes before that." + (
+                    "\n\nWarning: " + ", ".join(exceptions.short(p) for p in risky) + " sits in a folder that ordinary "
+                    "programs can write to. Anything that replaces it would skip the tunnel too." if risky else ""))):
+            return
+        target = Path(self.app.cfg.data_dir) / "tun-proposal.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(exceptions.proposal(base, self.app.exceptions), indent=2), encoding="utf-8")
+        done, text = tunservice.apply_elevated(target)
+        (messagebox.showinfo if done else messagebox.showerror)("Program exceptions", text)
 
     def _show_results(self, title: str, results: list) -> None:
         app = self.app
@@ -1160,7 +1241,8 @@ class HomeView:
         if view == "tun":
             tun = getattr(self, "_tun", None) or tunservice.read()
             names = [tun["route"]] if tun["route"] else hops
-            nodes, links = layouts.tun_live(tun, names, exposure.link_tags(self._facts()))
+            nodes, links = layouts.tun_live(tun, names, exposure.link_tags(self._facts()),
+                                            exceptions.words(self.app.exceptions))
             self._show_scene(layouts.with_machines(nodes, layouts.machines(self._saved_setup(), names)), links)
             if tun["state"] == "on":
                 tags = exposure.link_tags(self._facts())
