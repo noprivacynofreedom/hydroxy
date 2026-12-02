@@ -44,8 +44,7 @@ TUN is a separate Windows service called `droxy-tun`. It is a program Droxy inst
 **Install (once).** In a normal PowerShell:
 
 ```powershell
-cd REDACTED\tun
-.\manage.ps1
+& "REDACTED\tun\manage.ps1"
 ```
 
 Windows asks for administrator approval. The installer prints its own SHA-256 code and the core's code. Compare the
@@ -81,12 +80,13 @@ Each step is gated by an integrity check and a typed confirmation.
 - Windows 11, Administrator rights available through the UAC prompt.
 - A built service binary at `tun\dist\droxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
 - An approved route in `tun\settings.proposal.json` (server, port, home ranges, direct programs).
+- Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Droxy has its own.
 - No other proxy or TUN software holding port 7897 or the adapter name.
 
 **Install**
-1. Record the SHA-256 of the binary: `Get-FileHash tun\dist\droxy-tun.release.exe`. Current build:
+1. Record the SHA-256 of the binary: `Get-FileHash REDACTED\tun\dist\droxy-tun.release.exe`. Current build:
    `f5b4e2696548bd841dd0c593c932c919a6cf7bc4207cc7fe4e7b211fa5ca07a7`.
-2. Run `tun\manage.ps1` from a normal PowerShell. It starts the binary elevated through UAC.
+2. Run `& "REDACTED\tun\manage.ps1"` from an ordinary PowerShell (the script refuses to run from an elevated one). It starts the binary elevated through UAC.
 3. The elevated binary prints its own SHA-256, the SHA-256 of the proxy core it will copy, the owner SID, and any
    approved programs located outside Program Files or Windows. Compare the first two against the values recorded in
    step 1 and the release notes. **Stop if either differs.**
@@ -98,16 +98,16 @@ Each step is gated by an integrity check and a typed confirmation.
    (adapter up, core alive, blocking rules counted, route answering).
 
 **Update (replace the binary)**
-1. Turn TUN off in Droxy (UAC prompt) or run `manage.ps1 -Action stop`.
-2. `manage.ps1 -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
+1. Turn TUN off in Droxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
+2. `& "REDACTED\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
 3. Rebuilding Droxy itself does not require this; only changes under `tun\` do.
 
-**Apply a settings change without reinstalling:** `manage.ps1 -Action apply` (UAC prompt, summary, confirmation).
+**Apply a settings change without reinstalling:** `& "REDACTED\tun\manage.ps1" -Action apply` (UAC prompt, summary, confirmation).
 
-**Emergency release:** `manage.ps1 -Action unblock` removes the blocking rules without removing the service. Blocking
+**Emergency release:** `& "REDACTED\tun\manage.ps1" -Action unblock` removes the blocking rules without removing the service. Blocking
 rules are not persistent, so a Windows restart also clears them.
 
-**Remove:** `manage.ps1 -Action uninstall`. The data folder, service and rules are removed; failures are collected
+**Remove:** `& "REDACTED\tun\manage.ps1" -Action uninstall`. The data folder, service and rules are removed; failures are collected
 and reported rather than hidden.
 
 **Verification after any install or update**
@@ -123,9 +123,9 @@ and reported rather than hidden.
 | Symptom | Do this |
 |---|---|
 | **No internet at all, TUN shows Route down** | The Pi route is down. Check the Pi is on, then the header **Tunnel** button. Rules stay on by design. |
-| **No internet at all, TUN says Unknown or Core down** | Open an *administrator* PowerShell: `cd REDACTED\tun; .\manage.ps1 -Action unblock`. If that fails, restart Windows: blocking rules do not survive a restart. |
+| **No internet at all, TUN says Unknown or Core down** | Open an ordinary (not administrator) PowerShell and run `& "REDACTED\tun\manage.ps1" -Action unblock`; the script asks for administrator rights itself and refuses to run from an elevated window. If that fails, restart Windows: blocking rules do not survive a restart. |
 | **TUN button does nothing** | Service not installed (button says "Not set up"). Run the install above. |
-| **Windows says access denied on start** | Run `.\manage.ps1 -Action install` again. |
+| **Windows says access denied on start** | The install may be incomplete. Run `& "REDACTED\tun\manage.ps1" -Action uninstall`, then install again. |
 | **Header says Start tunnel** | The SSH link to the Pi is down. Press it. If it fails, check the Pi. |
 | **Exit address shows your home address** | The proxy is not in use. Check the system proxy switch on Overview, or turn TUN on. |
 | **Map says "NOT PROVEN"** | Nothing is wrong yet; Droxy just has not proven it. Press **Run full check**. |
@@ -133,7 +133,7 @@ and reported rather than hidden.
 | **Window freezes briefly** | Starting the core can pause it for a moment. Wait. |
 | **A site loads without the tunnel** | Report it. With TUN on, it should be impossible. |
 
-**Remove TUN completely:** `.\manage.ps1 -Action uninstall` (administrator prompt).
+**Remove TUN completely:** `& "REDACTED\tun\manage.ps1" -Action uninstall` (administrator prompt).
 
 ## Security: what Droxy does and does not do
 
@@ -161,7 +161,7 @@ Exit Droxy from the tray, then:
 & "REDACTED\tools\apply-update.ps1"
 ```
 
-Updating the TUN service itself is separate: `.\manage.ps1 -Action uninstall`, then `.\manage.ps1`, then check the
+Updating the TUN service itself is separate: `& "REDACTED\tun\manage.ps1" -Action uninstall`, then `& "REDACTED\tun\manage.ps1"`, then check the
 program code it prints.
 
 ## Privacy notes
