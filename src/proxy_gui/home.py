@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import advice, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from . import advice, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -657,13 +657,45 @@ class HomeView:
             self.vpn_sw = Switch(row, self.toggle_mullvad)
             self.vpn_sw.pack(side="right")
             label(row, "VPN", FG, BOLD).pack(side="right")
+            self.vpn_where = label(row, "", MUTED, SMALL)       # where the VPN exits: hidden until clicked
+            self.vpn_where.configure(cursor="hand2")
+            self.vpn_where.bind("<Button-1>", lambda _e: self._toggle_map_eye())
+            self.vpn_where.pack(side="right", padx=10)
+            self._vpn_asked = False
+            self._vpn_ours = False      # True once this window connected it; False means it was already up
         self.mode_help = label(card, "", MUTED, SMALL)
         self.mode_help.pack(anchor="w", pady=(4, 0))
 
     def toggle_mullvad(self):
+        """The switch is the owner's yes: no extra question. It shows STARTING / STOPPING until the VPN itself reports."""
         connected = self.app.data.get("mullvad") in ("connected", "connecting")
-        self.app.do_action("mullvad_disconnect" if connected else "mullvad_connect")
-        self._want("vpn", "off" if connected else "on", 30.0)
+        action = "mullvad_disconnect" if connected else "mullvad_connect"
+        target = "off" if connected else "on"
+        self._want("vpn", target, 45.0)
+        self._vpn_ours = target == "on"
+
+        def done(result: dict) -> None:
+            if not result.get("ok"):                          # the command itself was refused: say so, do not spin
+                self._pending.pop("vpn", None)
+                self._failed["vpn"] = ("DID NOT START" if target == "on" else "DID NOT STOP", time.monotonic() + 15.0, target)
+                self.refresh()
+            else:
+                self._read_vpn()
+
+        self.app._run("vpn_action", lambda: actions.run_action(action, action, self.app.cfg), done)
+
+    def _read_vpn(self) -> None:
+        """Ask the VPN app itself what it is doing now; keeps asking every two seconds while a click is waiting."""
+        def work() -> str:
+            return routes.parse_mullvad_status(self.app.facts.mullvad_status_text())
+
+        def got(state: str) -> None:
+            self.app.data["mullvad"] = state
+            self.refresh()
+            if "vpn" in self._pending:
+                self.app.after(2000, self._read_vpn)
+
+        self.app._run("vpn_state", work, got)
 
     # ----- switches: what is drawn is only what the backend reports, plus a visible wait after a click -----
     def _want(self, name: str, target: str, wait_s: float) -> None:
@@ -1152,9 +1184,18 @@ class HomeView:
                 b.configure(bg=ACCENT if key == now else HOVER)
             self.connection_help.configure(text=modes.ABOUT.get(now, "Reading the VPN state..."))
         if self.vpn_sw is not None:
-            state = app.data.get("mullvad") or "unknown"
-            self._drive("vpn", self.vpn_sw, {"connected": "on", "connecting": "starting", "disconnecting": "stopping",
-                                             "disconnected": "off", "unknown": "off"}.get(state, "bad"))
+            state = app.data.get("mullvad")
+            if state is None:                                 # not read yet: ask now, and say so instead of guessing OFF
+                self.vpn_sw.set("starting", "READING VPN...")
+                if not self._vpn_asked:
+                    self._vpn_asked = True
+                    self._read_vpn()
+            else:
+                self._drive("vpn", self.vpn_sw, {"connected": "on", "connecting": "starting", "disconnecting": "stopping",
+                                                 "disconnected": "off", "unknown": "bad"}.get(state, "bad"))
+                if state == "unknown" and "vpn" not in self._pending:
+                    self.vpn_sw.set("bad", "VPN STATE UNKNOWN")
+                self._show_vpn_where(state)
         ours = self._proxy_is_ours()
         which, words = self.proxy_words()
         self._drive("proxy", self.proxy_sw, "on" if which == "on" else "off")
@@ -1410,6 +1451,19 @@ class HomeView:
         return [(title, vpnview.HIDDEN if not shown else
                  (f"{name}\n{address or 'address not listed'}" if name else "server not reported"))
                 for title, (name, address) in zip(titles, servers)]
+
+    def _show_vpn_where(self, state: str) -> None:
+        if state != "connected":
+            self.vpn_where.configure(text="")
+            return
+        info = self.app.extra.get("vpn")
+        if info is None:
+            self.app._load_extra("vpn")                        # the location is read once, then kept
+        where = (info or {}).get("where", "") or "location not reported"
+        if "map" in self.app.vpn_shown:
+            self.vpn_where.configure(text=("UP @ " if self._vpn_ours else "ALREADY UP @ ") + where)
+        else:
+            self.vpn_where.configure(text="@ ******* click to reveal")
 
     def _toggle_map_eye(self):
         self.app.vpn_shown.symmetric_difference_update({"map"})

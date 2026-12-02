@@ -30,6 +30,14 @@ class RuleTests(unittest.TestCase):
 
 
 class SwitchTests(test_home.DashboardTests):
+    def with_vpn_controls(self):
+        self.win.cfg.mullvad_enabled = True
+        self.win.show_tab("connections")
+        self.win.show_tab("home")
+        self.win.render()
+        self.assertIsNotNone(self.win.view.vpn_sw)
+        return self.win.view
+
     def test_the_switch_ignores_clicks_while_it_is_busy_and_stops_spinning_when_done(self):
         clicks = []
         switch = ui.Switch(self.win, lambda: clicks.append(1))
@@ -87,6 +95,28 @@ class SwitchTests(test_home.DashboardTests):
         self.win.proxy_state = (True, f"127.0.0.1:{self.win.cfg.clash_mixed_port}")
         view.refresh()
         self.assertEqual(view.proxy_sw.state, "on")
+
+    def test_the_vpn_switch_reads_the_vpn_first_and_notices_it_was_already_up(self):
+        view = self.with_vpn_controls()
+        self.win.data.pop("mullvad", None)
+        with mock.patch.object(view, "_read_vpn"):
+            view.refresh()
+        self.assertEqual((view.vpn_sw.state, view.vpn_sw.cget("text")), ("starting", "READING VPN..."))
+        self.win.data["mullvad"] = "connected"
+        self.win.extra["vpn"] = {"status": "connected", "where": "Somewhere"}
+        view.refresh()
+        self.assertEqual(view.vpn_sw.state, "on")
+        self.assertEqual(view.vpn_where.cget("text"), "@ ******* click to reveal")
+        self.win.vpn_shown.add("map")
+        view.refresh()
+        self.assertEqual(view.vpn_where.cget("text"), "ALREADY UP @ Somewhere")
+
+    def test_a_refused_vpn_command_stops_the_spinner_and_says_so(self):
+        view = self.with_vpn_controls()
+        self.win.data["mullvad"] = "disconnected"
+        with mock.patch.object(self.win, "_run", side_effect=lambda key, fn, done: done({"ok": False, "message": "no"})):
+            view.toggle_mullvad()
+        self.assertEqual((view.vpn_sw.state, view.vpn_sw.cget("text")), ("bad", "DID NOT START"))
 
     def test_every_yes_or_no_setting_on_the_overview_is_a_switch(self):
         view = self.win.view
