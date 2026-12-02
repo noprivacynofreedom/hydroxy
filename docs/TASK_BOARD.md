@@ -12,8 +12,14 @@ Updated 2 December 2026.
 - [x] Review findings fixed (crash on bad reply, pipe squatting, stuck reads)
 - [x] User guide, development log, task board
 - [x] Repo scan for personal identifiers (clean)
+- [x] Hop chain manager in the Route tab, with presets (3 December; commit c42c0c7 and the presets commit after it)
 
 ## Next (in order)
+- [ ] **Owner:** import `doxy-pc.conf` (done), press Apply, pick the WireGuard server with Use, confirm the Pi line
+      lights up; then delete `doxy-pc.conf` on the Pi and the PC
+- [ ] **After WireGuard is confirmed:** TUN rule keeping the Pi address DIRECT; Strict Mode pre-flight node checks;
+      real WireGuard handshake test; presets that also set the routing.json route
+- [ ] **Owner:** Oracle login (password refused; use an SSH key)
 - [ ] **Owner:** reinstall the new service (`manage.ps1 -Action uninstall`, then `manage.ps1`, check code `F5B4E269...`),
       then check the map shows live numbers
 - [ ] **Owner:** find which program owns UDP port 53 on all interfaces (Task Manager, Details, PID 4108 at audit

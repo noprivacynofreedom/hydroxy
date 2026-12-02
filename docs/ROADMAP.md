@@ -40,7 +40,15 @@ Edit hops in the GUI instead of config files:
   same hops; a Ping / Handshake test button beside each node.
 - Rules to keep: secrets (keys, passwords) never go in the log, the map, or a screenshot; the file is readable only by
   this Windows user; the existing route editor is reused, not replaced.
-Not started. Best built as its own piece of work after the leak tests are proven.
+**Built 3 December 2026** (`hops.py`, `hopsui.py`, `hoptest.node_test`; user guide: Hop chain manager):
+per-hop editor, four protocols (WireGuard with optional preshared key), detour, ON/OFF, reorder, `profiles.json`
+(owner-only file, keys sealed with Windows data protection), Apply compiles hops into the core config, the Overview
+map follows the chosen hop's detour chain, per-node Ping / Handshake, and the preset profiles of 4b (built-in
+"Gaming: Direct" plus user-saved presets that store names only).
+Still open: Strict Mode pre-flight (refuse to turn on while a node fails its TCP/UDP check); a true WireGuard
+handshake test (today a ping, the handshake shows only with the route on); the rule that keeps the Pi's address
+DIRECT under TUN (to add once the WireGuard tunnel to the Pi is confirmed working); a real end-to-end run of a
+chain; presets also switching the routing.json route.
 
 ### 4b. Added by the owner the same day: presets and pre-flight checks
 - **One-click preset profiles** in the GUI, for example "Gaming: Direct", "Daily privacy: PC > Pi WARP",

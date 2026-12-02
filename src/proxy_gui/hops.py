@@ -28,10 +28,11 @@ EXTRA = {"shadowsocks": {"cipher", "key", "udp"},
          "socks5": {"username", "password", "remote_dns"},
          "ssh": {"username", "password"}}
 NO_WINDOW = 0x08000000
+GAMING = "Gaming: Direct"      # built in: every hop off, traffic goes straight out
 
 
 def empty() -> dict:
-    return {"version": 1, "hops": [], "active": ""}
+    return {"version": 1, "hops": [], "active": "", "presets": []}
 
 
 def path_of(cfg: Config) -> Path:
@@ -112,8 +113,9 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
 
 def validate(data: dict) -> dict:
     """Check a whole saved file. Never trusts it: the file is on disk and could have been edited."""
-    if not isinstance(data, dict) or set(data) != {"version", "hops", "active"} or data["version"] != 1:
+    if not isinstance(data, dict) or set(data) - {"presets"} != {"version", "hops", "active"} or data["version"] != 1:
         raise ValueError("profiles.json is not in the expected form.")
+    data.setdefault("presets", [])
     seen: set[str] = set()
     names = {h.get("name") for h in data["hops"]}
     for h in data["hops"]:
@@ -133,8 +135,15 @@ def validate(data: dict) -> dict:
                 raise ValueError(f"{h['name']} chains back to itself.")
             walk.add(step)
             step = by[step]["detour"]
-    if data["active"] and data["active"] not in names:
+    if data["active"] and data["active"] not in names | {"DIRECT"}:
         raise ValueError("The route in use is not in your list.")
+    taken = {GAMING.lower()}
+    for preset in data["presets"]:
+        if set(preset) != {"name", "enabled", "active"} or not isinstance(preset["enabled"], list):
+            raise ValueError("A saved preset is not in the expected form.")
+        routing._check_name(preset["name"], taken)
+        if not set(preset["enabled"]) <= names or preset["active"] not in names | {"", "DIRECT"}:
+            raise ValueError(f"The preset {preset['name']!r} uses a hop that is not in your list.")
     return data
 
 
@@ -155,6 +164,10 @@ def put_hop(data: dict, plain: dict, old_name: str = "", seal=None) -> dict:
                 h["detour"] = hop["name"]
         if out["active"] == old_name:
             out["active"] = hop["name"]
+        for preset in out["presets"]:
+            preset["enabled"] = [hop["name"] if n == old_name else n for n in preset["enabled"]]
+            if preset["active"] == old_name:
+                preset["active"] = hop["name"]
     else:
         out["hops"].append(hop)
     return validate(out)
@@ -168,6 +181,10 @@ def remove_hop(data: dict, name: str) -> dict:
     out["hops"] = [h for h in out["hops"] if h["name"] != name]
     if out["active"] == name:
         out["active"] = ""
+    for preset in out["presets"]:
+        preset["enabled"] = [n for n in preset["enabled"] if n != name]
+        if preset["active"] == name:
+            preset["active"] = ""
     return validate(out)
 
 
@@ -195,6 +212,41 @@ def set_enabled(data: dict, name: str, on: bool) -> dict:
 def set_active(data: dict, name: str) -> dict:
     out = copy.deepcopy(data)
     out["active"] = name
+    return validate(out)
+
+
+def save_preset(data: dict, name: str) -> dict:
+    """Remember which hops are on and which route is in use. A preset holds names only, never a key."""
+    out = copy.deepcopy(data)
+    out["presets"] = [p for p in out["presets"] if p["name"] != name]
+    out["presets"].append({"name": name, "enabled": [h["name"] for h in out["hops"] if h["enabled"]],
+                           "active": out["active"]})
+    return validate(out)
+
+
+def remove_preset(data: dict, name: str) -> dict:
+    out = copy.deepcopy(data)
+    out["presets"] = [p for p in out["presets"] if p["name"] != name]
+    return out
+
+
+def apply_preset(data: dict, name: str) -> dict:
+    """Switch the hops and the route to a preset's. The map and the core config both read the result."""
+    if name == GAMING:
+        enabled, active = [], "DIRECT"
+    else:
+        found = [p for p in data["presets"] if p["name"] == name]
+        if not found:
+            raise ValueError(f"There is no preset called {name!r}.")
+        enabled, active = found[0]["enabled"], found[0]["active"]
+    out = copy.deepcopy(data)
+    for h in out["hops"]:
+        h["enabled"] = h["name"] in enabled
+    out["active"] = active
+    on = {h["name"] for h in out["hops"] if h["enabled"]}
+    for h in out["hops"]:
+        if h["enabled"] and h["detour"] and h["detour"] not in on:
+            raise ValueError(f"{h['name']} chains through {h['detour']}, which this preset leaves off.")
     return validate(out)
 
 

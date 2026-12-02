@@ -165,6 +165,64 @@ class CompileTests(unittest.TestCase):
             routing.build_core_config(setup, 7897, extra=hops.compile_proxies(build(ss("Oracle")), unseal))
 
 
+class PresetTests(unittest.TestCase):
+    def setUp(self):
+        self.data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+
+    def test_save_current_then_apply_restores_switches_and_route(self):
+        data = hops.set_active(self.data, "Mullvad")
+        data = hops.save_preset(data, "Full chain")
+        data = hops.set_enabled(hops.set_enabled(data, "Mullvad", False), "Oracle", False)
+        data = hops.apply_preset(hops.set_active(data, "Pi"), "Full chain")
+        self.assertEqual([h["enabled"] for h in data["hops"]], [True, True, True])
+        self.assertEqual(data["active"], "Mullvad")
+
+    def test_gaming_direct_is_built_in_and_turns_every_hop_off(self):
+        data = hops.apply_preset(self.data, hops.GAMING)
+        self.assertEqual([h["enabled"] for h in data["hops"]], [False, False, False])
+        self.assertEqual(data["active"], "DIRECT")
+        self.assertEqual(hops.compile_proxies(data, unseal), [])
+
+    def test_a_preset_that_breaks_a_detour_is_refused(self):
+        data = hops.save_preset(self.data, "P")
+        data["presets"][0]["enabled"] = ["Mullvad"]
+        with self.assertRaises(ValueError):
+            hops.apply_preset(data, "P")
+
+    def test_unknown_hops_are_refused_and_deleting_a_hop_cleans_presets(self):
+        data = hops.save_preset(self.data, "P")
+        bad = copy.deepcopy(data)
+        bad["presets"][0]["enabled"].append("Ghost")
+        with self.assertRaises(ValueError):
+            hops.validate(bad)
+        data = hops.remove_hop(data, "Mullvad")
+        self.assertNotIn("Mullvad", data["presets"][0]["enabled"])
+
+    def test_presets_hold_no_secrets_and_can_be_replaced_and_removed(self):
+        data = hops.save_preset(self.data, "P")
+        data = hops.save_preset(data, "P")
+        self.assertEqual(len(data["presets"]), 1)
+        self.assertNotIn(SS_SECRET, json.dumps(data["presets"]))
+        self.assertEqual(hops.remove_preset(data, "P")["presets"], [])
+        with self.assertRaises(ValueError):
+            hops.apply_preset(self.data, "Nope")
+        with self.assertRaises(ValueError):
+            hops.save_preset(self.data, hops.GAMING)
+
+    def test_old_files_without_presets_still_load(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "p.json").write_text(json.dumps({"version": 1, "hops": [], "active": ""}), encoding="utf-8")
+        self.assertEqual(hops.load(d / "p.json")["presets"], [])
+
+    def test_direct_is_a_valid_route_in_the_core(self):
+        setup = {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
+                 "chains": [], "active": "PI", "direct_rules": []}
+        data = hops.apply_preset(self.data, hops.GAMING)
+        config = json.loads(routing.build_core_config(setup, 7897, extra=[], active=data["active"]))
+        self.assertEqual(config["proxy-groups"][0]["proxies"][0], "DIRECT")
+
+
 class MapTests(unittest.TestCase):
     def test_the_map_is_drawn_from_the_configured_hops_in_order(self):
         from proxy_gui import layouts

@@ -87,3 +87,16 @@ servers with TUN on; from the Pi: gateway ping, DNS, and the Pi's uplink inside 
 Checked in unit tests: a UDP answer with a foreign address is flagged; no answer with no internet is "inconclusive",
 not "no leak"; a real UDP socket round trip against a local test server; unsafe targets never reach a command.
 Not done: a capture viewer (needs a packet-capture driver and administrator rights).
+
+## Hop chain manager (built 3 December 2026)
+Built: `profiles.json` model (`hops.py`), the Route-tab card (`hopsui.py`), a per-node test (`hoptest.node_test`),
+core integration (`routing.build_core_config(extra, active)`, `core._build_config`) and map integration
+(`home._hops` follows detours). Presets: built-in Gaming: Direct and saved ones (names only).
+Safety: keys sealed with Windows data protection, never in messages, the map or test output; the file is locked to the
+current user with `icacls` and a save is refused if that fails; a hop name that clashes with `routing.json` is refused.
+Tests: `test_hops.py` and `test_hops_ui.py`; the full suite passed (703) before presets, and the hop, editor, routing,
+core and chain tests passed after them.
+Errors met: the Setup screen did not redraw when only `profiles.json` changed (fixed with a change-time stamp);
+a backslash in a shell heredoc was halved, writing a null byte into `hoptest.py` (fixed, and file edits now go
+through script files).
+Not done: see the Next list in the task board. Not run by hand in the live app: a real chain end to end.

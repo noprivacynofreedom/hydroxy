@@ -50,6 +50,19 @@ class HopCardTests(Base):
         switches[1].invoke()
         self.assertFalse(self.saved()["hops"][1]["enabled"])
 
+    def test_save_a_preset_then_switch_to_gaming_direct(self):
+        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
+        self.press(self.win.inner, "Save current as preset")
+        dialog = self.dialog()
+        self.fill(dialog, ["Daily"])
+        self.press(dialog, "Save")
+        self.assertEqual([p["name"] for p in self.saved()["presets"]], ["Daily"])
+        with mock.patch.object(self.win, "restart_core") as restart:
+            self.press(self.win.inner, "Use preset")           # the first entry is the built-in Gaming: Direct
+            restart.assert_called_once()
+        saved = self.saved()
+        self.assertEqual((saved["active"], saved["hops"][0]["enabled"]), ("DIRECT", False))
+
     def test_bad_hop_is_explained_and_not_saved(self):
         self.add(["Oracle", "Shadowsocks", "203.0.113.5", "abc", "1280", None, "aes-256-gcm", SECRET])
         self.assertEqual(self.saved()["hops"], [])

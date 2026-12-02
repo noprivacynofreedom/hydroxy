@@ -35,10 +35,45 @@ def card(app) -> None:
     label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved encrypted for "
                "your Windows account and are never shown. Switch a node ON, then press Apply and restart core.",
           MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 4))
+    _presets(app, box, data)
     if not data["hops"]:
         label(box, "No hops yet.", MUTED, SMALL).pack(anchor="w")
     for h in data["hops"]:
         _row(app, box, data, h)
+
+
+def _presets(app, box, data: dict) -> None:
+    """One click sets which hops are on and which route is used. Then the core is restarted so the map agrees."""
+    bar = tk.Frame(box, bg=CARD)
+    bar.pack(fill="x", pady=(2, 4))
+    label(bar, "Preset", FG).pack(side="left", padx=(0, 8))
+    names = [hops.GAMING] + [p["name"] for p in data["presets"]]
+    pick = ttk.Combobox(bar, values=names, state="readonly", width=30)
+    pick.set(names[0])
+    pick.pack(side="left")
+
+    def choose():
+        if _commit(app, lambda: hops.apply_preset(data, pick.get())):
+            app.restart_core()
+    button(bar, "Use preset", choose, primary=True).pack(side="left", padx=6)
+    button(bar, "Save current as preset", lambda: _save_dialog(app, data)).pack(side="left")
+    button(bar, "Delete preset", lambda: pick.get() != hops.GAMING and _commit(
+        app, lambda: hops.remove_preset(data, pick.get()))).pack(side="left", padx=6)
+
+
+def _save_dialog(app, data: dict) -> None:
+    from . import editor
+    win, body = editor._dialog(app, "Save preset")
+    name = editor._entry(body)
+    editor._field(body, 0, "Preset name", name)
+    label(body, "Remembers which hops are ON and which route is in use. No keys are stored in it.", MUTED, SMALL,
+          wraplength=320).grid(row=1, column=0, columnspan=2, sticky="w")
+
+    def save():
+        if _commit(app, lambda: hops.save_preset(data, name.get().strip())):
+            win.destroy()
+    editor._buttons(win, body, 2, save)
+    name.focus_set()
 
 
 def _row(app, box, data: dict, h: dict) -> None:

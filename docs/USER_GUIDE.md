@@ -192,6 +192,12 @@ editing files. Open **Setup** (the Route tab), press **Create my setup** once if
 5. Press **Apply and restart core**. Doxy builds the core's setup from your hops. The map on the Overview tab is
    drawn from the same hops, in order, from this PC outward.
 
+**Presets.** At the top of the hop card, pick a preset and press **Use preset**. It switches the hops ON or OFF and
+sets the route in one step, then offers to restart the core, so the core and the Overview map change together.
+**Gaming: Direct** is built in: every hop OFF and traffic goes straight out. To make your own, set the hops the way you
+want, press **Save current as preset** and name it (for example "Full lab chain"). A preset stores names only, never a
+key. Doxy refuses a preset that would leave a hop on while the hop it goes through is off.
+
 What the test button proves: SOCKS5 gets a real handshake and SSH shows its banner. Shadowsocks proves only that the
 TCP port is open (not the UDP relay). WireGuard is pinged, and its real handshake shows only when the route is on. A
 hop that is reached through another hop cannot be tested from this PC, and the test says so.
