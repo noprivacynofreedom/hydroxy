@@ -89,7 +89,7 @@ class WindowsTrayTests(unittest.TestCase):
             ctypes.windll.user32.PostMessageW(ctypes.c_void_p(item.hwnd), tray.WM_TRAY,
                                               ctypes.c_size_t(1), ctypes.c_ssize_t(tray.WM_LBUTTONUP))
             self.assertEqual(events.get(timeout=3), "show")
-            item.set_icon(ROOT / "icons" / "droxy-orange.ico")
+            item.set_icon(ROOT / "icons" / "doxy-orange.ico")
             item.notice("t", "")
         finally:
             item.stop()

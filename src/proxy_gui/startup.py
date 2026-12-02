@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .system import CREATE_NO_WINDOW
 
-_APP = re.compile(r'(\s-m\s+proxy_gui|[\\/ "]droxy\.pyzw"?)(\s|$)', re.IGNORECASE)
+_APP = re.compile(r'(\s-m\s+proxy_gui|[\\/ "](droxy|doxy)\.pyzw"?)(\s|$)', re.IGNORECASE)   # both names: an old copy may still be open
 # Fixed command: nothing from the config or the user is placed inside it.
 _LIST = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          "Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"]

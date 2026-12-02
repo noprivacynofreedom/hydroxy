@@ -1,4 +1,4 @@
-"""`Droxy.pyzw --install`: put the icon next to the app and make the Desktop shortcut."""
+"""`Doxy.pyzw --install`: put the icon next to the app and make the Desktop shortcut."""
 from __future__ import annotations
 
 import hashlib
@@ -14,12 +14,12 @@ from .system import CREATE_NO_WINDOW
 # Fixed script. Paths arrive as environment variables, never as part of the command text.
 _SCRIPT = (
     "$d = [Environment]::GetFolderPath('Desktop');"
-    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Droxy.lnk'));"
-    "$s.TargetPath = $env:DROXY_PYTHON;"
-    "$s.Arguments = '\"' + $env:DROXY_APP + '\"';"
-    "$s.WorkingDirectory = $env:DROXY_DIR;"
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Doxy.lnk'));"
+    "$s.TargetPath = $env:DOXY_PYTHON;"
+    "$s.Arguments = '\"' + $env:DOXY_APP + '\"';"
+    "$s.WorkingDirectory = $env:DOXY_DIR;"
     "$s.Description = 'Doxy';"
-    "if ($env:DROXY_ICON) { $s.IconLocation = $env:DROXY_ICON + ',0' };"
+    "if ($env:DOXY_ICON) { $s.IconLocation = $env:DOXY_ICON + ',0' };"
     "$s.Save()"
 )
 
@@ -54,12 +54,12 @@ def icon_file(folder: Path = ICON_DIR, data: bytes | None = None, choice: str = 
     """
     if data is None:
         try:
-            data = pkgutil.get_data("proxy_gui", f"droxy-{choice}.ico")
+            data = pkgutil.get_data("proxy_gui", f"doxy-{choice}.ico")
         except OSError:
             return None
     if not data:
         return None
-    target = folder / f"droxy-{hashlib.sha256(data).hexdigest()[:8]}.ico"
+    target = folder / f"doxy-{hashlib.sha256(data).hexdigest()[:8]}.ico"
     try:
         if not target.is_file():
             folder.mkdir(parents=True, exist_ok=True)
@@ -72,13 +72,13 @@ def icon_file(folder: Path = ICON_DIR, data: bytes | None = None, choice: str = 
 def install(choice: str | None = None) -> str:
     app_file = Path(__file__).resolve().parent.parent
     if not app_file.is_file():
-        return "Run this from Droxy.pyzw."
-    env = dict(os.environ, DROXY_APP=str(app_file), DROXY_DIR=str(APP_DIR), DROXY_ICON="")
+        return "Run this from Doxy.pyzw."
+    env = dict(os.environ, DOXY_APP=str(app_file), DOXY_DIR=str(APP_DIR), DOXY_ICON="")
     windowless = Path(sys.executable).with_name("pythonw.exe")
-    env["DROXY_PYTHON"] = str(windowless if windowless.is_file() else sys.executable)
+    env["DOXY_PYTHON"] = str(windowless if windowless.is_file() else sys.executable)
     icon = icon_file(choice=choice or chosen_icon(str(APP_DIR / "data")))
     if icon:
-        env["DROXY_ICON"] = str(icon)
+        env["DOXY_ICON"] = str(icon)
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SCRIPT], env=env,
                             capture_output=True, text=True, timeout=60, shell=False,
                             creationflags=CREATE_NO_WINDOW)

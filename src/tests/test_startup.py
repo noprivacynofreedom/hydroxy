@@ -26,6 +26,7 @@ PROCS = [
     proc(11, "pythonw.exe", "pythonw -m proxy_gui"),                      # ourselves
     proc(12, "python.exe", "python -m unittest discover -s tests"),
     proc(14, "pythonw.exe", r'"C:\Python312\pythonw.exe" "C:\Users\me\Desktop\Droxy\Droxy.pyzw"'),
+    proc(16, "pythonw.exe", r'"C:\Python312\pythonw.exe" "C:\Users\me\Desktop\Droxy\Doxy.pyzw"'),   # the new name
     proc(15, "python.exe", r"python C:\tools\notdroxy.pyzw"),
     proc(13, "python.exe", r"python C:\bot\server.py"),
     proc(20, CORE, rf'"C:\Program Files\Clash Verge\{CORE}" -d {CFG_FILE.parent} -f {CFG_FILE}'),
@@ -38,13 +39,13 @@ PROCS = [
 class LeftoverMatchTests(unittest.TestCase):
     def test_only_other_droxy_windows_and_droxy_cores_match(self):
         apps, cores = startup.find_leftovers(PROCS, {11}, CORE, CFG_FILE)
-        self.assertEqual(apps, [10, 14])
+        self.assertEqual(apps, [10, 14, 16])
         self.assertEqual(cores, [20])   # never Clash Verge's own core
 
     def test_window_is_stopped_before_its_core(self):
         killed = []
         note = startup.clean_up(CORE, CFG_FILE, {11}, lister=lambda names: PROCS, kill=killed.append)
-        self.assertEqual(killed, [10, 14, 20])
+        self.assertEqual(killed, [10, 14, 16, 20])
         self.assertTrue(note.core_was_running)
 
     def test_nothing_to_stop(self):

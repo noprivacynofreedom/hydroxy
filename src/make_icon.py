@@ -88,7 +88,7 @@ def main():
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
     for name in COLOURS:
-        (folder / f"droxy-{name}.ico").write_bytes(ico(name))
+        (folder / f"doxy-{name}.ico").write_bytes(ico(name))
         print("wrote", name)
 
 

@@ -46,7 +46,7 @@ class IconChoiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             packed = zipfile.ZipFile(module.build(Path(folder) / "t.pyzw")).namelist()
         for name in ICON_CHOICES:
-            self.assertIn(f"proxy_gui/droxy-{name}.ico", packed)
+            self.assertIn(f"proxy_gui/doxy-{name}.ico", packed)
 
 
 class IconPickerTests(test_startup.WindowBase):

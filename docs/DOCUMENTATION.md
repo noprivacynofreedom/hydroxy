@@ -100,7 +100,7 @@ Choices that shape everything:
 
 | Part | Runs as | Notes |
 |---|---|---|
-| Window | `pythonw Droxy.pyzw` | One process, tkinter on the main thread |
+| Window | `pythonw Doxy.pyzw` | One process, tkinter on the main thread |
 | Core | `verge-mihomo.exe -d data/core -f data/core/config.yaml` | Child process, normal user |
 | Tray | Thread inside the window process | Own hidden Win32 window and message loop |
 | Jobs | Short daemon threads | Anything slow |
@@ -473,13 +473,13 @@ Points a Doxy design must solve:
 ## 12. Build, test, release
 
 ```
-src/ --python build.py--> dist/Droxy.pyzw --tools/apply-update.ps1--> Droxy.pyzw
+src/ --python build.py--> dist/Doxy.pyzw --tools/apply-update.ps1--> Doxy.pyzw
 ```
 
 - `build.py` uses `zipapp`, adds the icons and writes the build time shown in the header.
 - The apply script refuses to run while Doxy is open, keeps the previous app as `_old/Doxy.last.pyzw`,
   and refreshes the shortcut.
-- To go back, exit Doxy and copy `_old/Doxy.last.pyzw` over `Droxy.pyzw`.
+- To go back, exit Doxy and copy `_old/Doxy.last.pyzw` over `Doxy.pyzw`.
 - Running from source (`cd src; python -m proxy_gui`) looks for `config.json` and `data/` inside `src/`.
 - Git: the private repository `noprivacynofreedom/droxy`. The owner's rule: commit only once Doxy is confirmed
   working end to end. `.gitignore` keeps out `data/`, `config.json`, key and `.conf` files, old copies and builds.

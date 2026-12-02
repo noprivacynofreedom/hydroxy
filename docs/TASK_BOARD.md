@@ -45,6 +45,8 @@ Updated 2 December 2026.
       Open point: programs that follow the Windows proxy (Steam does) reach Doxy's own core, whose direct route is
       blocked under TUN. Test first: with TUN on, turn the system proxy off and see whether Steam connects through
       the tunnel. If it does, TUN on should offer to turn the system proxy off.
+- [ ] **Finish the rename:** the TUN service's folders, data folder and service name still say Droxy. Plan: build the
+      renamed service, keep a copy of the current one to uninstall the old install, then install the new one.
 - [ ] Traffic record and bypass watch (designs approved)
 - [ ] Free hosted exit server (e.g. a free cloud VM running WireGuard) and a paid VPN route later
 - [ ] Wireshark capture viewer (design stage)

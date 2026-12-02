@@ -1,6 +1,6 @@
 # Doxy
 
-*Renamed from Droxy on 2 December 2026. Only the visible name changed. File and folder names (`Droxy.pyzw`, `C:\Program Files\Droxy`, `C:\ProgramData\Droxy`) and the Windows service `droxy-tun` keep the old name until a planned reinstall.*
+*Renamed from Droxy on 2 December 2026. The window, app file (`Doxy.pyzw`), Desktop shortcut (`Doxy.lnk`), icons and docs use the new name. The TUN service keeps its old names for now (`C:\Program Files\Droxy`, `C:\ProgramData\Droxy`, service `droxy-tun`): renaming them means removing the working service with its old files first, so it is a planned step of its own, not part of the app update.*
 
 Your own private Windows proxy app. It runs your proxy core, shows what your connection is doing, and controls
 your VPN.

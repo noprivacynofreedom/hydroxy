@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
-if APP_DIR.is_file():  # running from the single file Droxy.pyzw: keep data beside it
+if APP_DIR.is_file():  # running from the single file Doxy.pyzw: keep data beside it
     APP_DIR = APP_DIR.parent
 
 
