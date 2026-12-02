@@ -33,6 +33,22 @@ def parse_established(text: str) -> list[Conn]:
     return out
 
 
+def programs_summary(conns: list[Conn], pid_names: dict[int, str], limit: int = 4) -> list[tuple[str, int]]:
+    """Programs with open connections to the internet (not this PC, not the home network), busiest first."""
+    import ipaddress
+    counts: dict[str, int] = {}
+    for c in conns:
+        try:
+            ip = ipaddress.ip_address(c.remote_addr)
+        except ValueError:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+            continue
+        name = pid_names.get(c.pid) or f"pid {c.pid}"
+        counts[name] = counts.get(name, 0) + 1
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))[:limit]
+
+
 def classify_apps(conns: list[Conn], pid_names: dict[int, str], clash_port: int,
                   direct_apps: list[str]) -> list[dict]:
     direct_set = {a.lower() for a in direct_apps}

@@ -94,19 +94,23 @@ class TunWindowTests(test_home.DashboardTests):
         self.snapshot()
         self.tun_state.update(state="on", route="PI-WARP")
         self.win.view.refresh()
-        self.assertEqual(self.win.view.tun_btn.cget("text"), "On")
-        self.assertIn("Auto: TUN", self.win.view.view_btns["auto"].cget("text"))
+        self.assertEqual(self.win.view.tun_sw.cget("text"), "ON")
         self.assertEqual(self.win.view.preview_note.cget("text"), "")
-        titles = [n.title for n in self.win.view.scene.nodes] if hasattr(self.win.view.scene, "nodes") else []
-        self.assertTrue(not titles or "TUN adapter" in titles)
+        self.win.view._draw_scene()
+        by = {n.key: n for n in self.win.view.scene.nodes}
+        self.assertEqual((by["core"].status, by["core"].value), ("ok", "TUN on"))
 
     def test_off_goes_back_to_the_normal_map(self):
         self.snapshot()
         self.tun_state.update(state="on", route="PI-WARP")
         self.win.view.refresh()
         self.tun_state.update(state="off")
+        self.win.proxy_state = (False, "")
         self.win.view.refresh()
-        self.assertNotIn("TUN", self.win.view.view_btns["auto"].cget("text"))
+        self.win.view._draw_scene()
+        by = {n.key: n for n in self.win.view.scene.nodes}
+        self.assertEqual((by["core"].status, by["core"].value), ("off", "disconnected"))
+        self.assertEqual(self.win.view.tun_sw.state, "off")
 
 
 if __name__ == "__main__":

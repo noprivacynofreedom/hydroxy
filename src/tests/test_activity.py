@@ -42,7 +42,8 @@ class FlightTests(unittest.TestCase):
         req = self.log.sent("ping", "PI-WARP")
         self.clock.now = 105.0
         self.log.answered(req, None)
-        self.assertIsNone(activity.flight(req, 105.0))
+        self.assertEqual(activity.flight(req, 105.0), ("lost", 0.0))          # red envelope, where it was sent from
+        self.assertIsNone(activity.flight(req, 105.0 + activity.LOST_S + 0.1))
         self.assertIn("no reply", activity.explain(req)[0])
 
     def test_the_words_are_plain_and_true(self):

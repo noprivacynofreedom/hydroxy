@@ -140,7 +140,8 @@ def _rate(value: float) -> str:
     return f"{value:.0f} B/s"
 
 
-def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "") -> tuple[list[Node], list[Link]]:
+def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "",
+             programs: list | None = None) -> tuple[list[Node], list[Link]]:
     """Doxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
     internet. Colours follow the service's own state. No traffic numbers: Doxy does not see the TUN core's
     connections yet, and the map never invents them."""
@@ -152,6 +153,8 @@ def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "") -> tupl
     counted = "down_rate" in tun                  # the service's own counters answered
     down, up, active = tun.get("down_rate", 0.0), tun.get("up_rate", 0.0), int(tun.get("active", 0))
     note = (f"{active} open · {_rate(down)} down · {_rate(up)} up" if counted else "no live numbers")
+    if programs and state == "on":
+        note += "\n" + " · ".join(f"{name} {count}" for name, count in programs[:2])
     value = {"on": "on", "starting": "starting", "route-down": "on", "core-down": "core down",
              "error": "problem", "unknown": "not sure"}.get(state, "")
     nodes = [Node("pc", "pc", "All programs", "", "ok", note=skipping),
@@ -163,9 +166,9 @@ def tun_live(tun: dict, hops: list[str], tags: dict, skipping: str = "") -> tupl
              "starting": ("STARTING\nnot proven yet", "unknown"),
              "route-down": ("ALL CAPTURED\nevery program", "local")}.get(
         state, ("NO TUNNEL\neverything is blocked", "readable"))
-    second = {"on": ("✓ KILL SWITCH ON\nthe rest is blocked", "local"),
+    second = {"on": ("✓ KILL SWITCH ON\nno direct traffic", "local"),
               "starting": ("STARTING\nrules not set yet", "unknown"),
-              "route-down": ("✓ KILL SWITCH ON\nthe rest is blocked", "local")}.get(
+              "route-down": ("✓ KILL SWITCH ON\nno direct traffic", "local")}.get(
         state, ("? KILL SWITCH UNSURE\nno fresh answer", "unknown"))
     flow = (down, up, active) if state == "on" and counted else (0.0, 0.0, 0)
     links = [Link("pc", "tun", "proxy", top, *flow, tag=first[0], tag_state=first[1],
@@ -242,3 +245,112 @@ def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node]
     links.append(line(ids[-1], "net", "vpn", "VPN TUNNEL"))
     links.append(Link("core", ids[0], "direct", "unknown"))
     return nodes + [node(key, "vpn", title) for key, title in zip(ids, titles)], links
+
+
+# ---------- the one map ----------
+ROUTE_PARTS = {"PI-WARP": (True, True), "PI-DIRECT": (True, False)}   # which of Pi, WARP a known route uses
+NO_ROUTE = ("", "DIRECT")
+
+
+def _stops(hops: list[str]) -> list[tuple[str, str, str, bool]]:
+    """(key, title, icon, lit) for the machines between Doxy and the exit. Known routes use the Pi and Cloudflare WARP
+    icons (a stop the route does not use stays grey); any other route shows one stop per server, in order."""
+    names = [h for h in hops if h]
+    if len(names) == 1 and names[0].upper() in ROUTE_PARTS or not names or names == ["DIRECT"]:
+        pi, warp = ROUTE_PARTS.get(names[0].upper(), (False, False)) if names else (False, False)
+        return [("pi", "Raspberry Pi", "pi", pi), ("warp", "Cloudflare WARP", "cloud", warp)]
+    return [(f"hop{i}", name, "", True) for i, name in enumerate(names)]
+
+
+def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
+            flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
+            eye: str = "") -> tuple[list[Node], list[Link]]:
+    """The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
+    always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
+    A line that skips grey stops is drawn above the row. Only what the checks prove is coloured as working."""
+    state = tun.get("state", "")
+    tun_on = state in TUN_ACTIVE
+    doxy_on = tun_on or (proxy_ours and running)
+    stops = _stops(hops if doxy_on else [])
+    lit = [key for key, _, _, on in stops if on and doxy_on]
+    vpn_on = bool(vpn)
+    down, up, active = flow
+    counted = tun_on and "down_rate" in tun
+    if counted:
+        down, up, active = tun.get("down_rate", 0.0), tun.get("up_rate", 0.0), int(tun.get("active", 0))
+    core_note = skipping
+    if counted and state == "on":
+        core_note = f"{active} open · {_rate(down)} down · {_rate(up)} up"
+        if programs:
+            core_note += "\n" + " · ".join(f"{name} {count}" for name, count in programs[:2])
+    core_ok = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "bad") if tun_on else "ok"
+    words = {"on": "TUN on", "starting": "TUN starting", "route-down": "TUN route down", "core-down": "TUN core down",
+             "error": "TUN problem", "unknown": "TUN not sure"}
+    core = Node("core", "core", "Doxy", words.get(state, "TUN") if tun_on else ("proxy on" if doxy_on else "disconnected"),
+                core_ok if doxy_on else "off", note=core_note)
+    nodes = [Node("pc", "pc", "This PC", "", "ok"), core]
+    for key, title, icon, on in stops:
+        nodes.append(Node(key, "hop", title, "on" if on and doxy_on else "disconnected",
+                          "bad" if on and doxy_on and state == "route-down" else ("ok" if on and doxy_on else "off"),
+                          icon=icon))
+    said_vpn = "multihop" if isinstance(vpn, list) and len(vpn) > 1 else "connected"
+    if isinstance(vpn, list) and eye == "shown":          # the owner clicked the eye: show the server names
+        said_vpn = " > ".join(str(v).splitlines()[0] if str(v) else "" for _, v in vpn)
+    nodes.append(Node("vpn", "vpn", "VPN", said_vpn if vpn_on else "disconnected", "ok" if vpn_on else "off",
+                      eye if vpn_on else "", row=True))
+    nodes.append(Node("net", "net", "Internet", "", "ok"))
+    order = [n.key for n in nodes]
+    first = tags.get("first", ("", ""))
+    exit_ = tags.get("exit", ("", ""))
+    unproven = ("NOT PROVEN\nno check on this step", "unknown", "unknown")
+
+    def said(tag: tuple) -> tuple[str, str, str]:
+        return (tag[0].split("\n")[0], tag[1], LOCK_FOR.get(tag[1], "")) if tag[0] else unproven
+
+    top = ("ALL CAPTURED\nevery program", "local", "local") if tun_on else ("SOME APPS\nthose set to Doxy", "local", "local")
+    path: list[str] = ["pc"]
+    said_on: dict[tuple[str, str], tuple[str, str, str]] = {}
+    if doxy_on and lit:
+        path += ["core", *lit, "net"]
+        said_on[("pc", "core")] = top
+        said_on[("core", lit[0])] = said(first)
+        for a, b in zip(lit, lit[1:]):
+            said_on[(a, b)] = ("ON THE PI\nhanded on", "local", "local") if a == "pi" else unproven
+        said_on[(lit[-1], "net")] = said(exit_)
+    elif doxy_on and vpn_on:
+        path += ["core", "vpn", "net"]
+        said_on[("pc", "core")] = top
+        said_on[("core", "vpn")] = ("DIRECT INTO THE VPN\nDoxy sends it out", "hidden", "locked")
+        said_on[("vpn", "net")] = ("VPN TUNNEL\nsites see the VPN's address", "unknown", "open")
+    elif doxy_on:
+        path += ["core", "net"]
+        said_on[("pc", "core")] = top
+        d = tags.get("direct", ("SKIPS YOUR ROUTE\nprovider can see which sites", "seen"))
+        said_on[("core", "net")] = (d[0].split("\n")[0], d[1], "open")
+    elif vpn_on:
+        path += ["vpn", "net"]
+        said_on[("pc", "vpn")] = ("YOUR PC IS USING THE VPN\nWindows proxy is off", "hidden", "locked")
+        said_on[("vpn", "net")] = ("VPN TUNNEL\nsites see the VPN's address", "unknown", "open")
+    else:
+        path += ["net"]
+        said_on[("pc", "net")] = ("NOT PROTECTED\nyour PC connects normally", "seen", "open")
+
+    def live_link(a: str, b: str, text: tuple, status: str = "ok") -> Link:
+        return Link(a, b, "proxy", status, down, up, active, tag=text[0], tag_state=text[1], lock=text[2], row=True)
+
+    if tun_on and state != "on":
+        stuck = {"starting": ("STARTING\nnot proven yet", "unknown", ""),
+                 "route-down": ("ROUTE NOT ANSWERING\ntraffic is blocked, not leaked", "readable", "")}
+        links = []
+        if state in stuck:
+            links = [live_link("pc", "core", top), live_link("core", order[2], stuck[state],
+                                                             "bad" if state == "route-down" else "unknown")]
+        else:
+            links = [live_link("pc", "core", ("NO TUNNEL\neverything is blocked", "readable", ""), "bad")]
+        used = {(k.a, k.b) for k in links}
+        return nodes, links + [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in used]
+    pairs = list(zip(path, path[1:]))
+    links = [live_link(a, b, said_on.get((a, b), ("", "", ""))) for a, b in pairs]
+    covered = {p for p in pairs}
+    links += [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in covered]
+    return nodes, links

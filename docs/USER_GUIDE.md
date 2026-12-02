@@ -64,6 +64,13 @@ inside WARP by design; the test shows this as information, not as a failure.
 - **Kill switch on the map:** with TUN on the link reads "KILL SWITCH ON". If the service gives no fresh answer it reads "KILL SWITCH UNSURE".
 - **Timed leak test:** every five minutes, while a route with a known exit is in use and you are not in game mode, Doxy runs the UDP / WebRTC test quietly. A failure turns the exit link red until a later run passes.
 
+### The map and the switches
+
+- **One map:** This PC > Doxy > Raspberry Pi > Cloudflare WARP > VPN > Internet, always in that order. What carries traffic is lit and animated; everything else is grey and says disconnected. A chain of servers shows one stop each, and a multihop VPN reads "multihop" (click the eye for the server names).
+- **Switches:** TUN, System proxy, VPN, Animations, Auto ping and Show addresses are switches. A switch shows only what the backend reports. After a click it shows STARTING or STOPPING with a spinner until the backend confirms; if the change does not arrive it says DID NOT START or DID NOT STOP for 15 seconds. The Windows administrator prompt for TUN opens in front of Doxy.
+- **Envelopes:** each envelope is one request Doxy made. A red envelope at the start of the route means Doxy sent a request and got no reply (it cannot tell where it stopped). Envelopes appear only while Doxy is carrying traffic.
+- **What TUN blocks and carries:** the button under Look closer lists what the service blocks (direct internet, DNS outside the tunnel, UDP, IPv6), what it allows, and which programs hold internet connections now.
+
 ## TUN mode
 
 TUN is a separate Windows service called `droxy-tun`. It is a program Doxy installs once, with your approval.

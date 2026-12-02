@@ -113,6 +113,8 @@ class App(tk.Tk):
         self._restore_tries = 0
         self.vpn_shown: set[str] = set()  # which VPN locations are revealed; nothing is until asked
         self.addr_until = 0.0             # addresses on the map show until this time (monotonic); never saved
+        self.tun_programs: list = []      # (program, open connections) seen on this PC, for the TUN map
+        self._progs_at = 0.0
         self.exceptions: list = exceptions.load(cfg.data_dir)   # programs the owner lists as skipping the tunnel
         self.hop_results: list = []       # the last per-point test results, this window only
         self.hop_leaks: tuple = ()        # failed tests, as the exposure rules read them
@@ -168,8 +170,29 @@ class App(tk.Tk):
             self.refresh_local()
         self.render()
 
+    def _programs_tick(self) -> None:
+        """Every five seconds, while the TUN picture is on screen: which programs hold internet connections."""
+        tun = getattr(getattr(self, "view", None), "_tun", None) or {}
+        if tun.get("state") != "on":
+            return
+        now = time.monotonic()
+        if now - self._progs_at < 5.0 or "tun-programs" in self.busy:
+            return
+        self._progs_at = now
+        from . import perapp
+
+        def work():
+            conns, names = self.facts.established()
+            return perapp.programs_summary(conns, names)
+        self._run("tun-programs", work, self._set_programs)
+
+    def _set_programs(self, found: list) -> None:
+        self.tun_programs = found
+
     def _live_tick(self) -> None:
         if not self.lite and self.state() not in ("withdrawn", "iconic"):
+            if self.tab == "home":
+                self._programs_tick()
             self._read_proxy()  # a registry read; the screen must follow the switch, even if changed elsewhere
             home.poll(self)
             self.render()

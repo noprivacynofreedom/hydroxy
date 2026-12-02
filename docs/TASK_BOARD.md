@@ -57,3 +57,7 @@ Updated 2 December 2026.
 - [ ] Pi host firewall: `tools/pi-firewall.sh` is on the Pi, waiting for the owner to run `apply` with sudo, test, then `keep`.
 - [ ] Encrypted DNS in front of the Pi-hole (unbound refused local queries; needs a sudo session to debug).
 - [ ] Database certificate pinning: public certificate saved as data/pi-db.crt (not committed) for the CS2 plugin; enforce REQUIRE SSL after the plugin is confirmed.
+
+- [x] One map (PC > Doxy > Pi > WARP > VPN > Internet), switches with STARTING/STOPPING states, red no-reply envelopes, UAC prompt in front (built 2 December 2026).
+- [ ] Reorganise the Overview by function (connect, route, map, diagnose, exceptions) and set the route by clicking the map.
+- [ ] Remaining yes/no controls on other tabs (Settings, Route, VPN) to switches; one get/read/update/display state path for every control.

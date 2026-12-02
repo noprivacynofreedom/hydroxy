@@ -103,42 +103,6 @@ class ViewWindowTests(test_home.DashboardTests):
     def keys(self):
         return [n.key for n in self.win.view.scene.nodes]
 
-    def test_auto_switches_with_the_connection_and_says_what_it_found(self):
-        for proxy, vpn, nodes, name in ((False, "disconnected", ["pc", "net"], "Off"),
-                                        (False, "connected", ["pc", "vpn", "net"], "VPN only"),
-                                        (True, "connected", ["pc", "core", "hop0", "net", "vpn"], "VPN + Proxy"),
-                                        (True, "disconnected", ["pc", "core", "hop0", "net"], "Proxy only")):
-            self.setup_state(proxy, vpn)
-            self.assertEqual(self.keys(), nodes)
-            self.assertEqual(self.win.view.view_btns["auto"].cget("text"), f"Auto: {name}")
-            self.assertEqual(self.win.view.preview_note.cget("text"), "")
-
-    def test_a_picked_view_that_is_not_current_says_preview_and_has_no_traffic(self):
-        self.setup_state(True, "disconnected")
-        self.win.live.activity.sent("ping", "PI-WARP")
-        self.win.view.view_btns["off"].invoke()
-        self.assertEqual(self.keys(), ["pc", "net"])
-        self.assertIn("PREVIEW ONLY", self.win.view.preview_note.cget("text"))
-        self.assertEqual(self.win.view.scene.flights(), [])
-        self.assertIn("Preview", self.win.view.lane_text.cget("text"))
-        self.win.view.view_btns["proxy"].invoke()          # the setup in use: live, not a preview
-        self.assertEqual(self.win.view.preview_note.cget("text"), "")
-        self.assertEqual(len(self.win.view.scene.flights()), 1)
-        self.win.view.view_btns["tun"].invoke()
-        self.assertIn("TUN is not on", self.win.view.preview_note.cget("text"))
-        self.assertEqual(self.win.view.scene.flights(), [])
-        self.win.view.view_btns["auto"].invoke()
-        self.assertEqual(self.win.view.preview_note.cget("text"), "")
-
-    def test_picking_a_view_changes_no_setting(self):
-        self.setup_state(False, "disconnected")
-        with mock.patch.object(self.win, "set_connection_mode") as change, \
-                mock.patch.object(self.win, "do_action") as act:
-            for key in layouts.VIEWS:
-                self.win.view.view_btns[key].invoke()
-        change.assert_not_called()
-        act.assert_not_called()
-
 
 class EveryViewFitsTests(test_map_layout.LayoutTests):
     """The same no-cut-off, no-overlap and inside-the-picture checks, over every new layout."""

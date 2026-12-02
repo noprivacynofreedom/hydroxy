@@ -178,18 +178,17 @@ class VpnOnTheMapTests(test_startup.WindowBase):
         return {n.key: n.value for n in self.win.view.scene.nodes}
 
     def test_addresses_are_hidden_until_the_eye_on_the_map_is_clicked(self):
-        self.assertEqual((self.values()["vpn"], self.values()["vpn2"]), (vpnview.HIDDEN, vpnview.HIDDEN))
+        self.assertEqual(self.values()["vpn"], "multihop")           # no server names until the eye is clicked
         self.assertTrue(self.win.view.scene.find_withtag("eye"))
         self.win.view.scene.on_eye()
-        self.assertEqual(self.values()["vpn"], "aa-one-wg-001\n203.0.113.5")
-        self.assertEqual(self.values()["vpn2"], "bb-two-wg-002\n198.51.100.9")
+        self.assertEqual(self.values()["vpn"], "aa-one-wg-001 > bb-two-wg-002")
         self.win.show_tab("connections")
         self.win.show_tab("home")
-        self.assertEqual(self.values()["vpn"], vpnview.HIDDEN)
+        self.assertEqual(self.values()["vpn"], "multihop")
 
-    def test_the_shields_go_when_the_vpn_disconnects(self):
+    def test_the_vpn_is_greyed_and_says_disconnected_when_it_disconnects(self):
         self.win.data["mullvad"] = "disconnected"
-        self.assertNotIn("vpn", self.values())
+        self.assertEqual(self.values()["vpn"], "disconnected")
         self.assertFalse(self.win.view.scene.find_withtag("eye"))
 
 

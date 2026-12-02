@@ -99,13 +99,6 @@ class ChainFitsTests(test_map_layout.LayoutTests):
 
 
 class ChainWindowTests(test_home.DashboardTests):
-    def test_chain_is_in_the_picker_and_lists_its_steps(self):
-        self.snapshot()
-        self.assertIn("chain", self.win.view.view_btns)
-        self.win.view.view_btns["chain"].invoke()
-        self.assertIn("PREVIEW ONLY", self.win.view.preview_note.cget("text"))   # one hop: not a chain
-        self.assertEqual(self.win.view.chain_steps.cget("text"), "")
-
     def test_the_server_box_offers_the_machine_choice(self):
         self.assertIn("Windows PC (Remote Desktop)", routing.MACHINES.values())
 

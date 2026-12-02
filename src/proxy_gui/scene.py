@@ -379,9 +379,10 @@ def shape(kind: str) -> tuple[list, list]:
     return points, edges
 
 
-def fit(width: float, height: float) -> tuple[float, float]:
-    """(size of the shapes, how far to spread them). A wider window adds space, not bigger shapes."""
-    across, down = width / 14.2, height / 4.1
+def fit(width: float, height: float, count: int = 5) -> tuple[float, float]:
+    """(size of the shapes, how far to spread them). A wider window adds space, not bigger shapes. More than five
+    shapes in the row make them smaller so the lines between stay long enough to see."""
+    across, down = width / (14.2 + 3.0 * max(0, count - 5)), height / 4.1
     scale = min(across, down)
     return scale, across / scale
 
@@ -449,8 +450,8 @@ def at_distance(route: list, distance: float) -> tuple[float, float]:
 
 
 def positions(nodes: list[Node], stretch: float = 1.0) -> dict[str, tuple[float, float, float]]:
-    span = 11.0 * stretch
     row = [n for n in nodes if n.kind != "vpn" or n.row]
+    span = (11.0 + 3.0 * max(0, len([n for n in row if not n.line]) - 5)) * stretch
     first = [n for n in row if not n.line]
     step = span / (max(len(first), len(row) - len(first)) - 1)
     where = {n.key: (-span / 2 + i * step, 0.0, 0.0) for i, n in enumerate(first)}
@@ -594,11 +595,14 @@ class SceneView(tk.Canvas):
             self._move()
 
     # ----- drawing: items are created once, then only moved -----
+    def _row_count(self) -> int:
+        return len([n for n in self.nodes if (n.kind != "vpn" or n.row) and not n.line])
+
     def _size(self):
         width = max(self.winfo_width(), 600)
         height = HEIGHT   # the row keeps its size; the extra space for the VPN is added below it
         self._wh = (width, height)
-        return width, height, fit(width, SIZE_FOR)[0]
+        return width, height, fit(width, SIZE_FOR, self._row_count())[0]
 
     def _rebuild(self):
         if not self.nodes:
@@ -706,7 +710,7 @@ class SceneView(tk.Canvas):
         def see(point):
             return project(point, width, height, scale)
 
-        stretch = fit(width, SIZE_FOR)[1]
+        stretch = fit(width, SIZE_FOR, self._row_count())[1]
         where = positions(self.nodes, stretch)
         view_key = (width, height)
         still = view_key == self._view_key  # nothing but the shapes and packets can have moved
@@ -791,7 +795,9 @@ class SceneView(tk.Canvas):
     def _road(self, paths: dict) -> list:
         """The drawn path from Doxy to the Internet: along the route, straight out when there is none, or
         down through the VPN's shields when that is where its straight-out traffic goes."""
-        links = [k for k in self.links if k.a != "pc" and (k.lane == "proxy" or k.row)]
+        if any(n.key == "core" and n.status == "off" for n in self.nodes):
+            return []                  # Doxy is not carrying anything: its requests have no road to fly along
+        links = [k for k in self.links if k.a != "pc" and (k.lane == "proxy" or k.row) and k.status != "off"]
         if not links:
             links = [k for k in self.links if k.lane == "direct" and k.a == "core"]
             links += [k for k in self.links if k.lane == "vpn" and k.a != "pc"]
@@ -807,18 +813,20 @@ class SceneView(tk.Canvas):
         for kind, along in found:
             x, y = self._along(road, 1.0 - along if kind == "back" else along)
             for bunch in bunches:
-                if bunch[2] == (kind == "back") and abs(bunch[0] - x) < 18:
+                if bunch[2] == (kind == "back") and bunch[4] == (kind == "lost") and abs(bunch[0] - x) < 18:
                     bunch[3] += 1
                     break
             else:
-                bunches.append([x, y, kind == "back", 1])
+                bunches.append([x, y, kind == "back", 1, kind == "lost"])
         for index, (box, flap, count) in enumerate(self._envelopes):
             if index >= len(bunches):
                 for item in (box, flap, count):
                     self.itemconfigure(item, state="hidden")
                 continue
-            x, y, back, many = bunches[index]
+            x, y, back, many, lost = bunches[index]
             fill, edge = ("#F0F0FF", VIOLET) if back else (PURPLE, "#F0F0FF")   # reply: white; request: purple
+            if lost:
+                fill, edge = ("#FF4D4D", "#FFFFFF")                              # sent, never answered: red
             self.coords(box, x - 9, y - 6, x + 9, y + 6)
             self.coords(flap, x - 9, y - 6, x, y + 1, x + 9, y - 6)
             self.coords(count, x + 12, y + 9)

@@ -91,7 +91,10 @@ class MotionTests(test_startup.WindowBase):
             self.view.flights = lambda: [("out", 0.5)]
             self.draw(name)
             envelopes = self.centres([box for box, _, _ in self.view._envelopes])
-            self.assertEqual(len(envelopes), 1, name)
+            idle = any(n.key == "core" and n.status == "off" for n in self.view.nodes)
+            self.assertEqual(len(envelopes), 0 if idle else 1, name)   # Doxy carrying nothing: no road to fly along
+            if idle:
+                continue
             # its road is the drawn lines joined up, so it passes straight through the shapes between them
             self.assertLess(off_line(envelopes[0], self.view._road(self.view._paths)), 12.0, name)
 

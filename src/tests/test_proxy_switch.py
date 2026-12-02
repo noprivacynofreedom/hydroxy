@@ -15,23 +15,22 @@ class ProxySwitchTests(test_home.DashboardTests):
         self.win.proxy_state = state
         self.win.view.refresh()
         view = self.win.view
-        return (view.proxy_on_btn.cget("bg"), view.proxy_off_btn.cget("bg"), view.proxy_text.cget("text"))
+        return (view.proxy_sw.state, view.proxy_sw.cget("text"), view.proxy_text.cget("text"))
 
-    def test_on_shows_only_the_on_button_lit(self):
-        on, off, words = self.screen((True, self.port()))
-        self.assertNotEqual(on, off)
+    def test_on_shows_the_switch_on(self):
+        state, said, words = self.screen((True, self.port()))
+        self.assertEqual((state, said), ("on", "ON"))
         self.assertIn("Doxy", words)
 
-    def test_off_shows_only_the_off_button_lit(self):
-        on, off, words = self.screen((False, ""))
-        self.assertNotEqual(on, off)
+    def test_off_shows_the_switch_off_and_it_flips_with_windows(self):
+        state, said, words = self.screen((False, ""))
+        self.assertEqual((state, said), ("off", "OFF"))
         self.assertIn("off", words)
-        lit_on, lit_off, _ = self.screen((True, self.port()))
-        self.assertEqual((on, off), (lit_off, lit_on))     # exactly swapped
+        self.assertEqual(self.screen((True, self.port()))[0], "on")
 
-    def test_another_proxy_lights_neither_and_says_so(self):
-        on, off, words = self.screen((True, "10.1.2.3:8080"))
-        self.assertEqual(on, off)
+    def test_another_proxy_is_not_called_on_and_says_so(self):
+        state, said, words = self.screen((True, "10.1.2.3:8080"))
+        self.assertEqual((state, said), ("off", "OTHER PROXY"))
         self.assertIn("another proxy", words)
         self.assertIn("10.1.2.3:8080", words)
 

@@ -13,8 +13,8 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
+from . import switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
@@ -153,6 +153,9 @@ class HomeView:
         self.hover_x: int | None = None
         self._direct_seen = float("-inf")
         self._restore_proxy = False   # TUN turned the Windows proxy off, so TUN off turns it back on
+        self._pending: dict = {}      # switch name -> (target state, deadline): a click waiting to be confirmed
+        self._failed: dict = {}       # switch name -> (words, until, target): a change that did not arrive
+        self._restore_vpn = False     # TUN disconnected the VPN, so TUN off connects it again
         self._droxy_seen = float("-inf")
         self._routes(app.inner)           # the proxy in use comes first
         self._path()
@@ -184,8 +187,7 @@ class HomeView:
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         label(head, "Delay over time", FG, BOLD).pack(side="left")
-        self.auto_btn = button(head, "", self.toggle_auto_ping)
-        self.auto_btn.configure(pady=2)
+        self.auto_btn = Switch(head, self.toggle_auto_ping, label_w=210)
         self.auto_btn.pack(side="right")
         label(card, "One bar per ping (new connection and first reply). Taller is slower; ✕ is a failure.",
               MUTED, SMALL).pack(anchor="w", pady=(2, 4))
@@ -244,8 +246,7 @@ class HomeView:
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         label(head, "Live map", FG, BOLD).pack(side="left")
-        self.motion_btn = button(head, "", self.toggle_motion)
-        self.motion_btn.configure(pady=2)
+        self.motion_btn = Switch(head, self.toggle_motion, label_w=130)
         self.motion_btn.pack(side="right")
         self._controls(card)
         self._view_picker(card)
@@ -272,13 +273,10 @@ class HomeView:
         """Which layout the map draws. Picking one only changes the picture, never the connection."""
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
-        label(row, "Map view", FG, BOLD).pack(side="left", padx=(0, 10))
+        label(row, "Map", FG, BOLD).pack(side="left", padx=(0, 10))
         self.view_btns = {}
-        for key, title in layouts.VIEWS.items():
-            b = button(row, title, lambda k=key: self._pick_view(k))
-            b.configure(pady=2)
-            b.pack(side="left", padx=1)
-            self.view_btns[key] = b
+        label(row, "This PC > Doxy > Pi > Cloudflare WARP > VPN > Internet. What carries traffic is lit; the rest is "
+              "grey and says disconnected.", MUTED, SMALL).pack(side="left")
         self.preview_note = label(card, "", WARN, SMALL)
         self.preview_note.pack(anchor="w")
 
@@ -287,10 +285,11 @@ class HomeView:
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(6, 0))
         label(row, "Look closer", FG, BOLD).pack(side="left", padx=(0, 10))
-        self.addr_btn = button(row, "Show addresses", self.toggle_addresses)
+        self.addr_btn = Switch(row, self.toggle_addresses, label_w=190)
         self.addr_btn.pack(side="left", padx=1)
         for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the Pi", self.test_from_pi),
-                         ("UDP / WebRTC leak test", self.test_udp), ("Check router exposure", self.check_router),
+                         ("UDP / WebRTC leak test", self.test_udp), ("What TUN blocks and carries", self.tun_details),
+                         ("Check router exposure", self.check_router),
                          ("Accept router as normal", self.accept_router)):
             button(row, text, fn).pack(side="left", padx=1)
         self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
@@ -374,7 +373,7 @@ class HomeView:
         target = Path(self.app.cfg.data_dir) / "tun-proposal.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(exceptions.proposal(base, self.app.exceptions), indent=2), encoding="utf-8")
-        done, text = tunservice.apply_elevated(target)
+        done, text = tunservice.apply_elevated(target, hwnd=self._hwnd())
         (messagebox.showinfo if done else messagebox.showerror)("Program exceptions", text)
 
     def _show_results(self, title: str, results: list) -> None:
@@ -412,6 +411,23 @@ class HomeView:
         self._busy_text("Testing from the Pi over SSH (read-only commands)...")
         self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"]),
                       lambda r: self._show_results("From the Pi", r))
+
+    def tun_details(self):
+        """Exactly what the TUN service blocks and allows, and which programs are using it right now."""
+        tun = getattr(self, "_tun", None) or tunservice.read()
+        on = tun.get("state") in ("on", "route-down")
+        lines = ["TUN is " + tunservice.WORDS.get(tun.get("state"), "unknown") + (f", route {tun['route']}" if tun.get("route") else "")]
+        lines.append("  Blocked: every program's direct internet, DNS sent outside the tunnel, all UDP, IPv6, "
+                     "everything not listed below." if on else "  Nothing is blocked while TUN is off.")
+        lines.append("  Allowed: the Doxy core, the tunnel adapter, your home network ranges, DHCP"
+                     + (f", and {len(self.app.exceptions)} program(s) you listed as exceptions once applied." if self.app.exceptions else "."))
+        counted = "tcp" in tun
+        lines.append(f"  Carried now: {tun['tcp']} TCP and {tun['udp']} UDP connection(s), {tun.get('active', 0)} open in all."
+                     if counted else "  Carried now: no live numbers from the service.")
+        progs = self.app.tun_programs
+        lines.append("  Programs with internet connections: " + (", ".join(f"{n} ({c})" for n, c in progs) if progs else "none seen yet")
+                     + ". (Counted from this PC's own connection list; the service itself keeps counts only, by design.)")
+        self.hop_text.configure(text="\n".join(lines), fg=FG)
 
     def check_router(self):
         """Ask the router which ports it forwards in (UPnP, read-only) and compare with what the owner accepted."""
@@ -474,7 +490,7 @@ class HomeView:
 
     def _show_motion_state(self):
         on = self.app.map_animate
-        self.motion_btn.configure(text=f"Animations: {'On' if on else 'Off'}", bg=ACCENT if on else HOVER)
+        self.motion_btn.set("on" if on else "off", "ANIMATIONS ON" if on else "ANIMATIONS OFF")
 
     def _exposure(self):
         card = self.app._card()
@@ -589,11 +605,9 @@ class HomeView:
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
         label(row, "System proxy", FG, BOLD).pack(side="left")
-        # two buttons, so the state is always visible and both choices are always there
-        self.proxy_on_btn = button(row, "On", lambda: self.set_system_proxy(True))
-        self.proxy_off_btn = button(row, "Off", lambda: self.set_system_proxy(False))
-        self.proxy_on_btn.pack(side="left", padx=(8, 1))
-        self.proxy_off_btn.pack(side="left", padx=(1, 8))
+        # a switch: it shows only what Windows reports, and a spinner while a change is on its way
+        self.proxy_sw = Switch(row, self.flip_proxy)
+        self.proxy_sw.pack(side="left", padx=(8, 8))
         self.proxy_text = label(row, "", MUTED, SMALL)
         self.proxy_text.pack(side="left", padx=(0, 22))
         label(row, "Mode", FG, BOLD).pack(side="left", padx=(0, 8))
@@ -603,14 +617,12 @@ class HomeView:
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
         label(row, "TUN", FG, BOLD).pack(side="left", padx=(22, 8))
-        self.tun_btn = button(row, "Not set up", self.toggle_tun)
-        self.tun_btn.pack(side="left")
-        self.vpn_btn = None
+        self.tun_sw = Switch(row, self.toggle_tun)
+        self.tun_sw.pack(side="left")
+        self.vpn_sw = None
         if self.app.cfg.mullvad_enabled:
-            self.vpn_btn = button(row, "Connect", self.toggle_mullvad)
-            self.vpn_btn.pack(side="right")
-            self.vpn_text = label(row, "", MUTED, SMALL)
-            self.vpn_text.pack(side="right", padx=8)
+            self.vpn_sw = Switch(row, self.toggle_mullvad)
+            self.vpn_sw.pack(side="right")
             label(row, "VPN", FG, BOLD).pack(side="right")
         self.mode_help = label(card, "", MUTED, SMALL)
         self.mode_help.pack(anchor="w", pady=(4, 0))
@@ -618,6 +630,41 @@ class HomeView:
     def toggle_mullvad(self):
         connected = self.app.data.get("mullvad") in ("connected", "connecting")
         self.app.do_action("mullvad_disconnect" if connected else "mullvad_connect")
+        self._want("vpn", "off" if connected else "on", 30.0)
+
+    # ----- switches: what is drawn is only what the backend reports, plus a visible wait after a click -----
+    def _want(self, name: str, target: str, wait_s: float) -> None:
+        self._pending[name] = switchstate.command(target, time.monotonic(), wait_s)
+        self._failed.pop(name, None)
+        self.refresh()
+
+    def _drive(self, name: str, switch, real: str) -> None:
+        now = time.monotonic()
+        failed = self._failed.get(name)
+        if failed and now < failed[1] and real != failed[2]:
+            switch.set("bad", failed[0])
+            return
+        self._failed.pop(name, None)
+        pending = self._pending.get(name)
+        state, words, pending = switchstate.display(real, pending, now)
+        if pending is None:
+            had = self._pending.pop(name, None)
+            if state == "bad" and words.startswith("DID NOT") and had:
+                self._failed[name] = (words, now + 15.0, had[0])
+        else:
+            self._pending[name] = pending
+        switch.set(state, words)
+
+    def flip_proxy(self):
+        want_on = not self._proxy_is_ours()
+        self.set_system_proxy(want_on)
+        self._want("proxy", "on" if want_on else "off", 6.0)
+
+    def _hwnd(self) -> int:
+        try:
+            return int(self.app.wm_frame(), 16)
+        except (ValueError, tk.TclError):
+            return 0
 
     def _traffic(self, parent):
         card = self.app._card(parent)
@@ -1002,7 +1049,13 @@ class HomeView:
                         "and apps that follow the proxy would hit Doxy's own blocked direct route). It comes back "
                         "when TUN is off." if self._proxy_is_ours() else "") + way_back):
                 return
+            vpn_on = self.app.data.get("mullvad") in ("connected", "connecting")
+            target = "on"
             done, text = tunservice.start()
+            if done and vpn_on:                   # the VPN's own firewall blocks the tunnel: they cannot both run
+                self.app.do_action("mullvad_disconnect")
+                self._restore_vpn = True
+                text += "\nThe VPN was disconnected: it blocks the tunnel, so they cannot run together. It reconnects when TUN is off."
             if done and self._proxy_is_ours():   # TUN already captures every program; the proxy only gets in the way
                 self.app._proxy_off()
                 self._restore_proxy = True
@@ -1014,13 +1067,19 @@ class HomeView:
                     "Cancel: do nothing." + way_back)
             if answer is None:
                 return
-            done, text = tunservice.stop_elevated() if answer else tunservice.start()
+            target = "off" if answer else "on"
+            done, text = tunservice.stop_elevated(hwnd=self._hwnd()) if answer else tunservice.start()
         else:
             if not messagebox.askyesno("Turn TUN off?", "This asks Windows for administrator rights, removes the "
                     "blocking rules and stops the tunnel. Traffic goes back to how it was before." + way_back):
                 return
-            done, text = tunservice.stop_elevated()
-        (messagebox.showinfo if done else messagebox.showerror)("TUN", text)
+            target = "off"
+            done, text = tunservice.stop_elevated(hwnd=self._hwnd())
+        if done:     # no pop-up here: it would take the focus from the Windows prompt. The switch shows the wait.
+            self._want("tun", target, 60.0)
+            self.app.footer.configure(text=text)
+        else:
+            messagebox.showerror("TUN", text)
 
     def _proxy_is_ours(self) -> bool:
         enabled, server = self.app.proxy_state
@@ -1028,6 +1087,11 @@ class HomeView:
 
     def _maybe_restore_proxy(self, tun: dict) -> None:
         """TUN turned the Windows proxy off for the owner: put it back once TUN is really off, if Doxy runs."""
+        if self._pending.get("tun", ("", 0.0))[0] == "on":
+            return                     # TUN is still starting: nothing is handed back yet
+        if self._restore_vpn and tun["state"] == "off":
+            self._restore_vpn = False
+            self.app.do_action("mullvad_connect")
         if not self._restore_proxy or tun["state"] != "off":
             return
         self._restore_proxy = False
@@ -1041,28 +1105,28 @@ class HomeView:
         running = app.core.running
         app.update_header()
         tun = self._tun = tunservice.read()
-        self.tun_btn.configure(text=tunservice.WORDS[tun["state"]], bg=ACCENT if tun["state"] == "on" else
-                               BAD if tun["state"] in tunservice.PROBLEMS else HOVER)
-        self.auto_btn.configure(text=f"Auto ping every {AUTO_PING_S}s: {'On' if live.auto_ping else 'Off'}",
-                                bg=ACCENT if live.auto_ping else HOVER)
+        self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
+                                         "stopping": "stopping"}.get(tun["state"], "bad"))
+        self.auto_btn.set("on" if live.auto_ping else "off",
+                          f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
         self._auto_ping()
-        self.addr_btn.configure(
-            text="Hide addresses" if self._addresses_on() else "Show addresses",
-            bg=ACCENT if self._addresses_on() else HOVER)
+        self.addr_btn.set("on" if self._addresses_on() else "off",
+                          "ADDRESSES SHOWN (60 s)" if self._addresses_on() else "SHOW ADDRESSES")
         self._draw_delays()
         if self.connection_btns:
             now = app.connection_mode()
             for key, b in self.connection_btns.items():
                 b.configure(bg=ACCENT if key == now else HOVER)
             self.connection_help.configure(text=modes.ABOUT.get(now, "Reading the VPN state..."))
-        if self.vpn_btn is not None:
+        if self.vpn_sw is not None:
             state = app.data.get("mullvad") or "unknown"
-            self.vpn_text.configure(text=state, fg=OK if state == "connected" else MUTED)
-            self.vpn_btn.configure(text="Disconnect" if state in ("connected", "connecting") else "Connect")
+            self._drive("vpn", self.vpn_sw, {"connected": "on", "connecting": "starting", "disconnecting": "stopping",
+                                             "disconnected": "off", "unknown": "off"}.get(state, "bad"))
         ours = self._proxy_is_ours()
         which, words = self.proxy_words()
-        self.proxy_on_btn.configure(bg=ACCENT if which == "on" else HOVER)
-        self.proxy_off_btn.configure(bg=ACCENT if which == "off" else HOVER)
+        self._drive("proxy", self.proxy_sw, "on" if which == "on" else "off")
+        if which == "other" and "proxy" not in self._pending:
+            self.proxy_sw.set("off", "OTHER PROXY")
         self.proxy_text.configure(text=words, fg=WARN if which == "other" else MUTED)
         self._maybe_restore_proxy(tun)
         for mode, b in self.mode_btns.items():
@@ -1195,7 +1259,10 @@ class HomeView:
     def _show_scene(self, nodes, links):
         """Every layout draws through here: addresses are added only while the toggle is on."""
         if self._addresses_on():
-            nodes = addresses.apply(nodes, self._address_map())
+            found = self._address_map()
+            found["pi"] = found.pop("hop0", "")
+            found["warp"] = "Cloudflare network"
+            nodes = addresses.apply(nodes, {k: v for k, v in found.items() if v})
         self.scene.show(nodes, links)
 
     def _addresses_on(self) -> bool:
@@ -1240,60 +1307,18 @@ class HomeView:
         self.scene.on_eye = self._toggle_map_eye
         self.scene.flights = self._flights
         self._draw_activity()
-        now = layouts.for_route(self._now_layout(), len(hops))
-        view, previewing = layouts.shown(self.app.map_view, now)
-        if self.app.map_view == "chain" and running and len(hops) > 1 \
-                and self._now_layout() in ("both", "proxy"):
-            view, previewing = "chain", False     # the route in use is a chain: show it live
-        self.chain_steps.configure(text="")
-        for key, b in self.view_btns.items():
-            b.configure(bg=ACCENT if key == self.app.map_view else HOVER,
-                        text=f"Auto: {layouts.VIEWS[now]}" if key == "auto" else layouts.VIEWS[key])
-        if previewing:
-            why = ("TUN is not on: this is the order it would take." if view == "tun"
-                   else f"You are on {layouts.VIEWS[now]}.")
-            self.preview_note.configure(text=f"PREVIEW ONLY, not your current connection. {why}")
-            vpn_state = self.app.extra.get("vpn") or {}
-            shown_hops = self._hops() if running else ["Route"]
-            if view == "chain" and len(shown_hops) < 2:
-                saved = (self._saved_setup() or {}).get("chains", [])
-                shown_hops = list(saved[0]["hops"]) if saved else []
-            self._show_scene(*layouts.preview(view, shown_hops, 2 if vpn_state.get("multihop") == "on" else 1))
-            self.lane_text.configure(text="Preview: order only. No live results or traffic.")
-            return
+        tun = getattr(self, "_tun", None) or tunservice.read()
+        lane = live.meter.lanes.get("proxy", (0.0, 0.0, 0)) if running else (0.0, 0.0, 0)
+        tags = exposure.link_tags(self._facts())
+        nodes, links = layouts.unified(
+            running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(),
+            tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
+            programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden")
         self.preview_note.configure(text="")
-        if view == "tun":
-            tun = getattr(self, "_tun", None) or tunservice.read()
-            names = [tun["route"]] if tun["route"] else hops
-            nodes, links = layouts.tun_live(tun, names, exposure.link_tags(self._facts()),
-                                            exceptions.words(self.app.exceptions))
-            self._show_scene(layouts.with_machines(nodes, layouts.machines(self._saved_setup(), names)), links)
-            if tun["state"] == "on":
-                tags = exposure.link_tags(self._facts())
-                self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
-            self.lane_text.configure(text="TUN is on: every program goes through the tunnel; the rest is blocked."
-                                     if tun["state"] == "on" else tun["detail"] or "TUN: " + tunservice.WORDS[tun["state"]])
-            return
-        if self._flights():
-            self._droxy_seen = time.monotonic()
-        recent = time.monotonic() - self._droxy_seen < DIRECT_STAYS_S
-        found = layouts.machines(self._saved_setup(), hops)
-        if view == "chain":
-            nodes, links, steps = layouts.chain(running, live, hops, exposure.link_tags(self._facts()), found,
-                                                first_down=self._tunnel_down())
-            self._show_scene(nodes, links)
-            vpn_on = "on" if self.app.data.get("mullvad") == "connected" else "off"
-            self.chain_steps.configure(text="\n".join(steps) + "\nThis view draws your chain only: not "
-                                       f"straight-out traffic or the VPN (the VPN is {vpn_on}).")
-            self.lane_text.configure(text=self.scene.summary())
-            return
-        nodes, links = layouts.live(
-            view, running, live, hops, exposure.link_tags(self._facts()), droxy_in_use=recent,
-            pc_path=self._pc_path(running), vpn=self._vpn_shields(), first_down=self._tunnel_down(),
-            recent_direct=time.monotonic() - self._direct_seen < DIRECT_STAYS_S,
-            eye="shown" if "map" in self.app.vpn_shown else "hidden")
-        self._show_scene(layouts.with_machines(nodes, found), links)
-        self.lane_text.configure(text=self.scene.summary() if running else "Start the core to bring the map to life.")
+        self._show_scene(nodes, links)
+        self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
+        self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"
+                                 else "Start the core to bring the map to life.")
 
     def _pc_path(self, running: bool) -> str:
         """Where Windows is really sending this PC's apps, from the proxy setting as last read."""

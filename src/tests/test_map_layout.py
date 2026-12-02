@@ -137,7 +137,7 @@ class LayoutTests(test_startup.WindowBase):
 
     def depths(self, node, turn):
         """How far each edge of a shape is behind (+) or in front of (-) its own centre, from the camera."""
-        where = scene.positions(self.view.nodes, scene.fit(1400, scene.SIZE_FOR)[1])
+        where = scene.positions(self.view.nodes, scene.fit(1400, scene.SIZE_FOR, self.view._row_count())[1])
         ox, oy, oz = where[node]
         points, edges = scene.shape(next(n.kind for n in self.view.nodes if n.key == node))
         c, s = math.cos(turn), math.sin(turn)
@@ -171,7 +171,7 @@ class LayoutTests(test_startup.WindowBase):
         if self.scenes:
             self.skipTest("about the built-in setups")
         self.draw("VPN + proxy, multihop, addresses shown", 1400)
-        where = scene.positions(self.view.nodes, scene.fit(1400, scene.SIZE_FOR)[1])
+        where = scene.positions(self.view.nodes, scene.fit(1400, scene.SIZE_FOR, self.view._row_count())[1])
         order = {item: place for place, item in enumerate(self.view.find_all())}
         away = {key: scene.project(where[key], 1400, scene.HEIGHT, 70)[2] for key in where}
         drawn = sorted(away, key=lambda key: order[self.view._edges[key][2][0][1]])

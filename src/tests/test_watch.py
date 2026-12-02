@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from proxy_gui import exposure, hoptest, layouts, routercheck
-from tests import test_home
+from proxy_gui import exposure, home, hoptest, layouts, routercheck, tunservice
+from tests import test_home, test_map_layout
 from tests.test_tun_map import tun
 
 DESCRIPTION = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device><serviceList><service>
@@ -120,6 +120,120 @@ class TimerTests(test_home.DashboardTests):
         with mock.patch.object(win, "render"):
             win.merge_hop_results([hoptest.Result("This PC", "UDP / WebRTC leak", "fail", "leaks")])
         self.assertEqual(win.hop_leaks[0][0], "UDP / WebRTC leak")
+
+
+class TunDetailTests(test_home.DashboardTests):
+    def test_programs_are_counted_by_internet_connections_only(self):
+        from proxy_gui import perapp
+        c = perapp.Conn
+        conns = [c(1, "93.184.216.34", 443), c(1, "93.184.216.35", 443), c(2, "142.250.1.1", 443),
+                 c(3, "192.168.1.69", 22), c(3, "127.0.0.1", 7897), c(4, "not-an-ip", 1)]
+        self.assertEqual(perapp.programs_summary(conns, {1: "steam.exe", 2: "firefox.exe", 3: "ssh.exe"}),
+                         [("steam.exe", 2), ("firefox.exe", 1)])
+
+    def test_the_tun_node_says_what_it_blocks_and_who_uses_it(self):
+        nodes, _ = layouts.tun_live(tun("on"), ["PI-WARP"], {}, "", [("steam.exe", 12), ("firefox.exe", 9)])
+        notes = {n.key: n.note for n in nodes}
+        self.assertIn("no direct traffic", [l.tag for l in layouts.tun_live(tun("on"), ["PI-WARP"], {})[1]][1])
+        self.assertIn("steam.exe 12", notes["tun"])
+
+    def test_the_details_button_lists_blocked_allowed_and_carried(self):
+        view = self.win.view
+        view._tun = {"state": "on", "route": "PI-WARP", "tcp": 30, "udp": 0, "active": 30}
+        self.win.tun_programs = [("steam.exe", 12)]
+        view.tun_details()
+        text = view.hop_text.cget("text")
+        for word in ("Blocked", "Allowed", "30 TCP", "steam.exe (12)"):
+            self.assertIn(word, text)
+
+    def test_turning_tun_on_disconnects_the_vpn_and_off_brings_it_back(self):
+        view, win = self.win.view, self.win
+        win.data["mullvad"] = "connecting"
+        with mock.patch.object(tunservice, "read", return_value={"state": "off", "route": "PI-WARP"}),                 mock.patch.object(tunservice, "start", return_value=(True, "ok")),                 mock.patch.object(home.messagebox, "askyesno", return_value=True),                 mock.patch.object(home.messagebox, "showinfo"),                 mock.patch.object(win, "do_action") as act:
+            view.toggle_tun()
+        act.assert_called_once_with("mullvad_disconnect")
+        self.assertTrue(view._restore_vpn)
+        view._pending.clear()                 # TUN came on, and now goes off
+        with mock.patch.object(win, "do_action") as act:
+            view._maybe_restore_proxy({"state": "off"})
+        act.assert_called_once_with("mullvad_connect")
+        self.assertFalse(view._restore_vpn)
+
+
+def one(**kw):
+    base = dict(running=True, proxy_ours=False, tun={}, hops=[], vpn=False, tags={})
+    base.update(kw)
+    return layouts.unified(**base)
+
+
+class OneMapTests(unittest.TestCase):
+    def lit(self, kw):
+        nodes, links = one(**kw)
+        return [n.key for n in nodes if n.status != "off"], [(k.a, k.b) for k in links if k.status != "off"]
+
+    def test_the_order_never_changes(self):
+        for kw in ({}, {"vpn": True}, {"tun": tun("on"), "hops": ["PI-WARP"]}):
+            self.assertEqual([n.key for n in one(**kw)[0]], ["pc", "core", "pi", "warp", "vpn", "net"])
+
+    def test_tun_through_the_pi_and_warp_lights_that_path_only(self):
+        nodes, links = self.lit({"tun": tun("on"), "hops": ["PI-WARP"], "vpn": True})
+        self.assertEqual(nodes, ["pc", "core", "pi", "warp", "vpn", "net"][:3] + ["warp", "vpn", "net"][0:0] + ["warp", "vpn", "net"])
+        self.assertIn(("warp", "net"), links)
+        self.assertNotIn(("vpn", "net"), links)      # the VPN is connected but this traffic does not go through it
+
+    def test_pi_without_warp_lights_the_pi_and_greys_warp(self):
+        nodes, links = self.lit({"tun": tun("on"), "hops": ["PI-DIRECT"]})
+        self.assertIn("pi", nodes)
+        self.assertNotIn("warp", nodes)
+        self.assertIn(("pi", "net"), links)
+
+    def test_vpn_only_greys_doxy_and_the_pi_and_says_disconnected(self):
+        nodes, links = one(vpn=True, running=False)
+        by = {n.key: n for n in nodes}
+        for key in ("core", "pi", "warp"):
+            self.assertEqual((by[key].status, by[key].value), ("off", "disconnected"))
+        self.assertEqual((by["vpn"].status, by["vpn"].value), ("ok", "connected"))
+        self.assertIn(("pc", "vpn"), [(k.a, k.b) for k in links if k.status == "ok"])
+
+    def test_nothing_connected_is_one_unprotected_line_and_four_grey_icons(self):
+        nodes, links = one(running=False)
+        self.assertEqual([n.status for n in nodes if n.key in ("core", "pi", "warp", "vpn")], ["off"] * 4)
+        self.assertEqual([(k.a, k.b) for k in links if k.status == "ok"], [("pc", "net")])
+
+    def test_traffic_numbers_travel_on_the_lit_lines_only(self):
+        counted = dict(tun("on"), down_rate=2000.0, up_rate=30.0, active=7)
+        _, links = one(tun=counted, hops=["PI-WARP"])
+        self.assertTrue(all((k.down, k.up, k.count) == (2000.0, 30.0, 7) for k in links if k.status == "ok"))
+        self.assertTrue(all(k.down == 0 for k in links if k.status == "off"))
+
+    def test_a_dead_core_blocks_and_nothing_else_is_lit(self):
+        nodes, links = one(tun=tun("core-down"))
+        self.assertIn("NO TUNNEL", links[0].tag)
+        self.assertEqual({k.status for k in links[1:]}, {"off"})
+
+    def test_a_route_that_is_down_shows_where_it_stops(self):
+        _, links = one(tun=tun("route-down"), hops=["PI-WARP"])
+        self.assertEqual({(k.a, k.b): k.status for k in links}[("core", "pi")], "bad")
+
+    def test_a_chain_of_servers_and_a_multihop_vpn_are_both_drawn(self):
+        nodes, links = one(tun=tun("on"), hops=["EU-1", "US-2"], vpn=[("VPN entry", "a"), ("VPN exit", "b")])
+        keys = [n.key for n in nodes]
+        self.assertEqual(keys, ["pc", "core", "hop0", "hop1", "vpn", "net"])
+        self.assertEqual([n.title for n in nodes[2:4]], ["EU-1", "US-2"])
+        self.assertEqual({k.status for k in links if (k.a, k.b) in (("core", "hop0"), ("hop0", "hop1"), ("hop1", "net"))}, {"ok"})
+        self.assertEqual([n for n in nodes if n.key == "vpn"][0].value, "multihop")
+
+
+class OneMapFitTests(test_map_layout.LayoutTests):
+    scenes = {
+        "tun pi warp": lambda: one(tun=dict(tun("on"), down_rate=1.0, up_rate=1.0, active=3), hops=["PI-WARP"],
+                                   programs=[("steam.exe", 12), ("firefox.exe", 9)]),
+        "vpn only": lambda: one(vpn=True, running=False),
+        "nothing": lambda: one(running=False),
+        "proxy direct vpn": lambda: one(proxy_ours=True, hops=["DIRECT"], vpn=True),
+        "core down": lambda: one(tun=tun("core-down")),
+        "chain and multihop": lambda: one(tun=tun("on"), hops=["EU-1", "US-2"], vpn=[("VPN entry", "a"), ("VPN exit", "b")]),
+    }
 
 
 if __name__ == "__main__":

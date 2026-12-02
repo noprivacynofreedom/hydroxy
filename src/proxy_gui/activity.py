@@ -12,6 +12,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 
+LOST_S = 1.6    # how long a red "no reply" envelope stays, at the start of the road
 FLY_S = 0.9     # one way across the map. Slowed down on purpose: real replies are often under 0.2 s
 KEEP = 24
 
@@ -76,12 +77,13 @@ class Activity:
 
 
 def flight(request: Request, now: float) -> tuple[str, float] | None:
-    """("out" | "waiting" | "back", how far along 0..1), or None when there is nothing to draw."""
+    """("out" | "waiting" | "back" | "lost", how far along 0..1), or None when there is nothing to draw.
+    "lost": no reply came. Doxy cannot tell where it stopped, so a red envelope waits at the start of the road."""
     out = min(1.0, max(0.0, (now - request.sent_at) / FLY_S))
     if request.done_at is None:
         return ("out", out) if out < 1.0 else ("waiting", 1.0)
     if request.ms is None:
-        return None                      # no reply: nothing comes back
+        return ("lost", 0.0) if now - request.done_at < LOST_S else None     # no reply: nothing comes back
     leaves = max(request.done_at, request.sent_at + FLY_S)
     if now < leaves:
         return ("out", out) if out < 1.0 else ("waiting", 1.0)
