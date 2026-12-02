@@ -15,6 +15,14 @@ Everything below was run by the owner, from commands written here, or read-only 
 
 Not done: no packages installed or upgraded, no SSH, database, VNC, Pi-hole or Shadowsocks setting changed, no WireGuard set up, no firewall made permanent.
 
+### Done on 2 December 2026 (evening)
+
+- Router read (HG659b): one port forward for the database to the Pi, firewall Low, DMZ off, DDNS off. WAN address is in the ISP shared range.
+- Database port 3306 locked by a permanent nftables rule (`doxy-db-lock.service`, enabled): only the CS2 host and the Pi itself. Interim timer cancelled.
+- MariaDB TLS enabled (`have_ssl` YES, TLS 1.2 and 1.3). Not forced yet: the CS2 plugin must be confirmed to use it first.
+- Old services stopped and disabled (undo list in the Pi home folder): Magic Mirror (files kept, not running), lightdm, wayvnc (VNC port closed), CUPS, Avahi, Bluetooth, test units. Leftover tun0 removed. Dead Windows backup lines removed from cron.
+- Tried DNS-over-TLS through unbound: Pi-hole does not use unbound (its upstreams are plain public resolvers), and unbound refused local queries, so the change was reverted. Still open.
+
 ## 2. Verified good
 
 - SSH: key login only, passwords off, root login off, no failed logins in the past week.
