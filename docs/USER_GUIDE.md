@@ -72,6 +72,50 @@ correct: the whole point is that nothing goes around the tunnel.
 
 > Screenshot: TUN on, with the map (add yours here)
 
+## TUN service: install, update, remove
+
+The service runs as LocalSystem. Every elevated step is performed by the operator, never by Droxy or an assistant.
+Each step is gated by an integrity check and a typed confirmation.
+
+**Prerequisites**
+- Windows 11, Administrator rights available through the UAC prompt.
+- A built service binary at `tun\dist\droxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
+- An approved route in `tun\settings.proposal.json` (server, port, home ranges, direct programs).
+- No other proxy or TUN software holding port 7897 or the adapter name.
+
+**Install**
+1. Record the SHA-256 of the binary: `Get-FileHash tun\dist\droxy-tun.release.exe`. Current build:
+   `f5b4e2696548bd841dd0c593c932c919a6cf7bc4207cc7fe4e7b211fa5ca07a7`.
+2. Run `tun\manage.ps1` from a normal PowerShell. It starts the binary elevated through UAC.
+3. The elevated binary prints its own SHA-256, the SHA-256 of the proxy core it will copy, the owner SID, and any
+   approved programs located outside Program Files or Windows. Compare the first two against the values recorded in
+   step 1 and the release notes. **Stop if either differs.**
+4. Review the settings summary (route, home ranges, direct programs) and type the confirmation.
+5. The installer creates `C:\Program Files\Droxy` and `C:\ProgramData\Droxy`, sets Administrators as owner with
+   protected ACLs, registers the `droxy-tun` service with a restricted security descriptor (the operator may start
+   and read it, not stop, reconfigure or delete it), and refuses to run if the data folder already exists.
+6. Verify: Droxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
+   (adapter up, core alive, blocking rules counted, route answering).
+
+**Update (replace the binary)**
+1. Turn TUN off in Droxy (UAC prompt) or run `manage.ps1 -Action stop`.
+2. `manage.ps1 -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
+3. Rebuilding Droxy itself does not require this; only changes under `tun\` do.
+
+**Apply a settings change without reinstalling:** `manage.ps1 -Action apply` (UAC prompt, summary, confirmation).
+
+**Emergency release:** `manage.ps1 -Action unblock` removes the blocking rules without removing the service. Blocking
+rules are not persistent, so a Windows restart also clears them.
+
+**Remove:** `manage.ps1 -Action uninstall`. The data folder, service and rules are removed; failures are collected
+and reported rather than hidden.
+
+**Verification after any install or update**
+- `C:\ProgramData\Droxy\snapshot.json` is rewritten at least every 3 seconds while the service runs.
+- With TUN on and the system proxy off, the exit address matches the route, not the ISP.
+- A socket bound to the physical adapter fails to connect (the blocking rules hold).
+- DNS queries resolve to the tunnel's fake-IP range and are not visible on the physical adapter.
+
 ## When something breaks
 
 **Start here: press Run full check, then read the red lines.**
