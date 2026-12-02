@@ -5,13 +5,13 @@ The plan and the current state are pure functions, so both can be tested.
 """
 from __future__ import annotations
 
-MODES = {"proxy": "Proxy only", "vpn": "VPN only", "both": "VPN + Proxy", "off": "Off"}
+MODES = {"proxy": "Proxy only", "vpn": "VPN only", "both": "Stacked", "off": "Off"}
 
 ABOUT = {
     "proxy": "Apps that use the Windows proxy go through Doxy and your route. The VPN is off.",
     "vpn": "The Windows proxy is off, so this PC's traffic goes through the VPN. Doxy's route is not used.",
-    "both": "Split, not stacked: what Doxy sends through your Pi leaves from the Pi, without the VPN. "
-            "Everything else, including Doxy's direct rules, goes through the VPN.",
+    "both": "Stacked: the VPN and your proxy route run together as one line, This PC > Pi > Oracle relay > Mullvad "
+            "> internet. Apps that use the Windows proxy follow that line; the PC's VPN covers everything else.",
     "off": "Neither. This PC connects normally.",
 }
 

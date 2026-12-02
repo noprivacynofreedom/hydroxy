@@ -785,6 +785,8 @@ class App(tk.Tk):
     def _load_extra(self, key: str) -> None:
         if key == "router":
             fn = lambda: router_overview(self.cfg, self.facts.tcp_open, self.facts.dns_servers())
+        elif key == "vpn":      # was falling through to the port report, which broke the VPN tab (no "available" key)
+            fn = lambda: vpn.read_state(relays=(self.extra.get("vpn") or {}).get("countries"))
         else:
             fn = lambda: build_report(self.facts.listeners())
         self._run(key, fn, lambda r, k=key: (self.extra.__setitem__(k, r), self.render()))

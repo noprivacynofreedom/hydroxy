@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from .scene import LOCK_FOR, Link, Node, build_state
 
-VIEWS = {"auto": "Auto", "both": "VPN + Proxy", "proxy": "Proxy only", "vpn": "VPN only", "off": "Off",
+VIEWS = {"auto": "Auto", "both": "Stacked", "proxy": "Proxy only", "vpn": "VPN only", "off": "Off",
          "chain": "Chain", "tun": "TUN"}
 CHAIN_AUTO = 3       # servers from which Auto draws the chain layout
 ONE_ROW = 5          # shapes that fit on one row with lines you can see between them

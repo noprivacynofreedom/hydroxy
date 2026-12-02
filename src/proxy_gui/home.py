@@ -670,8 +670,14 @@ class HomeView:
         if self.app.cfg.mullvad_enabled:
             self.vpn_sw = Switch(row, self.toggle_mullvad)
             self.vpn_sw.pack(side="right")
-            self.vpn_label = label(row, "VPN", FG, BOLD)
+            self.vpn_label = label(row, "VPN EXIT", FG, BOLD)
             self.vpn_label.pack(side="right")
+            # the second VPN switch: the entry server (multihop). Exit connects or disconnects the VPN; entry adds
+            # or removes the first server in front of it. Each is switched on its own.
+            self.vpn_entry_sw = Switch(row, self.toggle_entry)
+            self.vpn_entry_sw.pack(side="right", padx=(0, 18))
+            self.vpn_entry_label = label(row, "VPN ENTRY", FG, BOLD)
+            self.vpn_entry_label.pack(side="right")
             self.vpn_where = label(row, "", MUTED, SMALL)       # where the VPN exits: hidden until clicked
             self.vpn_where.configure(cursor="hand2")
             self.vpn_where.bind("<Button-1>", lambda _e: self._toggle_map_eye())
@@ -732,6 +738,28 @@ class HomeView:
                 self._read_vpn()
 
         self.app._run("vpn_action", lambda: actions.run_action(action, action, self.app.cfg), done)
+
+    def toggle_entry(self):
+        """VPN ENTRY: the multihop entry server, on or off on its own. Shows STARTING / STOPPING until the VPN reports it."""
+        info = self.app.extra.get("vpn") or {}
+        target = "off" if info.get("multihop") == "on" else "on"
+        self._want("vpn_entry", target, 30.0)
+
+        def work() -> tuple:
+            ok, text = vpn.run(vpn.command("multihop", target))
+            return ok, vpn.read_state(relays=info.get("countries")) if ok else {}
+
+        def done(result: tuple) -> None:
+            ok, state = result
+            if not ok:
+                self._pending.pop("vpn_entry", None)
+                self._failed["vpn_entry"] = ("DID NOT START" if target == "on" else "DID NOT STOP",
+                                             time.monotonic() + 15.0, target)
+            else:
+                self.app.extra["vpn"] = state
+            self.refresh()
+
+        self.app._run("vpn_entry", work, done)
 
     def _read_vpn(self) -> None:
         """Ask the VPN app itself what it is doing now; keeps asking every two seconds while a click is waiting."""
@@ -1251,6 +1279,12 @@ class HomeView:
                 if state == "unknown" and "vpn" not in self._pending:
                     self.vpn_sw.set("bad", "VPN STATE UNKNOWN")
                 self._show_vpn_where(state)
+            known = self.app.extra.get("vpn")
+            if known is None:
+                self.vpn_entry_sw.set("starting", "READING...")
+                self.app._load_extra("vpn")
+            else:
+                self._drive("vpn_entry", self.vpn_entry_sw, "on" if known.get("multihop") == "on" else "off")
         ours = self._proxy_is_ours()
         which, words = self.proxy_words()
         self._drive("proxy", self.proxy_sw, "on" if which == "on" else "off")
@@ -1536,8 +1570,11 @@ class HomeView:
         shown = bool(self.vpn_sw.winfo_manager())
         if visible == shown:
             return
-        for widget in (self.vpn_sw, self.vpn_label, self.vpn_where):
-            widget.pack(side="right", padx=10 if widget is self.vpn_where else 0) if visible else widget.pack_forget()
+        for widget in (self.vpn_sw, self.vpn_label, self.vpn_entry_sw, self.vpn_entry_label, self.vpn_where):
+            if visible:
+                widget.pack(side="right", padx=10 if widget is self.vpn_where else (18 if widget is self.vpn_entry_sw else 0))
+            else:
+                widget.pack_forget()
 
     def _show_vpn_where(self, state: str) -> None:
         if state != "connected":

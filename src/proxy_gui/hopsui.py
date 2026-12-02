@@ -190,6 +190,10 @@ def dialog(app, data: dict, old: dict | None = None) -> None:
             editor._field(extra, 0, "Cipher", box)
             fields.update(cipher=box, key=secret_entry(1, "Key"))
             fields["udp"] = switch_row(3, "UDP relay", old.get("udp", True) if same else True)
+            fields["mullvad_entry"] = editor._entry(extra, old.get("mullvad_entry", "") if same else "")
+            editor._field(extra, 4, "Mullvad entry label (map, optional)", fields["mullvad_entry"])
+            fields["mullvad_exit"] = editor._entry(extra, old.get("mullvad_exit", "") if same else "")
+            editor._field(extra, 5, "Mullvad exit label (map, optional)", fields["mullvad_exit"])
         elif p == "wireguard":
             fields.update(private_key=secret_entry(0, "Private key"))
             fields["public_key"] = editor._entry(extra, old.get("public_key", "") if same else "")

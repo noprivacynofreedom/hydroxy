@@ -23,7 +23,7 @@ CIPHERS = ("2022-blake3-aes-256-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
 DEFAULT_MTU = 1280
 SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password"}
 COMMON = {"name", "protocol", "server", "port", "mtu", "enabled", "detour"}
-EXTRA = {"shadowsocks": {"cipher", "key", "udp"},
+EXTRA = {"shadowsocks": {"cipher", "key", "udp", "mullvad_entry", "mullvad_exit"},
          "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns", "vpn", "location"},
          "socks5": {"username", "password", "remote_dns"},
          "ssh": {"username", "password"}}
@@ -74,6 +74,12 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
         if plain.get("cipher") not in CIPHERS:
             raise ValueError(f"Cipher must be one of: {', '.join(CIPHERS)}.")
         hop.update(cipher=plain["cipher"], udp=bool(plain.get("udp", True)))
+        for label in ("mullvad_entry", "mullvad_exit"):     # map labels: this relay leaves the internet through Mullvad
+            text = plain.get(label, "")
+            if not isinstance(text, str) or len(text) > 60 or any(ord(c) < 32 for c in text):
+                raise ValueError("The Mullvad labels must be short text on one line.")
+            if text:
+                hop[label] = text
         if not secret and not (old and old.get(stored)):
             raise ValueError("Shadowsocks needs a key.")
     elif protocol == "wireguard":
@@ -280,6 +286,8 @@ def vpn_stops(data: dict, final: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for name in chain_names(data, final):
         h = by[name]
+        if h["protocol"] == "shadowsocks" and h.get("mullvad_exit"):
+            out += [("Mullvad entry", h.get("mullvad_entry") or "entry on the relay"), ("Mullvad exit", h["mullvad_exit"])]
         if h.get("vpn"):
             out += [(f"{name} entry", f"Entry\n{h['server']}"), (f"{name} exit", h.get("location") or "location not set")]
     return out

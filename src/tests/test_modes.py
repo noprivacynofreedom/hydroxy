@@ -28,7 +28,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn("Nothing else was changed", message)
 
     def test_both_is_described_as_split(self):
-        self.assertIn("Split, not stacked", modes.ABOUT["both"])
+        self.assertIn("Stacked", modes.ABOUT["both"])
 
 
 class SwitchTests(test_startup.WindowBase):

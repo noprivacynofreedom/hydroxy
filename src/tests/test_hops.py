@@ -412,3 +412,20 @@ class CoreBuildTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RelayThroughMullvadTests(unittest.TestCase):
+    def test_a_relay_that_exits_through_mullvad_draws_entry_and_exit_stops_after_itself(self):
+        plain = {"name": "Oracle", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 44331,
+                 "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "Melbourne, AU"}
+        data = hops.put_hop(hops.empty(), plain, seal=lambda t: "sealed")
+        self.assertEqual(hops.map_names(data, "Oracle"), ["Oracle"])
+        self.assertEqual(hops.vpn_stops(data, "Oracle"),
+                         [("Mullvad entry", "entry on the relay"), ("Mullvad exit", "Melbourne, AU")])
+        self.assertNotIn('"key"', json.dumps(hops.redacted(data["hops"][0])))
+
+    def test_the_labels_must_be_one_short_line(self):
+        plain = {"name": "Oracle", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 1,
+                 "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "a\nb"}
+        with self.assertRaises(ValueError):
+            hops.put_hop(hops.empty(), plain, seal=lambda t: "x")
