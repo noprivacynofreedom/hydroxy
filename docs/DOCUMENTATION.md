@@ -451,8 +451,11 @@ pause. State is a read-only `snapshot.json` once a second; Droxy shows **On** on
 adapter up (`src/proxy_gui/tunservice.py`, 10 tests). The Overview **TUN** button starts it; turning it off
 runs `droxy-tun.exe stop` through the Windows prompt. **First release limits:** one route per start (change it
 with `apply`), the route is the existing SSH tunnel port (a local port, as in the trial) rather than the core's own
-SSH link, no live connections or speeds, no controller pipe (test 2 unproven), UDP refused, IPv6 not carried, the
-map's TUN layout draws the service's state but has no traffic numbers (Auto picks it while the service runs or is in trouble; its words follow the snapshot: On, Route down, Core down, Problem, Unknown). The exit IP is asked for at `https://1.1.1.1/cdn-cgi/trace` so it is an IPv4 address (the name is only a fallback and may answer with IPv6). The installer's SHA-256 comparison trusts the list Claude gives; the build is not
+SSH link, UDP refused, IPv6 not carried. **Live numbers (built 2 December 2026, awaiting install):** the service reads the
+core's `/connections` over a system-only named pipe (`LISTEN_NAMEDPIPE_SDDL`, random 128-bit name per start, the
+pipe's server process must be our core child, opened at identification level) and keeps only counts, totals and
+rates in the snapshot; whether mihomo v1.19.33 honours the pipe permissions is unproven until installed. The map's
+TUN layout shows them only when the snapshot says the counters answered, else "no live numbers" (Auto picks it while the service runs or is in trouble; its words follow the snapshot: On, Route down, Core down, Problem, Unknown). The exit IP is asked for at `https://1.1.1.1/cdn-cgi/trace` so it is an IPv4 address (the name is only a fallback and may answer with IPv6). The installer's SHA-256 comparison trusts the list Claude gives; the build is not
 reproducible.
 
 **Live display requirement:** realtime and accurate without lag or weight; targets are in the TUN design. Not

@@ -20,6 +20,7 @@ NO_WINDOW = 0x08000000
 WORDS = {"not-installed": "Not set up", "off": "Off", "starting": "Starting", "on": "On", "core-down": "Core down",
          "error": "Problem", "unknown": "Unknown", "stopping": "Stopping", "route-down": "Route down"}
 PROBLEMS = ("core-down", "route-down", "error", "unknown")
+NUMBERS = ("active", "tcp", "udp", "down_total", "up_total", "down_rate", "up_rate")
 
 
 def installed(exe: Path = EXE) -> bool:
@@ -53,7 +54,13 @@ def read(now: float | None = None, path: Path = SNAPSHOT, exe: Path = EXE) -> di
                           + (f", {detail}" if detail else "") + "). It may have stopped; blocking may still be in place."}
     if state == "on" and not data.get("adapter_up"):
         state = "starting"
-    return {"state": state, "detail": detail, "route": route, "age": age}
+    result = {"state": state, "detail": detail, "route": route, "age": age}
+    if data.get("controller") == "ok":              # numbers only when the core's own counters answered
+        for key in NUMBERS:
+            value = data.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                result[key] = value
+    return result
 
 
 def start(run=subprocess.run) -> tuple[bool, str]:

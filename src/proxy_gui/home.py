@@ -115,9 +115,9 @@ def apply_snapshot(app, snap: dict | None) -> None:
     app.render()
 
 
-def ms_text(ms: int | None) -> tuple[str, str]:
+def ms_text(ms: int | None, blocked: bool = False) -> tuple[str, str]:
     if ms is None:
-        return "failed", BAD
+        return ("blocked by TUN", WARN) if blocked else ("failed", BAD)
     return f"{ms} ms", OK if ms < SLOW_MS else WARN
 
 
@@ -234,7 +234,8 @@ class HomeView:
                                        fill=scene.VIOLET, width=0)
             last = values[-1]
             c.create_text(width - 4, base - 12, anchor="e", font=scene.VALUE,
-                          text="failed" if last is None else f"{last} ms", fill=BAD if last is None else FG)
+                          text=ms_text(last, self._blocked_by_tun(name))[0] if last is None else f"{last} ms",
+                          fill=(WARN if self._blocked_by_tun(name) else BAD) if last is None else FG)
 
     def _path(self):
         card = self.app._card()
@@ -782,6 +783,10 @@ class HomeView:
 
         self.app._run("mode", work, done)
 
+    def _blocked_by_tun(self, route: str) -> bool:
+        """While TUN is on, going straight out is blocked by design: a failed DIRECT test is that, not a fault."""
+        return route == "DIRECT" and getattr(self, "_tun", {}).get("state", "") in layouts.TUN_ACTIVE
+
     def toggle_system_proxy(self):
         self.app.do_action("clear_system_proxy" if self._proxy_is_ours() else "set_system_proxy_clash")
 
@@ -944,7 +949,7 @@ class HomeView:
                 continue
             if name in live.pings:
                 ms = live.pings[name]
-                text, colour = ms_text(ms)
+                text, colour = ms_text(ms, self._blocked_by_tun(name))
                 if ms:
                     text = f"ping {text}"
                 extra = live.compared.get(name)

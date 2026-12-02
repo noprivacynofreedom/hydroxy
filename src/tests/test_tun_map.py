@@ -39,7 +39,18 @@ class TunSceneTests(unittest.TestCase):
         self.assertEqual({k.status for k in links}, {"ok"})
         self.assertEqual(links[0].tag.split("\n")[0], "ALL CAPTURED")
         self.assertTrue(all(k.down == 0 and k.up == 0 for k in links), "no traffic numbers are invented")
-        self.assertEqual(nodes[1].note, "no live numbers yet")
+        self.assertEqual(nodes[1].note, "no live numbers")
+
+    def test_numbers_appear_only_from_the_services_own_counters(self):
+        found = exposure.link_tags(exposure.Facts(running=True, direct=False, ssh_leg=True, warp="on"))
+        counted = dict(tun("on"), down_rate=2_500_000.0, up_rate=12_000.0, active=17)
+        nodes, links = layouts.tun_live(counted, ["PI-WARP"], found)
+        self.assertEqual(nodes[1].note, "17 open · 2.5 MB/s down · 12.0 KB/s up")
+        self.assertTrue(all((k.down, k.up, k.count) == (2_500_000.0, 12_000.0, 17) for k in links))
+        nodes, links = layouts.tun_live(dict(counted, state="route-down"), ["PI-WARP"], found)
+        self.assertTrue(all(k.down == 0 and k.count == 0 for k in links), "nothing flows while the route is down")
+        idle, _ = layouts.tun_live(dict(tun("on"), down_rate=0.0, up_rate=0.0, active=0), ["PI-WARP"], found)
+        self.assertEqual(idle[1].note, "0 open · 0 B/s down · 0 B/s up")
 
     def test_the_route_down_shows_where_it_stops(self):
         nodes, links = scene("route-down")

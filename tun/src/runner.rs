@@ -6,7 +6,7 @@
 //! rules are counted in place and (for a local route) the route answers.
 
 use crate::common::*;
-use crate::{settings, wfp};
+use crate::{controller, settings, wfp};
 use std::fs::{self, File};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::os::windows::io::AsRawHandle;
@@ -41,10 +41,16 @@ fn job_for(child: &Child) -> Result<Job, String> {
     }
 }
 
-pub struct Snapshot { pub state: &'static str, pub route: String, pub core_pid: u32, pub adapter: bool, pub rules: usize, pub detail: String }
+pub struct Snapshot {
+    pub state: &'static str, pub route: String, pub core_pid: u32, pub adapter: bool, pub rules: usize, pub detail: String,
+    pub stats: controller::Stats, pub down_rate: f64, pub up_rate: f64, pub controller: &'static str,
+}
 
 impl Snapshot {
-    pub fn new() -> Snapshot { Snapshot { state: "starting", route: String::new(), core_pid: 0, adapter: false, rules: 0, detail: String::new() } }
+    pub fn new() -> Snapshot {
+        Snapshot { state: "starting", route: String::new(), core_pid: 0, adapter: false, rules: 0, detail: String::new(),
+                   stats: controller::Stats::default(), down_rate: 0.0, up_rate: 0.0, controller: "none" }
+    }
 
     /// A file that normal programs may only read. Written next to itself and moved into place, so a reader sees
     /// either the old or the new one. Never holds secrets. The folder must be a plain folder, not a link.
@@ -53,7 +59,10 @@ impl Snapshot {
         if !plain { return; }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let text = serde_json::json!({"version": 1, "time": now, "state": self.state, "route": self.route,
-            "core_pid": self.core_pid, "adapter_up": self.adapter, "rules": self.rules, "detail": self.detail});
+            "core_pid": self.core_pid, "adapter_up": self.adapter, "rules": self.rules, "detail": self.detail,
+            "controller": self.controller, "active": self.stats.active, "tcp": self.stats.tcp, "udp": self.stats.udp,
+            "down_total": self.stats.down_total, "up_total": self.stats.up_total,
+            "down_rate": self.down_rate, "up_rate": self.up_rate});
         let temp = format!("{SNAPSHOT}.tmp");
         let _ = fs::remove_file(&temp);
         if let Ok(mut file) = fs::OpenOptions::new().write(true).create_new(true).open(&temp) {
@@ -95,12 +104,15 @@ fn local_route(settings: &settings::Settings) -> Option<SocketAddr> {
 fn answers(address: SocketAddr) -> bool { TcpStream::connect_timeout(&address, Duration::from_millis(1500)).is_ok() }
 
 fn start_core(config: &serde_json::Value) -> Result<Child, String> {
+    // Only the system account may open the core's controller pipe, and this service is that account.
+    const PIPE_RIGHTS: &str = "D:P(A;;GA;;;SY)";
     let config_path = format!("{CORE_DIR}\\config.json");
     fs::write(&config_path, config.to_string()).map_err(|e| format!("writing the core settings: {e}"))?;
     let log = File::create(format!("{CORE_DIR}\\core.log")).map_err(|e| format!("core log: {e}"))?;
     let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     Command::new(CORE).args(["-d", CORE_DIR, "-f", &config_path]).current_dir(CORE_DIR)
         .env_clear().env("SystemRoot", windir).env("TEMP", CORE_DIR).env("TMP", CORE_DIR)
+        .env("LISTEN_NAMEDPIPE_SDDL", PIPE_RIGHTS)
         .stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log)
         .creation_flags(0x0800_0000)                       // no window
         .spawn().map_err(|e| format!("starting the core: {e}"))
@@ -122,7 +134,6 @@ fn finish(child: &mut Child) { let _ = child.kill(); let _ = child.wait(); }
 struct Shared<'a> {
     stop: &'a AtomicBool,
     settings: &'a settings::Settings,
-    config: &'a serde_json::Value,
     engine: &'a wfp::Engine,
     route: Option<SocketAddr>,
 }
@@ -140,7 +151,9 @@ fn once(shared: &Shared, snap: &mut Snapshot, ruled: &mut bool) {
             if !*ruled { return; }
         }
     }
-    let mut child = match start_core(shared.config) {
+    let pipe = controller::pipe_name();
+    let config = settings::build_config(shared.settings, INSTALL_DIR, &pipe);
+    let mut child = match start_core(&config) {
         Ok(child) => child,
         Err(error) => { snap.state = "error"; snap.detail = error; return; }
     };
@@ -178,6 +191,7 @@ fn once(shared: &Shared, snap: &mut Snapshot, ruled: &mut bool) {
     snap.adapter = true;
     let (mut route_ok, mut fault) = (shared.route.map_or(true, answers), None::<String>);
     let (mut last_route, mut last_rules) = (Instant::now(), Instant::now());
+    let mut previous: Option<(Instant, controller::Stats)> = None;
     while !stop.load(Ordering::SeqCst) {
         if child.try_wait().ok().flatten().is_some() {
             snap.detail = "the core stopped".into();
@@ -199,6 +213,20 @@ fn once(shared: &Shared, snap: &mut Snapshot, ruled: &mut bool) {
                 };
             }
         }
+        match controller::stats(&pipe, child.id()) {
+            Ok(stats) => {
+                let now = Instant::now();
+                if let Some((then, old)) = &previous {
+                    let seconds = now.duration_since(*then).as_secs_f64().max(0.2);
+                    snap.down_rate = stats.down_total.saturating_sub(old.down_total) as f64 / seconds;
+                    snap.up_rate = stats.up_total.saturating_sub(old.up_total) as f64 / seconds;
+                }
+                previous = Some((now, stats.clone()));
+                snap.stats = stats;
+                snap.controller = "ok";
+            }
+            Err(_) => { snap.controller = "unreachable"; snap.down_rate = 0.0; snap.up_rate = 0.0; previous = None; }
+        }
         match (&fault, route_ok) {
             (Some(text), _) => { snap.state = "error"; snap.detail = text.clone(); }
             (None, false) => { snap.state = "route-down"; snap.detail = format!("the route {} is not answering; everything outside the tunnel stays blocked", shared.route.map(|a| a.to_string()).unwrap_or_default()); }
@@ -216,9 +244,8 @@ pub fn run(stop: &AtomicBool) -> Result<(), String> {
     let settings = load()?;
     fs::create_dir_all(CORE_DIR).map_err(|e| format!("core folder: {e}"))?;
     set_folder_rights(CORE_DIR, CORE_RIGHTS)?;
-    let config = settings::build_config(&settings, INSTALL_DIR);
     let engine = wfp::Engine::open(false)?;
-    let shared = Shared { stop, settings: &settings, config: &config, engine: &engine, route: local_route(&settings) };
+    let shared = Shared { stop, settings: &settings, engine: &engine, route: local_route(&settings) };
     let mut snap = Snapshot::new();
     snap.route = settings.route.clone();
     let (mut attempt, mut ruled) = (0usize, false);
@@ -226,7 +253,8 @@ pub fn run(stop: &AtomicBool) -> Result<(), String> {
     while !stop.load(Ordering::SeqCst) {
         let started = Instant::now();
         once(&shared, &mut snap, &mut ruled);
-        snap.core_pid = 0; snap.adapter = false;
+        snap.core_pid = 0; snap.adapter = false; snap.controller = "none"; snap.down_rate = 0.0; snap.up_rate = 0.0;
+        snap.stats = controller::Stats::default();
         if stop.load(Ordering::SeqCst) { break; }
         if snap.state != "error" && snap.state != "route-down" { snap.state = if ruled { "core-down" } else { "starting" }; }
         snap.write();                       // before the pause, so the old state is never repeated

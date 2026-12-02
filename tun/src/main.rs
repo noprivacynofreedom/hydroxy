@@ -9,6 +9,7 @@
 
 mod admin;
 mod common;
+mod controller;
 mod runner;
 mod service;
 mod settings;

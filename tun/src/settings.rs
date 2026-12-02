@@ -162,8 +162,9 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, String> {
     Ok(Settings { route, servers, direct_programs, home_cidrs })
 }
 
-/// The core's settings. `dir` is the install folder; the core, key files and config live inside it.
-pub fn build_config(settings: &Settings, dir: &str) -> Value {
+/// The core's settings. `dir` is the install folder; the core, key files and config live inside it. `pipe` is the
+/// private controller pipe (system account only); there is never a TCP controller.
+pub fn build_config(settings: &Settings, dir: &str, pipe: &str) -> Value {
     let core = format!("{dir}\\mihomo.exe");
     let mut proxies = Vec::new();
     for server in &settings.servers {
@@ -184,7 +185,7 @@ pub fn build_config(settings: &Settings, dir: &str) -> Value {
     rules.push(format!("MATCH,{}", settings.route));
     let lookup = vec![format!("{LOOKUP}#{}", settings.route)];
     json!({
-        "mode": "rule", "log-level": "warning", "ipv6": false,
+        "mode": "rule", "log-level": "warning", "ipv6": false, "external-controller-pipe": pipe,
         "tun": {"enable": true, "stack": "gvisor", "device": DEVICE, "auto-route": true, "auto-detect-interface": true,
                 "strict-route": true, "dns-hijack": ["any:53", "tcp://any:53"], "route-exclude-address": settings.home_cidrs},
         "dns": {"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
@@ -199,6 +200,7 @@ mod tests {
     use super::*;
 
     const DIR: &str = r"C:\Program Files\Droxy";
+    const PIPE: &str = r"\\.\pipe\droxy-tun-test";
 
     fn sample() -> Value {
         json!({"version": 1, "route": "PI-WARP",
@@ -209,7 +211,7 @@ mod tests {
 
     #[test]
     fn the_tunnel_adapter_and_its_core_settings() {
-        let config = build_config(&load(&sample()).unwrap(), DIR);
+        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
         let tun = &config["tun"];
         assert_eq!((tun["enable"].as_bool(), tun["stack"].as_str(), tun["device"].as_str()), (Some(true), Some("gvisor"), Some("Droxy")));
         assert!(tun["auto-route"] == true && tun["strict-route"] == true && tun["auto-detect-interface"] == true);
@@ -219,17 +221,18 @@ mod tests {
 
     #[test]
     fn nothing_listens() {
-        let config = build_config(&load(&sample()).unwrap(), DIR);
+        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
         for key in ["mixed-port", "port", "socks-port", "redir-port", "tproxy-port", "listeners", "tunnels",
-                    "external-controller", "external-controller-pipe", "external-controller-unix", "external-controller-tls", "external-ui"] {
+                    "external-controller", "external-controller-unix", "external-controller-tls", "external-ui"] {
             assert!(config.get(key).is_none(), "{key}");
         }
         assert!(config["dns"].get("listen").is_none());
+        assert_eq!(config["external-controller-pipe"], json!(PIPE));    // a pipe for the system account, not a port
     }
 
     #[test]
     fn names_go_only_through_the_route_and_udp_is_refused() {
-        let config = build_config(&load(&sample()).unwrap(), DIR);
+        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
         for key in ["nameserver", "default-nameserver", "proxy-server-nameserver"] {
             assert_eq!(config["dns"][key], json!(["https://1.1.1.1/dns-query#PI-WARP"]));
         }
@@ -242,7 +245,7 @@ mod tests {
     fn direct_programs_come_right_after_the_core() {
         let mut value = sample();
         value["direct_programs"] = json!([r"C:\Apps\game.exe"]);
-        let rules = build_config(&load(&value).unwrap(), DIR)["rules"].clone();
+        let rules = build_config(&load(&value).unwrap(), DIR, PIPE)["rules"].clone();
         assert_eq!(rules[1], json!(r"PROCESS-PATH,C:\Apps\game.exe,DIRECT"));
     }
 
@@ -253,7 +256,7 @@ mod tests {
             {"name": "PI-DIRECT", "type": "ssh", "server": "192.168.1.5", "port": 22, "username": "pi",
              "private_key_file": "pi.key", "host_key": ["ssh-ed25519 AAAAC3Nz"]},
             {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": 1081, "dialer": "PI-DIRECT"}]);
-        let config = build_config(&load(&value).unwrap(), DIR);
+        let config = build_config(&load(&value).unwrap(), DIR, PIPE);
         assert_eq!(config["proxies"][0]["private-key"], json!(r"C:\Program Files\Droxy\core\keys\pi.key"));
         assert_eq!(config["proxies"][0]["host-key"], json!(["ssh-ed25519 AAAAC3Nz"]));
         assert_eq!(config["proxies"][1]["dialer-proxy"], json!("PI-DIRECT"));

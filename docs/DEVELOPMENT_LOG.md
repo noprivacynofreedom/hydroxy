@@ -1,0 +1,53 @@
+# Development log
+
+Droxy, 1 to 2 December 2026. No personal identifiers or addresses of the owner are recorded here.
+
+## Starting point
+Droxy: a stdlib-only Python tkinter app running the mihomo core, with a live map, route editor, VPN control and
+diagnostics. Task given: harden the app (localhost only, per-run random token for actions, validate inputs, never log
+secrets, no shell string building, least privilege). Rules: nothing changes Clash, Windows services or the Pi without
+confirmation; no hiding from investigators; no plain-text router admin credentials.
+
+## Decisions
+- **TUN first**, then independence from Clash Verge, then traffic record and bypass watch.
+- **Own TUN service, no world-reachable endpoint.** Chosen design: a native Rust LocalSystem service, because test 1
+  showed an elevated .NET process loads user-chosen code (FAIL).
+- **Blocking, not hoping.** Windows Filtering Platform rules in one atomic transaction, not persistent: a restart clears
+  them. Tested on the owner's PC (test 4).
+- **Turning TUN off and Direct need the Windows prompt.** Service rights give the owner only start and read.
+
+## Work done
+1. **Experiments** (`experiments/tun`): test 1 FAIL (elevated .NET), test 4 steps 1 to 5 PASS (block rules, no leak,
+   unblock), trial PASS (TUN through the Pi tunnel). Restart check skipped.
+2. **Settings and config:** fixed-field parsing, strict validation, config builder with no listening port, DNS only via
+   the route, UDP refused.
+3. **Service** (`tun/`): install, apply, stop, unblock, uninstall; LocalSystem service with limited service rights;
+   status file the app reads (fresh within 3 s); core in a job object; rule re-verify every 5 s; backoff.
+4. **Droxy side:** TUN button, problem-state dialogs, TUN map, exit address as IPv4, "blocked by TUN" label.
+5. **Install on owner's PC and verified:** state On, 22 rules counted, route works with no system proxy, fake-IP DNS,
+   direct sockets bound to the real adapter blocked, UDP DNS answered by the tunnel.
+6. **Live connection numbers:** system-only controller pipe, counts and speeds only, nothing about sites.
+7. **Code review of the pipe code and fixes:** bad chunked replies can no longer crash the service; random pipe name
+   (128 bits); only our own core process may answer; fake servers cannot act as the system account; stuck reads clear.
+8. **Tests:** 480 Python tests pass (9 skipped, by design); 13 Rust tests pass.
+9. **Security audit (local, this PC):** see below.
+
+## Audit notes (2 December 2026)
+- Python tests: all pass.
+- Repo scan: no usernames, emails, keys or public addresses in tracked files. Local-only files (`config.json`,
+  `data/`) are git-ignored. Example addresses in tests are documentation ranges.
+- Listening ports on the PC: Droxy's own ports are loopback only. Standard Windows ports (135, 445, 139 and others)
+  are open on the network as normal for Windows. **One unexplained item:** UDP port 53 listens on all interfaces,
+  owned by an unidentified process. A permission check blocked looking up which program, so the owner should check
+  it in Task Manager (Details, by PID) before relying on "no entry points".
+- Not audited yet: the Pi (needs the audit output from the owner), the router DNS leak, long runs, sleep and restart.
+
+## Errors met and how they were fixed
+- Windows error 1307 (owner SYSTEM) on install: use owner Administrators.
+- Install waited for Enter in a non-interactive shell: pause only on a terminal.
+- Locked installer file: new file name.
+- Existing tests failed once the real service ran: tests now patch the state reader.
+- Several permission-check denials: stopped and reported each time, never worked around.
+
+## Not done
+See [TASK_BOARD.md](TASK_BOARD.md).

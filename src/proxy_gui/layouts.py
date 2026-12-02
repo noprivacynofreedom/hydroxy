@@ -133,6 +133,13 @@ def live(layout: str, running: bool, state, hops: list[str], tags: dict, droxy_i
     return [pc, *servers, net], links
 
 
+def _rate(value: float) -> str:
+    for unit, size in (("MB/s", 1e6), ("KB/s", 1e3)):
+        if value >= size:
+            return f"{value / size:.1f} {unit}"
+    return f"{value:.0f} B/s"
+
+
 def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[Link]]:
     """Droxy's TUN service as it is: every program, the tunnel adapter, the service's core, the route, the
     internet. Colours follow the service's own state. No traffic numbers: Droxy does not see the TUN core's
@@ -142,10 +149,13 @@ def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[L
     mid = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "off")
     far = {"on": "ok", "starting": "unknown", "route-down": "bad"}.get(state, "off")
     names = hops or ["Route"]
+    counted = "down_rate" in tun                  # the service's own counters answered
+    down, up, active = tun.get("down_rate", 0.0), tun.get("up_rate", 0.0), int(tun.get("active", 0))
+    note = (f"{active} open · {_rate(down)} down · {_rate(up)} up" if counted else "no live numbers")
     value = {"on": "on", "starting": "starting", "route-down": "on", "core-down": "core down",
              "error": "problem", "unknown": "not sure"}.get(state, "")
     nodes = [Node("pc", "pc", "All programs", "", "ok"),
-             Node("tun", "tun", "TUN adapter", value, top, note="no live numbers yet"),
+             Node("tun", "tun", "TUN adapter", value, top, note=note),
              Node("core", "core", "Droxy TUN", "blocking on" if state in ("on", "route-down") else "", mid),
              *[Node(f"hop{i}", "hop", name, "", far) for i, name in enumerate(names)],
              Node("net", "net", "Internet", "", far if state != "route-down" else "off")]
@@ -156,13 +166,14 @@ def tun_live(tun: dict, hops: list[str], tags: dict) -> tuple[list[Node], list[L
     second = {"on": ("BLOCKING ON\nthe rest is blocked", "local"),
               "starting": ("STARTING\nrules not set yet", "unknown"),
               "route-down": ("BLOCKING ON\nthe rest is blocked", "local")}.get(state, ("", ""))
-    links = [Link("pc", "tun", "proxy", top, tag=first[0], tag_state=first[1],
+    flow = (down, up, active) if state == "on" and counted else (0.0, 0.0, 0)
+    links = [Link("pc", "tun", "proxy", top, *flow, tag=first[0], tag_state=first[1],
                   lock="local" if first[1] == "local" else ""),
-             Link("tun", "core", "proxy", mid, tag=second[0], tag_state=second[1],
+             Link("tun", "core", "proxy", mid, *flow, tag=second[0], tag_state=second[1],
                   lock="local" if second[1] == "local" else "")]
     keys = ["core", *[f"hop{i}" for i in range(len(names))], "net"]
     for index, (a, b) in enumerate(zip(keys, keys[1:])):
-        link = Link(a, b, "proxy", "off" if state == "route-down" and index else far)    # past the break: unproven
+        link = Link(a, b, "proxy", "off" if state == "route-down" and index else far, *flow)    # past the break: unproven
         which = "first" if index == 0 else ("exit" if index == len(keys) - 2 else "")
         if state == "on" and which in tags:
             # Only the first line fits between five shapes; home.py lists the full words under the map.

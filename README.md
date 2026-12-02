@@ -11,6 +11,8 @@ It needs Python 3.12 with tkinter, and `verge-mihomo.exe` from Clash Verge. No o
 
 - Layout of this folder: [repo_map.md](repo_map.md)
 - How it is built and wired: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- How to use it, what to do when it breaks: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- What was done and what is next: [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md), [docs/TASK_BOARD.md](docs/TASK_BOARD.md)
 
 ## Everyday use
 

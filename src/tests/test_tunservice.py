@@ -55,6 +55,15 @@ class StateTests(unittest.TestCase):
         path.write_text(json.dumps({"state": "on", "time": "soon"}), encoding="utf-8")
         self.assertEqual(self.state(path)["state"], "unknown")
 
+    def test_numbers_are_passed_on_only_when_the_counters_answered(self):
+        counted = self.state(snapshot(self.dir.name, time=999.5, controller="ok", active=4, down_rate=1500.0,
+                                      up_rate=0.0, down_total=9, up_total=3, tcp=3, udp=1))
+        self.assertEqual((counted["active"], counted["down_rate"], counted["udp"]), (4, 1500.0, 1))
+        silent = self.state(snapshot(self.dir.name, time=999.5, controller="unreachable", active=4, down_rate=1500.0))
+        self.assertNotIn("down_rate", silent)
+        junk = self.state(snapshot(self.dir.name, time=999.5, controller="ok", active="many", down_rate=-5, up_rate=True))
+        self.assertTrue(all(key not in junk for key in ("active", "down_rate", "up_rate")))
+
     def test_a_time_in_the_future_is_never_fresh(self):
         self.assertEqual(self.state(snapshot(self.dir.name, time=5000.0))["state"], "unknown")
 

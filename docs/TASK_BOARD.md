@@ -1,0 +1,35 @@
+# Task board
+
+Updated 2 December 2026.
+
+## Done
+- [x] TUN design, experiments, and tests (test 1 FAIL, test 4 PASS, trial PASS)
+- [x] Own TUN service in Rust: install, apply, stop, unblock, uninstall
+- [x] Installed on the owner's PC and confirmed working
+- [x] TUN map, TUN button, problem dialogs, "blocked by TUN" label
+- [x] Exit address shown as IPv4
+- [x] Live connection numbers (built, reviewed, fixes applied, tested)
+- [x] Review findings fixed (crash on bad reply, pipe squatting, stuck reads)
+- [x] User guide, development log, task board
+- [x] Repo scan for personal identifiers (clean)
+
+## Next (in order)
+- [ ] **Owner:** reinstall the new service (`manage.ps1 -Action uninstall`, then `manage.ps1`, check code `F5B4E269...`),
+      then check the map shows live numbers
+- [ ] **Owner:** find which program owns UDP port 53 on all interfaces (Task Manager, Details, PID 4108 at audit
+      time) and report back
+- [ ] **Pi audit:** owner runs Step 1 audit commands and sends the output
+- [ ] **Pi hardening:** SSH key-only, fail2ban, unattended upgrades, LAN-only firewall (with rollback timer)
+- [ ] **WireGuard PC to Pi:** server key on the Pi; PC key made by the service; new `wg-droxy` interface; LAN-only
+      port 51820; UDP then works; Shadowsocks as a second route
+- [ ] **Pi egress encrypted end to end:** prove with a capture that the Pi's router-side traffic is unreadable
+- [ ] Core's own SSH link or WireGuard link (no local port for other programs)
+- [ ] Live route switching between approved routes
+- [ ] IPv6 (this PC has none; blocked consistently)
+- [ ] Router DNS leak test; long run; sleep and restart tests
+- [ ] Independence from Clash Verge (own copy of the core), then uninstall Clash Verge after a checklist
+- [ ] Traffic record and bypass watch (designs approved)
+- [ ] Free hosted exit server (e.g. a free cloud VM running WireGuard) and a paid VPN route later
+- [ ] Wireshark capture viewer (design stage)
+- [ ] Encryption status panel
+- [ ] Screenshots in the user guide (owner adds)
