@@ -248,6 +248,10 @@ class HomeView:
         label(head, "Live map", FG, BOLD).pack(side="left")
         self.motion_btn = Switch(head, self.toggle_motion, label_w=130)
         self.motion_btn.pack(side="right")
+        self.editing = False
+        self.edit_sw = Switch(head, self.toggle_editing, label_w=190)
+        self.edit_sw.pack(side="right", padx=(0, 18))
+        self.edit_sw.set("off", "EDIT ROUTE ON MAP")
         self._controls(card)
         self._view_picker(card)
         self.scene = scene.SceneView(card)
@@ -482,6 +486,33 @@ class HomeView:
             item = c.create_text(x + 21, 9, text=text, anchor="w", fill=MUTED, font=SMALL)
             x = c.bbox(item)[2] + 14
         c.configure(width=x)
+
+    def toggle_editing(self):
+        """The topology view: every machine is drawn, grey or lit, and a click on the Pi, Cloudflare WARP or the VPN sets the route."""
+        self.editing = not self.editing
+        self.edit_sw.set("on" if self.editing else "off", "EDITING: CLICK A MACHINE" if self.editing else "EDIT ROUTE ON MAP")
+        self.refresh()
+
+    def _route_for(self, key: str) -> str:
+        """The route a click on this machine asks for, from what the route uses now."""
+        pi, warp = layouts.ROUTE_PARTS.get((self.app.live.route or "").upper(), (False, False))
+        if key == "pi":
+            return "DIRECT" if pi else "PI-DIRECT"
+        return "PI-DIRECT" if warp else "PI-WARP"       # WARP lives on the Pi, so turning it on brings the Pi
+
+    def map_click(self, key) -> None:
+        if not self.editing or not key:
+            return
+        if key == "vpn":
+            self.toggle_mullvad()
+            return
+        if key in ("pi", "warp"):
+            live = self.app.live
+            wanted = self._route_for(key)
+            if wanted not in live.proxies.get(live.group, {}).get("all", []):
+                messagebox.showinfo("Doxy", f"There is no route named {wanted} in this setup yet.")
+                return
+            self.choose(wanted)
 
     def toggle_motion(self):
         self.app.set_map_option("animate", not self.app.map_animate)
@@ -1313,8 +1344,11 @@ class HomeView:
         nodes, links = layouts.unified(
             running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(),
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
-            programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden")
-        self.preview_note.configure(text="")
+            programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
+            show_all=self.editing)
+        self.scene.on_node = self.map_click
+        self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
+                                    if self.editing else "")
         self._show_scene(nodes, links)
         self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
         self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"

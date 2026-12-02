@@ -1,4 +1,5 @@
 """Colours, fonts and the two widget helpers shared by the window and its editor."""
+import math
 import tkinter as tk
 
 BG = "#0D0D0D"
@@ -33,6 +34,51 @@ def button(parent, text, command, primary=False, bg=None):
     return btn
 
 
+def _mix(top: str, under: str, cover: float) -> str:
+    a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (top, under))
+    return "#%02x%02x%02x" % tuple(round(x * cover + y * (1 - cover)) for x, y in zip(a, b))
+
+
+def _edge(distance: float) -> float:
+    """How much of a pixel is inside a shape, given its signed distance to the edge (negative = inside)."""
+    return min(1.0, max(0.0, 0.5 - distance))
+
+
+def _picture(width: int, height: int, colour_at) -> tk.PhotoImage:
+    image = tk.PhotoImage(width=width, height=height)
+    image.put("{" + "} {".join(
+        " ".join(colour_at(x + 0.5, y + 0.5) for x in range(width)) for y in range(height)) + "}")
+    return image
+
+
+def _pill(w: int, h: int, on: bool, colour: str, knob: str, bg: str) -> tk.PhotoImage:
+    """A smooth on/off switch drawn pixel by pixel with soft edges, at the size the screen needs."""
+    r, gap = h / 2, max(2.0, h * 0.125)
+    kr = r - gap
+    kx = w - r if on else r
+
+    def at(x: float, y: float) -> str:
+        dx = max(r - x, 0.0, x - (w - r))
+        body = _edge(math.hypot(dx, y - r) - r)
+        out = _mix(colour, bg, body)
+        k = _edge(math.hypot(x - kx, y - r) - kr)
+        return _mix(knob, out, k) if k else out
+    return _picture(w, h, at)
+
+
+def _ring(size: int, start: int, colour: str, bg: str) -> tk.PhotoImage:
+    """Two soft arcs turning round: the 'working on it' circle."""
+    c, r, thick = size / 2, size / 2 - size * 0.12, max(2.0, size * 0.14)
+
+    def at(x: float, y: float) -> str:
+        d = abs(math.hypot(x - c, y - c) - r) - thick / 2
+        angle = (math.degrees(math.atan2(c - y, x - c)) - start) % 360
+        if angle < 110 or 180 <= angle < 290:
+            return _mix(colour, bg, _edge(d))
+        return bg
+    return _picture(size, size, at)
+
+
 class Switch(tk.Canvas):
     """An on/off switch that shows what the backend really reports. States: off, on, starting, stopping, bad.
     While starting or stopping it shows a spinner and ignores clicks. set() only changes what is drawn."""
@@ -42,7 +88,8 @@ class Switch(tk.Canvas):
 
     def __init__(self, parent, command, bg=CARD, label_w=104):
         super().__init__(parent, width=self.W + label_w, height=self.H + 6, bg=bg, highlightthickness=0, cursor="hand2")
-        self._command = command
+        self._command, self._bg, self._label_w = command, bg, label_w
+        self._made_for, self._images = 0.0, {}
         self.state, self.words, self._spin, self._job = "off", "", 0, None
         self.bind("<Button-1>", self._clicked)
         self._draw()
@@ -70,24 +117,37 @@ class Switch(tk.Canvas):
             self._draw()
             self._job = self.after(90, self._tick)
 
+    def _scale(self) -> float:
+        try:
+            return max(1.0, self.winfo_fpixels("1i") / 96.0)   # follows the screen's own scaling, so it stays sharp
+        except tk.TclError:
+            return 1.0
+
     def _draw(self) -> None:
         self.delete("all")
+        s = self._scale()
+        if s != self._made_for:
+            self._made_for, self._images = s, {}
+            self.configure(width=int((self.W + self._label_w) * s), height=int((self.H + 6) * s))
         colour = self.COLOURS.get(self.state, BAD)
-        x0, y0, x1, y1 = 2, 3, self.W + 2, self.H + 3
-        self.create_oval(x0, y0, y0 + self.H, y1, fill=colour, outline=colour)
-        self.create_oval(x1 - self.H, y0, x1, y1, fill=colour, outline=colour)
-        self.create_rectangle(x0 + self.H / 2, y0, x1 - self.H / 2, y1, fill=colour, outline=colour)
         on = self.state in ("on", "starting")                  # the knob leans the way it is going
-        kx = x1 - self.H + 3 if on else x0 + 3
-        self.create_oval(kx, y0 + 3, kx + self.H - 6, y1 - 3, fill="#0D0D0D" if self.state == "off" else FG, outline="")
+        key = (on, colour, self.state == "off")
+        if key not in self._images:
+            knob = "#0D0D0D" if self.state == "off" else FG
+            self._images[key] = _pill(round(self.W * s), round(self.H * s), on, colour, knob, self._bg)
+        x0, y0 = 2 * s, 3 * s
+        self.create_image(x0, y0, image=self._images[key], anchor="nw")
+        mid = y0 + self.H * s / 2
+        x1 = x0 + self.W * s
         if self.state in ("starting", "stopping"):
-            cx, cy = x1 + 16, (y0 + y1) / 2
-            self.create_arc(cx - 8, cy - 8, cx + 8, cy + 8, start=self._spin, extent=110, style="arc", outline=WARN, width=3)
-            self.create_arc(cx - 8, cy - 8, cx + 8, cy + 8, start=self._spin + 180, extent=110, style="arc", outline=WARN, width=3)
-            tx = cx + 14
+            frame = (self._spin // 30) % 12
+            if ("spin", frame) not in self._images:
+                self._images[("spin", frame)] = _ring(round(18 * s), frame * 30, WARN, self._bg)
+            self.create_image(x1 + 8 * s, mid, image=self._images[("spin", frame)], anchor="w")
+            tx = x1 + 34 * s
         else:
-            tx = x1 + 10
-        self.create_text(tx, (y0 + y1) / 2, text=self.words, anchor="w", fill=colour if self.state != "off" else MUTED, font=BOLD)
+            tx = x1 + 10 * s
+        self.create_text(tx, mid, text=self.words, anchor="w", fill=colour if self.state != "off" else MUTED, font=BOLD)
 
     def invoke(self):
         self._clicked()

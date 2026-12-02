@@ -173,7 +173,7 @@ class DashboardTests(test_startup.WindowBase):
                     mock.patch.object(self.win, "state", return_value="normal"), \
                     mock.patch.object(home, "poll"), mock.patch.object(self.win, "after"):
                 self.win._live_tick()   # the once-a-second tick reads the switch itself
-            self.assertEqual(self.map_link("pc", "net") is not None, bypass, state)
+            self.assertEqual(self.map_link("pc", "core") is None, bypass, state)   # straight out: Doxy is not on the map
 
     def test_the_top_status_says_when_this_pc_is_not_using_droxy(self):
         self.snapshot()

@@ -171,34 +171,33 @@ class OneMapTests(unittest.TestCase):
         nodes, links = one(**kw)
         return [n.key for n in nodes if n.status != "off"], [(k.a, k.b) for k in links if k.status != "off"]
 
-    def test_the_order_never_changes(self):
-        for kw in ({}, {"vpn": True}, {"tun": tun("on"), "hops": ["PI-WARP"]}):
-            self.assertEqual([n.key for n in one(**kw)[0]], ["pc", "core", "pi", "warp", "vpn", "net"])
+    def test_the_order_never_changes_and_only_connected_stops_are_drawn(self):
+        for kw, keys in (({}, ["pc", "net"]), ({"vpn": True}, ["pc", "vpn", "net"]),
+                         ({"tun": tun("on"), "hops": ["PI-WARP"]}, ["pc", "core", "pi", "warp", "net"]),
+                         ({"tun": tun("on"), "hops": ["PI-WARP"], "vpn": True}, ["pc", "core", "pi", "warp", "vpn", "net"])):
+            self.assertEqual([n.key for n in one(**kw)[0]], keys)
 
-    def test_tun_through_the_pi_and_warp_lights_that_path_only(self):
-        nodes, links = self.lit({"tun": tun("on"), "hops": ["PI-WARP"], "vpn": True})
-        self.assertEqual(nodes, ["pc", "core", "pi", "warp", "vpn", "net"][:3] + ["warp", "vpn", "net"][0:0] + ["warp", "vpn", "net"])
-        self.assertIn(("warp", "net"), links)
-        self.assertNotIn(("vpn", "net"), links)      # the VPN is connected but this traffic does not go through it
+    def test_every_line_joins_two_neighbours_and_the_ones_it_passes_say_skipped(self):
+        nodes, links = one(tun=tun("on"), hops=["PI-WARP"], vpn=True)
+        by = {(k.a, k.b): k for k in links}
+        self.assertEqual(list(by), [("pc", "core"), ("core", "pi"), ("pi", "warp"), ("warp", "vpn"), ("vpn", "net")])
+        self.assertEqual(by[("warp", "vpn")].tag, "SKIPPED")      # connected, but this traffic does not use the VPN
 
-    def test_pi_without_warp_lights_the_pi_and_greys_warp(self):
-        nodes, links = self.lit({"tun": tun("on"), "hops": ["PI-DIRECT"]})
-        self.assertIn("pi", nodes)
-        self.assertNotIn("warp", nodes)
-        self.assertIn(("pi", "net"), links)
+    def test_pi_without_warp_draws_the_pi_only(self):
+        nodes, links = one(tun=tun("on"), hops=["PI-DIRECT"])
+        self.assertEqual([n.key for n in nodes], ["pc", "core", "pi", "net"])
+        self.assertTrue(all(k.status == "ok" for k in links))
 
-    def test_vpn_only_greys_doxy_and_the_pi_and_says_disconnected(self):
+    def test_vpn_only_draws_this_pc_the_vpn_and_the_internet(self):
         nodes, links = one(vpn=True, running=False)
         by = {n.key: n for n in nodes}
-        for key in ("core", "pi", "warp"):
-            self.assertEqual((by[key].status, by[key].value), ("off", "disconnected"))
         self.assertEqual((by["vpn"].status, by["vpn"].value), ("ok", "connected"))
-        self.assertIn(("pc", "vpn"), [(k.a, k.b) for k in links if k.status == "ok"])
+        self.assertEqual([(k.a, k.b) for k in links], [("pc", "vpn"), ("vpn", "net")])
 
-    def test_nothing_connected_is_one_unprotected_line_and_four_grey_icons(self):
+    def test_nothing_connected_is_one_unprotected_line(self):
         nodes, links = one(running=False)
-        self.assertEqual([n.status for n in nodes if n.key in ("core", "pi", "warp", "vpn")], ["off"] * 4)
-        self.assertEqual([(k.a, k.b) for k in links if k.status == "ok"], [("pc", "net")])
+        self.assertEqual([(k.a, k.b) for k in links], [("pc", "net")])
+        self.assertTrue(links[0].tag.startswith("NOT PROTECTED"))
 
     def test_traffic_numbers_travel_on_the_lit_lines_only(self):
         counted = dict(tun("on"), down_rate=2000.0, up_rate=30.0, active=7)
@@ -222,6 +221,46 @@ class OneMapTests(unittest.TestCase):
         self.assertEqual([n.title for n in nodes[2:4]], ["EU-1", "US-2"])
         self.assertEqual({k.status for k in links if (k.a, k.b) in (("core", "hop0"), ("hop0", "hop1"), ("hop1", "net"))}, {"ok"})
         self.assertEqual([n for n in nodes if n.key == "vpn"][0].value, "multihop")
+
+
+class TopologyTests(unittest.TestCase):
+    def test_the_topology_view_draws_every_machine_grey_ones_included(self):
+        nodes, links = one(show_all=True)
+        self.assertEqual([n.key for n in nodes], ["pc", "core", "pi", "warp", "vpn", "net"])
+        self.assertEqual(len(links), 5)          # one line between every neighbour
+
+
+class EditRouteTests(test_home.DashboardTests):
+    def test_clicking_the_pi_and_warp_sets_the_matching_route(self):
+        view = self.win.view
+        self.snapshot()
+        live = self.win.live
+        live.proxies = {"ROUTE": {"type": "Selector", "now": "DIRECT", "all": ["DIRECT", "PI-DIRECT", "PI-WARP"]}}
+        with mock.patch.object(view, "choose") as choose:
+            view.map_click("pi")
+            choose.assert_not_called()            # not editing: a click does nothing
+            view.toggle_editing()
+            view.map_click("pi")
+            choose.assert_called_with("PI-DIRECT")
+            live.proxies["ROUTE"]["now"] = "PI-DIRECT"
+            view.map_click("warp")
+            choose.assert_called_with("PI-WARP")
+            live.proxies["ROUTE"]["now"] = "PI-WARP"
+            view.map_click("warp")
+            choose.assert_called_with("PI-DIRECT")
+            view.map_click("pi")
+            choose.assert_called_with("DIRECT")
+        self.assertEqual(view.edit_sw.state, "on")
+
+    def test_a_click_near_a_machine_finds_it(self):
+        view = self.win.view
+        self.snapshot()
+        view.toggle_editing()
+        view._draw_scene()
+        self.win.update()
+        keys = {n.key for n in view.scene.nodes}
+        self.assertIn("pi", keys)
+        self.assertIsNone(view.scene.node_at(-500, -500))
 
 
 class OneMapFitTests(test_map_layout.LayoutTests):

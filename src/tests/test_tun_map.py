@@ -109,7 +109,7 @@ class TunWindowTests(test_home.DashboardTests):
         self.win.view.refresh()
         self.win.view._draw_scene()
         by = {n.key: n for n in self.win.view.scene.nodes}
-        self.assertEqual((by["core"].status, by["core"].value), ("off", "disconnected"))
+        self.assertNotIn("core", by)       # Doxy is off, so it is not on the live map
         self.assertEqual(self.win.view.tun_sw.state, "off")
 
 

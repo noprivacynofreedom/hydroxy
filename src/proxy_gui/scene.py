@@ -511,6 +511,8 @@ class SceneView(tk.Canvas):
         self.moving = True
         self._redraw_due = False
         self.on_eye = lambda: None          # the eye beside the VPN addresses was clicked
+        self.on_node = lambda key: None     # a machine on the map was clicked (used while the route is being edited)
+        self.bind("<Button-1>", lambda e: self.on_node(self.node_at(e.x, e.y)), add="+")
         self.flights = lambda: []           # Doxy's own requests on their way: (direction, 0..1)
         self._envelopes: list = []
         self._had_flights = False
@@ -603,6 +605,17 @@ class SceneView(tk.Canvas):
         height = HEIGHT   # the row keeps its size; the extra space for the VPN is added below it
         self._wh = (width, height)
         return width, height, fit(width, SIZE_FOR, self._row_count())[0]
+
+    def node_at(self, x: float, y: float, reach: float = 55.0):
+        """The key of the machine nearest a click, or None when the click is not near one."""
+        if not self.nodes:
+            return None
+        width, height, scale = self._size()
+        where = positions(self.nodes, fit(width, SIZE_FOR, self._row_count())[1])
+        found = [(math.hypot(px - x, py - y), n.key) for n in self.nodes
+                 for px, py, _ in [project(where[n.key], width, height, scale)]]
+        near = min(found, default=(reach + 1, None))
+        return near[1] if near[0] <= reach else None
 
     def _rebuild(self):
         if not self.nodes:

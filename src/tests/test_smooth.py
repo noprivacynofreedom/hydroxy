@@ -54,7 +54,7 @@ class NoRebuildTests(test_home.DashboardTests):
 class FixedViewTests(test_home.DashboardTests):
     def test_the_map_cannot_be_dragged_or_zoomed_and_the_wheel_scrolls_the_page(self):
         view = self.win.view.scene
-        for event in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>", "<MouseWheel>"):
+        for event in ("<B1-Motion>", "<ButtonRelease-1>", "<MouseWheel>"):
             self.assertEqual(view.bind(event), "", event)
         for gone in ("move_btn", "reset_btn", "move_help"):
             self.assertFalse(hasattr(self.win.view, gone), gone)

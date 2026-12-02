@@ -264,8 +264,9 @@ def _stops(hops: list[str]) -> list[tuple[str, str, str, bool]]:
 
 def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
             flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
-            eye: str = "") -> tuple[list[Node], list[Link]]:
-    """The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
+            eye: str = "", show_all: bool = False) -> tuple[list[Node], list[Link]]:
+    """show_all draws the whole network, grey stops included: the topology view where the route is set.
+    The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
     A line that skips grey stops is drawn above the row. Only what the checks prove is coloured as working."""
     state = tun.get("state", "")
@@ -299,6 +300,9 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     nodes.append(Node("vpn", "vpn", "VPN", said_vpn if vpn_on else "disconnected", "ok" if vpn_on else "off",
                       eye if vpn_on else "", row=True))
     nodes.append(Node("net", "net", "Internet", "", "ok"))
+    # the live map draws only what is connected right now; the whole network, grey parts included, is the topology view
+    if not show_all:
+        nodes = [n for n in nodes if n.status != "off" or n.key == "net"]
     order = [n.key for n in nodes]
     first = tags.get("first", ("", ""))
     exit_ = tags.get("exit", ("", ""))
@@ -349,8 +353,18 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
             links = [live_link("pc", "core", ("NO TUNNEL\neverything is blocked", "readable", ""), "bad")]
         used = {(k.a, k.b) for k in links}
         return nodes, links + [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in used]
-    pairs = list(zip(path, path[1:]))
-    links = [live_link(a, b, said_on.get((a, b), ("", "", ""))) for a, b in pairs]
+    # every line runs between two NEIGHBOURING stops, each with its own icon and words, like This PC > Doxy.
+    # A route that skips grey stops is cut into one piece per neighbour pair; the pieces after the first say what is skipped.
+    titles = {n.key: n.title for n in nodes}
+    pairs, links = [], []
+    for a, b in zip(path, path[1:]):
+        i, j = order.index(a), order.index(b)
+        for k in range(i, j):
+            pairs.append((order[k], order[k + 1]))
+            if k == j - 1:    # the piece that arrives at the next used stop carries the words about the whole step
+                links.append(live_link(order[k], order[k + 1], said_on.get((a, b), ("", "", ""))))
+            else:
+                links.append(live_link(order[k], order[k + 1], ("SKIPPED", "unknown", "")))
     covered = {p for p in pairs}
     links += [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in covered]
     return nodes, links
