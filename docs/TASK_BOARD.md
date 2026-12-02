@@ -36,6 +36,15 @@ Updated 2 December 2026.
 - [ ] Capture viewer (needs a packet-capture driver and administrator rights; design first)
 - [ ] **Pi, most urgent:** database reachable from any address; remote desktop without a password; no host
       firewall policy; relay agent secret on its command line; list the relay's public tunnels
+- [ ] **Program exceptions for TUN (requested 2 December 2026, plan agreed in chat):**
+      (1) pick programs with a file picker, plus a list of recent ones from open connections, full paths only;
+      (2) saved as requests in Doxy's data folder; (3) "Apply to TUN" writes a proposal and opens the service's own
+      apply step (Windows prompt, shows the difference, typed confirmation), which turns them into approved direct
+      programs; (4) the map draws a separate amber line from All programs to Internet, "N PROGRAMS SKIP THE TUNNEL",
+      with the names and what the provider can see; (5) the old name-based direct rules become these entries.
+      Open point: programs that follow the Windows proxy (Steam does) reach Doxy's own core, whose direct route is
+      blocked under TUN. Test first: with TUN on, turn the system proxy off and see whether Steam connects through
+      the tunnel. If it does, TUN on should offer to turn the system proxy off.
 - [ ] Traffic record and bypass watch (designs approved)
 - [ ] Free hosted exit server (e.g. a free cloud VM running WireGuard) and a paid VPN route later
 - [ ] Wireshark capture viewer (design stage)
