@@ -10,7 +10,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import routemap, routing, wireguard
+from . import hops, hopsui, routemap, routing, wireguard
 from .install import ICON_CHOICES
 from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
 
@@ -25,7 +25,11 @@ def stored_text(app) -> str:
         text = routing.setup_path(app.cfg).read_text(encoding="utf-8")
     except OSError:
         text = ""
-    return text + repr(((app.live.ip or {}).get("warp"), app.data.get("mullvad")))
+    try:
+        stamp = hops.path_of(app.cfg).stat().st_mtime_ns     # a change time, not the file: its keys stay out of this text
+    except OSError:
+        stamp = 0
+    return text + repr(((app.live.ip or {}).get("warp"), app.data.get("mullvad"), stamp))
 
 
 class RouteTab:
@@ -178,6 +182,7 @@ def _routing_view(app) -> None:
     _split_card(app, data)
     _guard_card(app, data)
     _servers_card(app, data)
+    hopsui.card(app)
     _chains_card(app, data)
     _rules_card(app, data)
 

@@ -1,0 +1,294 @@
+"""The hop chain manager: validation, sealed secrets, compile to the core, saved file, per-node test."""
+import base64
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from proxy_gui import hops, hoptest, routing
+
+KEY = base64.b64encode(bytes(range(32))).decode()
+KEY2 = base64.b64encode(bytes(range(1, 33))).decode()
+PSK = base64.b64encode(bytes(range(2, 34))).decode()
+SS_SECRET = "s3cret-ss-password-xyz"
+SOCKS_PASS = "hunter2-socks"
+
+
+def seal(text):
+    return "SEALED:" + base64.b64encode(text.encode()).decode()
+
+
+def unseal(text):
+    return base64.b64decode(text[7:]).decode()
+
+
+def ss(name="Oracle", **kw):
+    return {"name": name, "protocol": "shadowsocks", "server": "203.0.113.5", "port": 8388,
+            "cipher": "chacha20-ietf-poly1305", "key": SS_SECRET, "udp": True, **kw}
+
+
+def wg(name="Mullvad", **kw):
+    return {"name": name, "protocol": "wireguard", "server": "198.51.100.7", "port": 51820,
+            "private_key": KEY, "public_key": KEY2, "ip": "10.64.0.2", "dns": ["10.64.0.1"], **kw}
+
+
+def socks(name="Pi", **kw):
+    return {"name": name, "protocol": "socks5", "server": "192.168.1.69", "port": 1080, **kw}
+
+
+def build(*items):
+    data = hops.empty()
+    for item in items:
+        data = hops.put_hop(data, item, seal=seal)
+    return data
+
+
+class ModelTests(unittest.TestCase):
+    def test_defaults_mtu_1280_and_enabled(self):
+        h = build(ss())["hops"][0]
+        self.assertEqual((h["mtu"], h["enabled"], h["detour"]), (1280, True, ""))
+
+    def test_secrets_are_stored_sealed_never_plain(self):
+        text = json.dumps(build(ss(), wg(), socks(password=SOCKS_PASS, username="u")))
+        for secret in (SS_SECRET, KEY, SOCKS_PASS):
+            self.assertNotIn(secret, text)
+        self.assertIn("key_protected", text)
+
+    def test_bad_values_are_refused(self):
+        bad = [ss(name="DIRECT"), ss(name="a,b"), ss(server="bad host!"), ss(port=0), ss(port="80"),
+               ss(cipher="rc4"), ss(key=""), ss(mtu=100), ss(mtu=9999), ss(protocol="ftp"),
+               wg(private_key="nope"), wg(public_key=""), wg(ip="x"), wg(dns=["x"]), socks(password="p"),
+               {**ss(), "extra": 1}]
+        for item in bad:
+            with self.assertRaises(ValueError, msg=str(item)):
+                hops.put_hop(hops.empty(), item, seal=seal)
+
+    def test_errors_never_contain_the_secret(self):
+        with self.assertRaises(ValueError) as caught:
+            hops.put_hop(hops.empty(), wg(private_key=SS_SECRET), seal=seal)
+        self.assertNotIn(SS_SECRET, str(caught.exception))
+
+    def test_duplicate_names_refused(self):
+        with self.assertRaises(ValueError):
+            build(ss("A"), ss("a"))
+
+    def test_edit_keeps_old_secret_when_left_blank_and_follows_rename(self):
+        data = build(ss("A"), socks("B", detour="A"))
+        data = hops.put_hop(data, ss("A2", key=""), "A", seal=seal)
+        self.assertEqual(data["hops"][1]["detour"], "A2")
+        self.assertEqual(unseal(data["hops"][0]["key_protected"]), SS_SECRET)
+
+    def test_detour_rules(self):
+        for item in (socks(detour="Nope"), socks("A", detour="A")):
+            with self.assertRaises(ValueError):
+                hops.put_hop(build(ss()), item, seal=seal)
+        data = build(ss("A"), socks("B", detour="A"))
+        with self.assertRaises(ValueError):     # A through B would be a loop
+            hops.put_hop(data, ss("A", detour="B"), "A", seal=seal)
+
+    def test_remove_refused_while_another_hop_chains_through_it(self):
+        data = build(ss("A"), socks("B", detour="A"))
+        with self.assertRaises(ValueError):
+            hops.remove_hop(data, "A")
+        self.assertEqual([h["name"] for h in hops.remove_hop(data, "B")["hops"]], ["A"])
+
+    def test_move_and_enable(self):
+        data = build(ss("A"), socks("B"), socks("C", port=1081))
+        self.assertEqual([h["name"] for h in hops.move_hop(data, "C", -1)["hops"]], ["A", "C", "B"])
+        self.assertEqual([h["name"] for h in hops.move_hop(data, "A", -1)["hops"]], ["A", "B", "C"])
+        self.assertFalse(hops.set_enabled(data, "B", False)["hops"][1]["enabled"])
+
+    def test_cannot_disable_a_hop_something_enabled_chains_through(self):
+        data = build(ss("A"), socks("B", detour="A"))
+        with self.assertRaises(ValueError):
+            hops.set_enabled(data, "A", False)
+
+    def test_chain_names_run_from_the_pc_outward(self):
+        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
+        self.assertEqual(hops.chain_names(data, "Pi"), ["Pi"])
+        self.assertEqual(hops.chain_names(data, "Gone"), [])
+
+
+class CompileTests(unittest.TestCase):
+    def test_each_protocol_and_the_detour(self):
+        data = build(socks("Pi", username="me", password=SOCKS_PASS), ss("Oracle", detour="Pi"),
+                     wg("Mullvad", detour="Oracle", mtu=1280),
+                     {"name": "Box", "protocol": "ssh", "server": "example.com", "port": 22, "username": "root",
+                      "password": "pw-ssh"})
+        out = {p["name"]: p for p in hops.compile_proxies(data, unseal)}
+        self.assertEqual(out["Pi"], {"name": "Pi", "type": "socks5", "server": "192.168.1.69", "port": 1080,
+                                     "username": "me", "password": SOCKS_PASS, "udp": True})
+        self.assertEqual((out["Oracle"]["type"], out["Oracle"]["cipher"], out["Oracle"]["password"],
+                          out["Oracle"]["udp"], out["Oracle"]["dialer-proxy"]),
+                         ("ss", "chacha20-ietf-poly1305", SS_SECRET, True, "Pi"))
+        w = out["Mullvad"]
+        self.assertEqual((w["type"], w["private-key"], w["public-key"], w["ip"], w["mtu"], w["dialer-proxy"]),
+                         ("wireguard", KEY, KEY2, "10.64.0.2", 1280, "Oracle"))
+        self.assertEqual(w["dns"], ["10.64.0.1"])
+        self.assertEqual((out["Box"]["type"], out["Box"]["username"], out["Box"]["password"]), ("ssh", "root", "pw-ssh"))
+        self.assertNotIn("dialer-proxy", out["Pi"])
+
+    def test_wireguard_preshared_key_is_sealed_checked_kept_and_compiled(self):
+        data = build(wg("Pi", preshared_key=PSK))
+        self.assertNotIn(PSK, json.dumps(data))
+        self.assertEqual(hops.compile_proxies(data, unseal)[0]["pre-shared-key"], PSK)
+        kept = hops.put_hop(data, wg("Pi", private_key="", preshared_key=""), "Pi", seal=seal)
+        self.assertEqual(hops.compile_proxies(kept, unseal)[0]["pre-shared-key"], PSK)
+        with self.assertRaises(ValueError):
+            build(wg("Pi", preshared_key="nope"))
+        self.assertNotIn("pre-shared-key", hops.compile_proxies(build(wg()), unseal)[0])
+
+    def test_switched_off_hops_are_left_out(self):
+        data = hops.set_enabled(build(ss("A"), socks("B")), "B", False)
+        self.assertEqual([p["name"] for p in hops.compile_proxies(data, unseal)], ["A"])
+
+    def test_core_config_lists_the_hops_and_the_chosen_one_first(self):
+        setup = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
+                 "chains": [], "active": "PI-DIRECT", "direct_rules": []}
+        data = build(ss("Oracle"), wg("Mullvad", detour="Oracle"))
+        data["active"] = "Mullvad"
+        config = json.loads(routing.build_core_config(setup, 7897, extra=hops.compile_proxies(data, unseal),
+                                                      active=data["active"]))
+        self.assertEqual([p["name"] for p in config["proxies"]], ["PI-DIRECT", "Oracle", "Mullvad"])
+        self.assertEqual(config["proxy-groups"][0]["proxies"][0], "Mullvad")
+        self.assertIn("Oracle", config["proxy-groups"][0]["proxies"])
+
+    def test_a_name_used_by_routing_json_is_refused(self):
+        setup = {"servers": [{"name": "Oracle", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
+                 "chains": [], "active": "Oracle", "direct_rules": []}
+        with self.assertRaises(ValueError):
+            routing.build_core_config(setup, 7897, extra=hops.compile_proxies(build(ss("Oracle")), unseal))
+
+
+class MapTests(unittest.TestCase):
+    def test_the_map_is_drawn_from_the_configured_hops_in_order(self):
+        from proxy_gui import layouts
+        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+        nodes, _ = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.chain_names(data, "Mullvad"),
+                                   vpn=None, tags={})
+        stops = [n.title for n in nodes if n.kind == "hop"]
+        self.assertEqual(stops, ["Pi", "Oracle", "Mullvad"])
+        self.assertNotIn(SS_SECRET + KEY, repr(nodes))
+
+
+class SafeTextTests(unittest.TestCase):
+    def test_describe_never_shows_a_secret(self):
+        data = build(ss(), wg(), socks(password=SOCKS_PASS, username="u"))
+        for h in data["hops"]:
+            text = hops.describe(h) + repr(hops.redacted(h))
+            for secret in (SS_SECRET, KEY, SOCKS_PASS, "SEALED"):
+                self.assertNotIn(secret, text)
+
+
+class FileTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def test_round_trip_and_owner_only(self):
+        calls = []
+        path = self.dir / "profiles.json"
+        data = build(ss("A"), socks("B", detour="A"))
+        hops.save(path, data, runner=lambda args, **k: calls.append(args) or SimpleNamespace(returncode=0),
+                  restrict=True)
+        self.assertEqual(hops.load(path), data)
+        self.assertTrue(any("icacls" in c[0].lower() and "/inheritance:r" in c for c in calls))
+
+    def test_a_failed_lock_down_refuses_to_save(self):
+        path = self.dir / "profiles.json"
+        with self.assertRaises(ValueError):
+            hops.save(path, build(ss()), runner=lambda *a, **k: SimpleNamespace(returncode=5), restrict=True)
+        self.assertFalse(path.exists())
+
+    def test_bad_file_is_refused_not_trusted(self):
+        path = self.dir / "profiles.json"
+        path.write_text(json.dumps({"hops": [{"name": "x"}]}), encoding="utf-8")
+        with self.assertRaises((ValueError, KeyError)):
+            hops.load(path)
+
+    def test_missing_file_is_an_empty_list(self):
+        self.assertEqual(hops.load(self.dir / "none.json")["hops"], [])
+
+
+class NodeTestTests(unittest.TestCase):
+    def conn(self, reply=b"", fail=False):
+        sock = SimpleNamespace(sent=[], settimeout=lambda t: None, sendall=lambda b: sock.sent.append(b),
+                               recv=lambda n: reply, close=lambda: None,
+                               __enter__=None)
+
+        class Ctx:
+            def __enter__(s):
+                return sock
+
+            def __exit__(s, *a):
+                return False
+
+        def connect(addr, timeout=0):
+            if fail:
+                raise OSError("no")
+            return Ctx()
+        return connect, sock
+
+    def test_socks5_needs_a_real_handshake_answer(self):
+        connect, sock = self.conn(b"\x05\x00")
+        self.assertEqual(hoptest.node_test(hops.hop_of(socks()), connect=connect).status, "ok")
+        self.assertEqual(sock.sent[0], b"\x05\x01\x00")
+        connect, _ = self.conn(b"HTTP/1.1")
+        self.assertEqual(hoptest.node_test(hops.hop_of(socks()), connect=connect).status, "fail")
+
+    def test_ssh_needs_the_banner(self):
+        item = hops.hop_of({"name": "B", "protocol": "ssh", "server": "example.com", "port": 22, "username": "r"})
+        connect, _ = self.conn(b"SSH-2.0-OpenSSH_9")
+        self.assertEqual(hoptest.node_test(item, connect=connect).status, "ok")
+
+    def test_shadowsocks_is_tcp_only_and_says_so(self):
+        connect, _ = self.conn()
+        result = hoptest.node_test(hops.hop_of(ss()), connect=connect)
+        self.assertEqual(result.status, "ok")
+        self.assertIn("UDP", result.detail)
+        connect, _ = self.conn(fail=True)
+        self.assertEqual(hoptest.node_test(hops.hop_of(ss()), connect=connect).status, "fail")
+
+    def test_wireguard_is_pinged_and_an_honest_note_added(self):
+        out = "Reply from x\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Average = 9ms\n"
+        runner = lambda args, **k: SimpleNamespace(returncode=0, stdout=out, stderr="")
+        result = hoptest.node_test(hops.hop_of(wg()), runner=runner)
+        self.assertEqual(result.status, "ok")
+        self.assertIn("handshake", result.detail.lower())
+
+    def test_a_node_behind_a_detour_is_not_tested_from_this_pc(self):
+        self.assertEqual(hoptest.node_test(hops.hop_of(ss(detour="A"))).status, "skip")
+
+    def test_result_text_has_no_secret(self):
+        connect, _ = self.conn()
+        text = repr(hoptest.node_test(hops.hop_of(ss()), connect=connect))
+        self.assertNotIn(SS_SECRET, text)
+
+
+@unittest.skipUnless(sys.platform == "win32", "key encryption needs Windows")
+class CoreBuildTests(unittest.TestCase):
+    def test_the_core_config_is_built_from_profiles_json(self):
+        from proxy_gui.config import Config
+        from proxy_gui.core import CoreManager
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cfg = Config(data_dir=str(tmp))
+        routing.save(routing.setup_path(cfg), {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1",
+                                                           "port": 1080}], "chains": [], "active": "PI",
+                                              "direct_rules": []})
+        data = hops.put_hop(hops.empty(), ss("Oracle"))            # real Windows sealing
+        hops.save(hops.path_of(cfg), data)
+        text = (hops.path_of(cfg)).read_text(encoding="utf-8")
+        self.assertNotIn(SS_SECRET, text)
+        built = CoreManager(cfg, None)._build_config(routing.setup_path(cfg), None, (9090, "x"))
+        names = [p["name"] for p in json.loads(built)["proxies"]]
+        self.assertEqual(names, ["PI", "Oracle"])
+
+
+if __name__ == "__main__":
+    unittest.main()

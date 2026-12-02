@@ -1,0 +1,178 @@
+"""The hop chain manager's card in the Route tab: one row per hop, an editor, a switch, a test button.
+
+Reuses the route editor's dialogs and save flow. Saved to profiles.json; the core reads it at Apply.
+Nothing on this screen shows a key or password: key boxes show dots, and a saved key is never put back in a box.
+"""
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from . import hops, hoptest
+from .ui import BG, CARD, FG, MUTED, OK, BAD, SMALL, WARN, Switch, button, label
+
+
+def _commit(app, change) -> bool:
+    try:
+        hops.save(hops.path_of(app.cfg), change())
+    except (OSError, ValueError) as exc:
+        messagebox.showwarning("Not saved", str(exc))
+        return False
+    app.footer.configure(text="Saved. Press Apply and restart core to use it.")
+    app.render()
+    return True
+
+
+def card(app) -> None:
+    from . import editor
+    try:
+        data = hops.load(hops.path_of(app.cfg))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        label(app.inner, f"profiles.json cannot be read: {exc}", MUTED, SMALL, bg=BG, wraplength=760).pack(anchor="w", pady=8)
+        return
+    box = editor._section(app, "Hop chain (nodes)", "Add hop", lambda: dialog(app, data))
+    label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved encrypted for "
+               "your Windows account and are never shown. Switch a node ON, then press Apply and restart core.",
+          MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 4))
+    if not data["hops"]:
+        label(box, "No hops yet.", MUTED, SMALL).pack(anchor="w")
+    for h in data["hops"]:
+        _row(app, box, data, h)
+
+
+def _row(app, box, data: dict, h: dict) -> None:
+    row = tk.Frame(box, bg=CARD)
+    row.pack(fill="x", pady=(8, 0))
+    top = tk.Frame(row, bg=CARD)
+    top.pack(fill="x")
+    switch = Switch(top, lambda n=h["name"], on=h["enabled"]: _commit(app, lambda: hops.set_enabled(data, n, not on)),
+                    label_w=0)
+    switch.set("on" if h["enabled"] else "off")
+    switch.pack(side="left", padx=(0, 8))
+    label(top, h["name"], FG).pack(side="left")
+    label(top, hops.describe(h), MUTED, SMALL).pack(side="left", padx=10)
+    name = h["name"]
+    for text, command in (("Remove", lambda: _drop(app, data, name)), ("Edit", lambda: dialog(app, data, h)),
+                          ("▼", lambda: _commit(app, lambda: hops.move_hop(data, name, 1))),
+                          ("▲", lambda: _commit(app, lambda: hops.move_hop(data, name, -1)))):
+        button(top, text, command).pack(side="right", padx=(2, 0))
+    button(top, "Ping / Handshake", lambda: _test(app, h, result)).pack(side="right", padx=6)
+    if h["enabled"]:
+        button(top, "Use" if data["active"] != name else "In use",
+               lambda: _commit(app, lambda: hops.set_active(data, name))).pack(side="right", padx=2)
+    result = label(row, "", MUTED, SMALL, wraplength=740)
+    result.pack(anchor="w", padx=(96, 0))
+
+
+def _drop(app, data: dict, name: str) -> None:
+    if messagebox.askokcancel("Remove hop", f"Remove {name}?"):
+        _commit(app, lambda: hops.remove_hop(data, name))
+
+
+def _test(app, h: dict, out) -> None:
+    out.configure(text="Testing...", fg=MUTED)
+
+    def work():
+        result = hoptest.node_test(h)
+        colour = {"ok": OK, "fail": BAD}.get(result.status, WARN)
+        app.after(0, lambda: out.winfo_exists() and out.configure(text=result.detail, fg=colour))
+    threading.Thread(target=work, daemon=True).start()
+
+
+def dialog(app, data: dict, old: dict | None = None) -> None:
+    from . import editor
+    win, body = editor._dialog(app, "Edit hop" if old else "Add hop")
+    old = old or {}
+    name = editor._entry(body, old.get("name", ""))
+    kind = ttk.Combobox(body, values=[hops.LABELS[p] for p in hops.PROTOCOLS], state="readonly", width=31)
+    kind.set(hops.LABELS[old.get("protocol", "shadowsocks")])
+    host = editor._entry(body, old.get("server", ""))
+    port = editor._entry(body, str(old.get("port", "")))
+    mtu = editor._entry(body, str(old.get("mtu", hops.DEFAULT_MTU)))
+    others = ["(none: straight from this PC)"] + [h["name"] for h in data["hops"] if h["name"] != old.get("name")]
+    detour = ttk.Combobox(body, values=others, state="readonly", width=31)
+    detour.set(old.get("detour") or others[0])
+    for row, (text, widget) in enumerate([("Name", name), ("Protocol", kind), ("Server", host), ("Port", port),
+                                          ("MTU", mtu), ("Chain through (detour)", detour)]):
+        editor._field(body, row, text, widget)
+    extra = tk.Frame(body, bg=CARD)
+    extra.grid(row=6, column=0, columnspan=2, sticky="we")
+    fields: dict = {}
+
+    def protocol() -> str:
+        return next(p for p in hops.PROTOCOLS if hops.LABELS[p] == kind.get())
+
+    def secret_entry(row: int, text: str) -> tk.Entry:
+        entry = editor._entry(extra)
+        entry.configure(show="•")
+        editor._field(extra, row, text, entry)
+        if old.get(hops.SECRET_FIELD.get(old.get("protocol", ""), "") + "_protected") and old.get("protocol") == protocol():
+            label(extra, "A key is saved. Leave blank to keep it.", MUTED, SMALL).grid(row=row + 1, column=1, sticky="w")
+        return entry
+
+    def switch_row(row: int, text: str, on: bool) -> Switch:
+        state = {"on": on}
+        sw = Switch(extra, lambda: (state.update(on=not state["on"]), sw.set("on" if state["on"] else "off")), label_w=0)
+        sw.set("on" if on else "off")
+        sw.state_flag = state
+        label(extra, text, MUTED, SMALL).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 10))
+        sw.grid(row=row, column=1, sticky="w", pady=4)
+        return sw
+
+    def build(*_):
+        for child in extra.winfo_children():
+            child.destroy()
+        fields.clear()
+        p, same = protocol(), old.get("protocol") == protocol()
+        if p == "shadowsocks":
+            box = ttk.Combobox(extra, values=hops.CIPHERS, state="readonly", width=31)
+            box.set(old.get("cipher", hops.CIPHERS[0]) if same else hops.CIPHERS[0])
+            editor._field(extra, 0, "Cipher", box)
+            fields.update(cipher=box, key=secret_entry(1, "Key"))
+            fields["udp"] = switch_row(3, "UDP relay", old.get("udp", True) if same else True)
+        elif p == "wireguard":
+            fields.update(private_key=secret_entry(0, "Private key"))
+            fields["public_key"] = editor._entry(extra, old.get("public_key", "") if same else "")
+            editor._field(extra, 2, "Peer public key", fields["public_key"])
+            fields["preshared_key"] = editor._entry(extra)
+            fields["preshared_key"].configure(show="•")
+            editor._field(extra, 3, "Preshared key (optional)", fields["preshared_key"])
+            if same and old.get("preshared_key_protected"):
+                label(extra, "A preshared key is saved. Leave blank to keep it.", MUTED, SMALL).grid(row=4, column=1, sticky="w")
+            fields["ip"] = editor._entry(extra, old.get("ip", "") if same else "")
+            editor._field(extra, 5, "Local tunnel IP", fields["ip"])
+            fields["dns"] = editor._entry(extra, ", ".join(old.get("dns", [])) if same else "")
+            editor._field(extra, 6, "DNS", fields["dns"])
+        else:
+            fields["username"] = editor._entry(extra, old.get("username", "") if same else "")
+            editor._field(extra, 0, "User name" if p == "ssh" else "User name (optional)", fields["username"])
+            fields["password"] = secret_entry(1, "Password" if p == "ssh" else "Password (optional)")
+            if p == "socks5":
+                fields["remote_dns"] = switch_row(3, "Remote DNS (socks5h)", old.get("remote_dns", True) if same else True)
+
+    kind.bind("<<ComboboxSelected>>", build)
+    build()
+
+    def plain() -> dict:
+        number, size = port.get().strip(), mtu.get().strip()
+        if not number.isdigit() or not size.isdigit():
+            raise ValueError("Port and MTU must be numbers.")
+        picked = detour.get()
+        out = {"name": name.get().strip(), "protocol": protocol(), "server": host.get().strip(), "port": int(number),
+               "mtu": int(size), "enabled": old.get("enabled", True), "detour": "" if picked == others[0] else picked}
+        for key, widget in fields.items():
+            if isinstance(widget, Switch):
+                out[key] = widget.state_flag["on"]
+            elif key == "dns":
+                out[key] = [a.strip() for a in widget.get().split(",") if a.strip()]
+            else:
+                out[key] = widget.get().strip() if key != "key" else widget.get()
+        return out
+
+    def save():
+        if _commit(app, lambda: hops.put_hop(data, plain(), old.get("name", ""))):
+            win.destroy()
+
+    editor._buttons(win, body, 7, save)
+    name.focus_set()

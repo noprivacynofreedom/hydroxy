@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import advice, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from . import advice, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -1376,6 +1376,17 @@ class HomeView:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
+    def _saved_hops(self) -> dict:
+        """profiles.json, read again only when the file changes."""
+        path = hops.path_of(self.app.cfg)
+        try:
+            stamp = path.stat().st_mtime_ns
+            if getattr(self, "_hops_stamp", None) != stamp:
+                self._hops_data, self._hops_stamp = hops.load(path), stamp
+            return self._hops_data
+        except (OSError, ValueError, KeyError, TypeError):
+            return hops.empty()
+
     def _hops(self) -> list[str]:
         live = self.app.live
         if live.mode == "direct" or live.route == "DIRECT":
@@ -1383,6 +1394,9 @@ class HomeView:
         for chain in (self._saved_setup() or {}).get("chains", []):
             if chain["name"] == live.route:
                 return list(chain["hops"])
+        configured = hops.chain_names(self._saved_hops(), live.route)   # the hop manager's nodes, PC outward
+        if configured:
+            return configured
         return [live.route] if live.route else ["proxy"]
 
     def _show_scene(self, nodes, links):

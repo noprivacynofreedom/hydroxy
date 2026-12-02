@@ -217,9 +217,15 @@ def chain_warnings(data: dict, hops: list[str]) -> list[str]:
 
 
 def build_core_config(data: dict, port: int, controller: tuple[int, str] | None = None,
-                      unprotect=None) -> str:
-    """The full core config as JSON, which the core reads as YAML. Local-only listener."""
+                      unprotect=None, extra: list[dict] | None = None, active: str = "") -> str:
+    """The full core config as JSON, which the core reads as YAML. Local-only listener.
+    `extra` are ready proxies from the hop manager (profiles.json); `active` may name one of them."""
     validate(data)
+    extra = extra or []
+    taken = {s["name"].lower() for s in data["servers"]} | {c["name"].lower() for c in data["chains"]}
+    clash = [p["name"] for p in extra if p["name"].lower() in taken]
+    if clash:
+        raise ValueError(f"The hop name {clash[0]!r} is already used in the route setup. Rename one of them.")
     servers = {s["name"]: wireguard.core_proxy(s, unprotect) if s["type"] == "wireguard" else _for_core(s)
                for s in data["servers"]}
     proxies = [dict(servers[s["name"]]) for s in data["servers"]]
@@ -229,6 +235,7 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
             name = chain["name"] if number == len(chain["hops"]) else f"{chain['name']} (hop {number})"
             proxies.append({**servers[hop], "name": name, "dialer-proxy": previous})
             previous = name
+    proxies += extra
     rules = ["IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"]  # this PC's own services never leave it
     def line(match: str, target: str) -> str:
         return f"{match},{target}" + (",no-resolve" if match.startswith("IP-CIDR,") else "")
@@ -240,7 +247,9 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
     rules.append("MATCH,ROUTE")
     # One selector, so the route can be switched live. The route in use is listed first.
     choices = ["DIRECT"] + [s["name"] for s in data["servers"]] + [c["name"] for c in data["chains"]]
-    choices.sort(key=lambda name: name != data["active"])
+    choices += [p["name"] for p in extra]
+    first = active if active in choices else data["active"]
+    choices.sort(key=lambda name: name != first)
     config = {
         "mixed-port": port, "bind-address": "127.0.0.1", "allow-lan": False,
         "mode": "rule", "log-level": "info", "tun": {"enable": False},

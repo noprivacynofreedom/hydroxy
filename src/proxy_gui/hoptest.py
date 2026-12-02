@@ -80,6 +80,38 @@ def tcp_pc(host: str, port: int, connect=socket.create_connection) -> Result:
     return Result("This PC", f"TCP {host}:{port}", "ok", f"connected in {int((time.monotonic() - start) * 1000)} ms")
 
 
+def node_test(hop: dict, connect=socket.create_connection, runner=subprocess.run) -> Result:
+    """Ping / handshake for one configured hop, from this PC. Reads no key and sends none.
+    SOCKS5 and SSH get their real first handshake step; Shadowsocks and WireGuard cannot be proven without the core."""
+    title, host, port = f"{hop['name']}", hop["server"], hop["port"]
+    if hop["detour"]:
+        return Result("This PC", title, "skip", f"reached through {hop['detour']}, so this PC cannot test it directly")
+    if not valid_target(host):
+        return Result("This PC", title, "skip", "not a valid address")
+    protocol = hop["protocol"]
+    if protocol == "wireguard":
+        ping = ping_pc(host, runner)
+        note = "; WireGuard uses UDP, so the handshake itself is proven only when the route is on"
+        return Result("This PC", title, ping.status, ping.detail + note)
+    start = time.monotonic()
+    try:
+        with connect((host, port), timeout=4) as sock:
+            took = int((time.monotonic() - start) * 1000)
+            if protocol == "shadowsocks":
+                return Result("This PC", title, "ok", f"TCP port open in {took} ms (UDP relay is not tested here)")
+            sock.settimeout(4)
+            if protocol == "socks5":
+                sock.sendall(b"\x05\x01\x00")
+                if sock.recv(2)[:1] != b"\x05":
+                    return Result("This PC", title, "fail", "port open, but it did not answer like a SOCKS5 proxy")
+                return Result("This PC", title, "ok", f"SOCKS5 handshake answered in {took} ms")
+            if not sock.recv(64).startswith(b"SSH-"):
+                return Result("This PC", title, "fail", "port open, but it did not answer like an SSH server")
+            return Result("This PC", title, "ok", f"SSH banner received in {took} ms")
+    except OSError as error:
+        return Result("This PC", title, "fail", f"refused or no answer ({type(error).__name__})")
+
+
 MTU_PAYLOAD = 1252      # 1280 (the inner WireGuard tunnel) minus 28 bytes of IP and ICMP headers
 
 

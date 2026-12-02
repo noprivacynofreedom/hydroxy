@@ -22,7 +22,7 @@ from collections import deque
 from pathlib import Path
 from typing import Callable
 
-from . import api, routing, winjob
+from . import api, hops, routing, winjob
 from .config import Config
 from .system import CREATE_NO_WINDOW, IS_WINDOWS
 
@@ -280,7 +280,7 @@ class CoreManager:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.message = f"Core not started. {exc}"
             return self.message
-        if '"private-key"' in prepared:
+        if '"private-key"' in prepared or '"password"' in prepared:
             self.secret_file = cfg_file
         cfg_file.write_text(prepared, encoding="utf-8")
         ok, detail = validate_config(core, self.work_dir, cfg_file, run=self.run)
@@ -306,7 +306,9 @@ class CoreManager:
         """The setup made in the window wins. A Clash profile is used only without one."""
         if setup.is_file():
             self.applied = routing.load(setup)
-            return routing.build_core_config(self.applied, self.cfg.clash_mixed_port, link)
+            saved = hops.load(hops.path_of(self.cfg))   # the hop manager's nodes join the setup (profiles.json)
+            return routing.build_core_config(self.applied, self.cfg.clash_mixed_port, link,
+                                             extra=hops.compile_proxies(saved), active=saved["active"])
         rules: list[str] = []
         if self.cfg.rules_path:
             rules = extract_prepend_rules(Path(self.cfg.rules_path).read_text(encoding="utf-8", errors="replace"))

@@ -171,6 +171,36 @@ and reported rather than hidden.
 - A socket bound to the physical adapter fails to connect (the blocking rules hold).
 - DNS queries resolve to the tunnel's fake-IP range and are not visible on the physical adapter.
 
+## Hop chain manager (Route tab)
+
+The Route tab has a card called **Hop chain (nodes)**. It lets you build the route one machine at a time, without
+editing files. Open **Setup** (the Route tab), press **Create my setup** once if you have not, then use the card.
+
+1. Press **Add hop**. Give it a name, pick the protocol (Shadowsocks, WireGuard, SOCKS5 or SSH), then the server,
+   the port and the MTU. Leave the MTU at 1280 for tunnels inside tunnels.
+2. Fill the fields that appear for that protocol:
+   - Shadowsocks: cipher, key, and the UDP relay switch.
+   - WireGuard: your private key, the peer's public key, your tunnel IP and the DNS address.
+   - SOCKS5: a user name and password only if the proxy asks for them, and the remote DNS switch.
+   - SSH: user name and password.
+3. **Chain through (detour)** says which other hop this one is reached through. For your target route set Shadowsocks
+   to nothing, and set the Mullvad WireGuard hop to go through the Shadowsocks hop: your traffic is then wrapped in
+   Shadowsocks on its way out, with the Mullvad tunnel inside it. Doxy refuses loops and refuses to remove or
+   switch off a hop that another hop goes through.
+4. Each row has an **ON | OFF** box, **▲ ▼** to reorder, **Edit**, **Remove**, **Use** (make this node the route in
+   use) and **Ping / Handshake**.
+5. Press **Apply and restart core**. Doxy builds the core's setup from your hops. The map on the Overview tab is
+   drawn from the same hops, in order, from this PC outward.
+
+What the test button proves: SOCKS5 gets a real handshake and SSH shows its banner. Shadowsocks proves only that the
+TCP port is open (not the UDP relay). WireGuard is pinged, and its real handshake shows only when the route is on. A
+hop that is reached through another hop cannot be tested from this PC, and the test says so.
+
+Keys and passwords: they are saved encrypted for your Windows account, shown as dots while you type, and a saved key
+is never shown again (leave the box empty when you edit to keep it). They never go into the log, the map or the test
+results. The file is `data/profiles.json`. Doxy makes it readable only by your Windows user, and refuses to save if
+Windows will not do that. The core's own temporary config holds the keys while it runs and is wiped after start.
+
 ## When something breaks
 
 **Start here: press Run full check, then read the red lines.**

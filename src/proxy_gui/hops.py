@@ -1,0 +1,293 @@
+"""The hop chain manager's data: hops saved in profiles.json and compiled into core proxies.
+
+A hop is one node (Shadowsocks, WireGuard, SOCKS5 or SSH). "detour" names the hop this one is reached through, so one
+tunnel nests inside another: PC > detour > hop. Keys and passwords are sealed with Windows data protection before they
+are stored. Nothing here puts a secret in an error message, in describe() or in redacted().
+"""
+from __future__ import annotations
+
+import copy
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from . import routing, wireguard
+from .config import Config
+
+PROTOCOLS = ("shadowsocks", "wireguard", "socks5", "ssh")
+LABELS = {"shadowsocks": "Shadowsocks", "wireguard": "WireGuard", "socks5": "SOCKS5", "ssh": "SSH"}
+CIPHERS = ("2022-blake3-aes-256-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
+DEFAULT_MTU = 1280
+SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password"}
+COMMON = {"name", "protocol", "server", "port", "mtu", "enabled", "detour"}
+EXTRA = {"shadowsocks": {"cipher", "key", "udp"},
+         "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns"},
+         "socks5": {"username", "password", "remote_dns"},
+         "ssh": {"username", "password"}}
+NO_WINDOW = 0x08000000
+
+
+def empty() -> dict:
+    return {"version": 1, "hops": [], "active": ""}
+
+
+def path_of(cfg: Config) -> Path:
+    return Path(cfg.data_dir) / "profiles.json"
+
+
+def _port(value) -> None:
+    if type(value) is not int or not 1 <= value <= 65535:
+        raise ValueError("Port must be a number from 1 to 65535.")
+
+
+def _secret_of(hop: dict) -> str:
+    return SECRET_FIELD[hop["protocol"]] + "_protected"
+
+
+def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
+    """Check one hop typed in the window and return the form that is stored. A left-blank secret keeps the old one."""
+    seal = seal or (lambda text: "")
+    protocol = plain.get("protocol")
+    if protocol not in PROTOCOLS:
+        raise ValueError(f"Protocol must be one of: {', '.join(LABELS.values())}.")
+    unknown = set(plain) - COMMON - EXTRA[protocol]
+    if unknown:
+        raise ValueError(f"Unknown settings for {LABELS[protocol]}: {', '.join(sorted(unknown))}")
+    routing._check_name(plain.get("name"), set())
+    routing._check_host(plain.get("server"))
+    _port(plain.get("port"))
+    mtu = plain.get("mtu", DEFAULT_MTU)
+    if type(mtu) is not int or not 576 <= mtu <= 1500:
+        raise ValueError("MTU must be a number from 576 to 1500 (1280 for nested tunnels).")
+    hop = {"name": plain["name"], "protocol": protocol, "server": plain["server"], "port": plain["port"],
+           "mtu": mtu, "enabled": bool(plain.get("enabled", True)), "detour": plain.get("detour", "") or ""}
+    secret_name = SECRET_FIELD[protocol]
+    secret = plain.get(secret_name, "")
+    stored = _secret_of(hop)
+    if not isinstance(secret, str):
+        raise ValueError("A key or password must be text.")
+    if protocol == "shadowsocks":
+        if plain.get("cipher") not in CIPHERS:
+            raise ValueError(f"Cipher must be one of: {', '.join(CIPHERS)}.")
+        hop.update(cipher=plain["cipher"], udp=bool(plain.get("udp", True)))
+        if not secret and not (old and old.get(stored)):
+            raise ValueError("Shadowsocks needs a key.")
+    elif protocol == "wireguard":
+        wireguard._key(plain.get("public_key", ""), "peer public key")
+        hop["public_key"] = plain["public_key"]
+        if secret:
+            wireguard._key(secret, "private key")
+        elif not (old and old.get(stored)):
+            raise ValueError("WireGuard needs a private key.")
+        if plain.get("preshared_key"):
+            wireguard._key(plain["preshared_key"], "preshared key")
+            hop["preshared_key_protected"] = seal(plain["preshared_key"])
+        elif old and old.get("preshared_key_protected"):
+            hop["preshared_key_protected"] = old["preshared_key_protected"]
+        try:
+            hop["ip"] = str(ipaddress.IPv4Address(plain.get("ip", "")))
+            hop["dns"] = [str(ipaddress.ip_address(a)) for a in plain.get("dns", [])]
+        except ValueError:
+            raise ValueError("The tunnel address and DNS must be IP addresses.") from None
+    else:
+        username = plain.get("username", "")
+        if not isinstance(username, str) or len(username) > 64 or any(c in username for c in ",\r\n\"'"):
+            raise ValueError("The user name is not usable.")
+        if protocol == "ssh" and not username:
+            raise ValueError("SSH needs a user name.")
+        if protocol == "socks5":
+            if secret and not username:
+                raise ValueError("A password needs a user name.")
+            hop["remote_dns"] = bool(plain.get("remote_dns", True))
+        hop["username"] = username
+    if secret:
+        hop[stored] = seal(secret)
+    elif old and old.get(stored):
+        hop[stored] = old[stored]
+    return hop
+
+
+def validate(data: dict) -> dict:
+    """Check a whole saved file. Never trusts it: the file is on disk and could have been edited."""
+    if not isinstance(data, dict) or set(data) != {"version", "hops", "active"} or data["version"] != 1:
+        raise ValueError("profiles.json is not in the expected form.")
+    seen: set[str] = set()
+    names = {h.get("name") for h in data["hops"]}
+    for h in data["hops"]:
+        plain = {k: v for k, v in h.items() if not k.endswith("_protected")}
+        for k in h:
+            if k.endswith("_protected"):
+                plain[k[:-len("_protected")]] = ""
+        hop_of(plain, old=h)
+        routing._check_name(h["name"], seen)
+        if h["detour"] and (h["detour"] not in names or h["detour"] == h["name"]):
+            raise ValueError(f"{h['name']} chains through {h['detour']!r}, which is not in your list.")
+    for h in data["hops"]:        # no loops
+        walk, step = {h["name"]}, h["detour"]
+        by = {x["name"]: x for x in data["hops"]}
+        while step:
+            if step in walk:
+                raise ValueError(f"{h['name']} chains back to itself.")
+            walk.add(step)
+            step = by[step]["detour"]
+    if data["active"] and data["active"] not in names:
+        raise ValueError("The route in use is not in your list.")
+    return data
+
+
+def _dependents(data: dict, name: str, enabled_only: bool = False) -> list[str]:
+    return [h["name"] for h in data["hops"] if h["detour"] == name and (h["enabled"] or not enabled_only)]
+
+
+def put_hop(data: dict, plain: dict, old_name: str = "", seal=None) -> dict:
+    seal = seal or wireguard.protect
+    out = copy.deepcopy(data)
+    names = [h["name"] for h in out["hops"]]
+    old = out["hops"][names.index(old_name)] if old_name else None
+    hop = hop_of(plain, seal, old)
+    if old_name:
+        out["hops"][names.index(old_name)] = hop
+        for h in out["hops"]:
+            if h["detour"] == old_name:
+                h["detour"] = hop["name"]
+        if out["active"] == old_name:
+            out["active"] = hop["name"]
+    else:
+        out["hops"].append(hop)
+    return validate(out)
+
+
+def remove_hop(data: dict, name: str) -> dict:
+    used = _dependents(data, name)
+    if used:
+        raise ValueError(f"{', '.join(used)} chains through {name}. Change its detour first.")
+    out = copy.deepcopy(data)
+    out["hops"] = [h for h in out["hops"] if h["name"] != name]
+    if out["active"] == name:
+        out["active"] = ""
+    return validate(out)
+
+
+def move_hop(data: dict, name: str, step: int) -> dict:
+    out = copy.deepcopy(data)
+    order = [h["name"] for h in out["hops"]]
+    i, j = order.index(name), order.index(name) + step
+    if 0 <= j < len(order):
+        out["hops"][i], out["hops"][j] = out["hops"][j], out["hops"][i]
+    return out
+
+
+def set_enabled(data: dict, name: str, on: bool) -> dict:
+    if not on:
+        used = _dependents(data, name, enabled_only=True)
+        if used:
+            raise ValueError(f"{', '.join(used)} chains through {name}. Turn that off first.")
+    out = copy.deepcopy(data)
+    for h in out["hops"]:
+        if h["name"] == name:
+            h["enabled"] = on
+    return out
+
+
+def set_active(data: dict, name: str) -> dict:
+    out = copy.deepcopy(data)
+    out["active"] = name
+    return validate(out)
+
+
+def chain_names(data: dict, final: str) -> list[str]:
+    """From the PC outward: the detours first, then the hop itself. Empty when the name is not a hop."""
+    by = {h["name"]: h for h in data["hops"]}
+    if final not in by:
+        return []
+    chain = [final]
+    while by[chain[0]]["detour"] in by:
+        chain.insert(0, by[chain[0]]["detour"])
+        if len(chain) > len(by):
+            break
+    return chain
+
+
+def describe(hop: dict) -> str:
+    """One line for the screen. Names no key or password, and says only that one is saved."""
+    text = f"{LABELS[hop['protocol']]}  {hop['server']}:{hop['port']}  MTU {hop['mtu']}"
+    if hop["detour"]:
+        text += f"  through {hop['detour']}"
+    return text + ("" if hop["enabled"] else "  (off)") + "  · key saved encrypted" * bool(hop.get(_secret_of(hop)))
+
+
+def redacted(hop: dict) -> dict:
+    return {k: v for k, v in hop.items() if not k.endswith("_protected")}
+
+
+def compile_proxies(data: dict, unseal=None) -> list[dict]:
+    """The core's proxy entries for the hops that are on, in list order. This is the only place secrets are opened."""
+    unseal = unseal or wireguard.unprotect
+    on = {h["name"] for h in data["hops"] if h["enabled"]}
+    out = []
+    for h in data["hops"]:
+        if h["name"] not in on:
+            continue
+        if h["detour"] and h["detour"] not in on:
+            raise ValueError(f"{h['name']} chains through {h['detour']}, which is switched off.")
+        base = {"name": h["name"], "server": h["server"], "port": h["port"]}
+        secret = unseal(h[_secret_of(h)]) if h.get(_secret_of(h)) else ""
+        if h["protocol"] == "shadowsocks":
+            proxy = {**base, "type": "ss", "cipher": h["cipher"], "password": secret, "udp": h["udp"]}
+        elif h["protocol"] == "wireguard":
+            proxy = {**base, "type": "wireguard", "ip": h["ip"], "public-key": h["public_key"],
+                     "private-key": secret, "allowed-ips": ["0.0.0.0/0", "::/0"], "mtu": h["mtu"], "udp": True}
+            if h.get("preshared_key_protected"):
+                proxy["pre-shared-key"] = unseal(h["preshared_key_protected"])
+            if h["dns"]:
+                proxy.update({"dns": h["dns"], "remote-dns-resolve": True})
+        elif h["protocol"] == "socks5":
+            proxy = {**base, "type": "socks5"}
+            if h["username"]:
+                proxy["username"] = h["username"]
+            if secret:
+                proxy["password"] = secret
+            proxy["udp"] = True
+        else:
+            proxy = {**base, "type": "ssh", "username": h["username"]}
+            if secret:
+                proxy["password"] = secret
+        if h["detour"]:
+            proxy["dialer-proxy"] = h["detour"]
+        out.append(proxy)
+    return out
+
+
+def load(path: Path) -> dict:
+    path = Path(path)
+    if not path.is_file():
+        return empty()
+    return validate(json.loads(path.read_text(encoding="utf-8")))
+
+
+def lock_down(path: Path, runner=subprocess.run) -> bool:
+    """Only the current Windows user may open the file: inherited rights removed, one grant added."""
+    user = os.environ.get("USERNAME", "")
+    if not user:
+        return False
+    done = runner(["icacls.exe", str(path), "/inheritance:r", "/grant:r", f"{user}:(F)"],
+                  capture_output=True, text=True, creationflags=NO_WINDOW if os.name == "nt" else 0)
+    return done.returncode == 0
+
+
+def save(path: Path, data: dict, runner=subprocess.run, restrict: bool | None = None) -> None:
+    """Validate, lock the temp file to this user, then replace the real file in one step."""
+    validate(data)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text("", encoding="utf-8")
+    if (sys.platform == "win32") if restrict is None else restrict:
+        if not lock_down(temp, runner):
+            temp.unlink(missing_ok=True)
+            raise ValueError("Windows would not make profiles.json private to your account, so nothing was saved.")
+    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
