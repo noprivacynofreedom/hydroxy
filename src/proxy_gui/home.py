@@ -118,8 +118,13 @@ def apply_snapshot(app, snap: dict | None) -> None:
 
 def ms_text(ms: int | None, blocked: bool = False) -> tuple[str, str]:
     if ms is None:
-        return ("blocked by TUN", WARN) if blocked else ("failed", BAD)
+        return ("blocked by rules (TUN)", BAD) if blocked else ("failed", BAD)
     return f"{ms} ms", OK if ms < SLOW_MS else WARN
+
+
+def row_is_red(ping, blocked: bool) -> bool:
+    """A proxy row goes red when its ping failed or the rules block it. Not tested yet is not red."""
+    return ping is None or blocked
 
 
 def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
@@ -1396,6 +1401,8 @@ class HomeView:
                 value.configure(text=text, fg=colour)
                 if ms:  # shorter bar means a quicker reply
                     bar.create_rectangle(0, 0, max(4, bar.winfo_width() * ms / slowest), 8, fill=DOWN_COLOUR, width=0)
+                elif row_is_red(ms, self._blocked_by_tun(name)):   # failed or blocked: a full red bar
+                    bar.create_rectangle(0, 0, bar.winfo_width(), 8, fill=BAD, width=0)
             else:
                 value.configure(text="-", fg=MUTED)
 

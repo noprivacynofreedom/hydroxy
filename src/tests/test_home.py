@@ -228,3 +228,19 @@ class DashboardTests(test_startup.WindowBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BlockedProxyColourTests(unittest.TestCase):
+    def test_a_proxy_that_rules_block_is_red_not_amber(self):
+        words, colour = home.ms_text(None, blocked=True)
+        self.assertEqual((words, colour), ("blocked by rules (TUN)", home.BAD))
+
+    def test_a_failed_ping_is_red_and_a_good_one_is_not(self):
+        self.assertEqual(home.ms_text(None)[1], home.BAD)
+        self.assertNotEqual(home.ms_text(40)[1], home.BAD)
+
+    def test_the_row_bar_goes_red_for_failed_or_blocked_but_not_for_untested_or_good(self):
+        self.assertTrue(home.row_is_red(None, False))
+        self.assertTrue(home.row_is_red(None, True))
+        self.assertFalse(home.row_is_red(40, False))
+        self.assertFalse(home.row_is_red("untested", False))
