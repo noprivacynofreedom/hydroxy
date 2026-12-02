@@ -221,3 +221,9 @@ class AddressTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddressBehindTests(unittest.TestCase):
+    def test_a_local_forward_also_shows_the_machine_it_leads_to(self):
+        found = addresses.address_map(pc="", core_port=7897, hops=[("127.0.0.1", "1082", "192.168.1.69")], exit_ip="")
+        self.assertEqual(found["hop0"], "127.0.0.1:1082\n> 192.168.1.69")

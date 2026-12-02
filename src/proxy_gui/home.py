@@ -1060,7 +1060,8 @@ class HomeView:
         for name in self._hops():
             server = saved.get(name)
             if server:
-                hops.append((server["server"], str(server["port"])))
+                local = server["server"] == "127.0.0.1" and server["port"] in (self.app.cfg.socks_port, self.app.cfg.warp_forward_port)
+                hops.append((server["server"], str(server["port"]), self.app.cfg.pi_host if local else ""))
             else:
                 hops.append(("", ""))
         return addresses.address_map(pc=addresses.local_ip(), core_port=self.app.cfg.clash_mixed_port, hops=hops,
@@ -1211,7 +1212,7 @@ class HomeView:
             points = []
             for i, pair in enumerate(history):
                 points += [start + i * step, bottom - (bottom - top) * pair[series] / peak]
-            c.create_line(*points, fill=colour, width=2, joinstyle="round", capstyle="round")
+            c.create_line(*points, fill=colour, width=2, joinstyle="round", capstyle="round", smooth=True)
         if self.hover_x is not None:
             i = min(len(history) - 1, max(0, round((self.hover_x - start) / step)))
             x = start + i * step

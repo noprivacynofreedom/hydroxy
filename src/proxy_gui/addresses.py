@@ -21,12 +21,15 @@ def local_ip(make=socket.socket) -> str:
         return ""
 
 
-def address_map(*, pc: str, core_port: int, hops: list[tuple[str, str]], exit_ip: str) -> dict[str, str]:
-    """Node key -> address text. `hops` is [(host, port text)] per route step; empty host means unknown."""
+def address_map(*, pc: str, core_port: int, hops: list[tuple], exit_ip: str) -> dict[str, str]:
+    """Node key -> address text. `hops` is [(host, port text, optional real address behind it)] per route step;
+    an empty host means unknown. A local forward shows the machine it really leads to."""
     found = {"pc": pc, "tun": TUN_ADDRESS, "core": f"127.0.0.1:{core_port}",
              "net": exit_ip}
-    for index, (host, port) in enumerate(hops):
-        found[f"hop{index}"] = f"{host}:{port}" if host and port else host
+    for index, (host, port, *via) in enumerate(hops):
+        text = f"{host}:{port}" if host and port else host
+        behind = via[0] if via else ""
+        found[f"hop{index}"] = text + "\n> " + behind if text and behind else text
     return {key: text for key, text in found.items() if text}
 
 

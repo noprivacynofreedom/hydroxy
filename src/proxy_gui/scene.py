@@ -25,7 +25,8 @@ from .api import human_bytes
 from .ui import MUTED, STAGE
 
 PURPLE, VIOLET = "#A855F7", "#C084FC"
-DOWN_COLOUR, UP_COLOUR = "#F0F0FF", VIOLET   # told apart by brightness, not only by hue
+DOWN_COLOUR, UP_COLOUR = "#7DF3FF", "#FF8A3D"   # cyan comes in, orange goes out: blue/orange stays clear for colour-blind
+                                                # eyes, and the cyan is also the brighter of the two
 IDLE = "#46464E"
 GRID_COLOUR, GRID_STRENGTH = PURPLE, 0.17
 MAP_OK, MAP_WARN, MAP_BAD, MAP_WAIT = "#6FD1A6", "#E0A552", "#EF4444", "#6A6A78"
@@ -253,6 +254,19 @@ def line_look(status: str) -> tuple[str, str | None]:
     if status == "off":
         return FADED, SLASH_GREY
     return {"ok": MAP_OK, "warn": MAP_WARN, "vpn": MAP_OK}.get(status, UNTESTED), None
+
+
+def dots_level(rate: float) -> float:
+    """The same idea as dots_for, but smooth: 0 below the floor, then 1 growing slowly up to 4. A fraction means
+    the last dot is only partly there, so it grows in instead of popping in."""
+    if rate < 200:
+        return 0.0
+    return min(4.0, 1.0 + math.log10(rate / 200))
+
+
+def taper(position: float, length: float, ramp: float = 14.0) -> float:
+    """0 at either end of a line, 1 once a dot is `ramp` pixels in: dots fade in and out at the ends."""
+    return max(0.0, min(1.0, position / ramp, (length - position) / ramp))
 
 
 def dots_for(rate: float) -> int:
@@ -662,6 +676,7 @@ class SceneView(tk.Canvas):
             self.addtag_withtag("on-top", item)
         # a packet is a small cube seen as a diamond, with a short fading tail
         self._dots = [self.create_rectangle(0, 0, 0, 0, state="hidden", width=1) for _ in range(PACKETS)]
+        self._ease: dict = {}
         self._envelopes = [(self.create_rectangle(0, 0, 0, 0, width=1, state="hidden"),
                             self.create_line(0, 0, 0, 0, 0, 0, width=1, state="hidden"),
                             self.create_text(0, 0, font=LABEL, fill="#F0F0FF", anchor="w", state="hidden"))
@@ -717,6 +732,7 @@ class SceneView(tk.Canvas):
                 self.coords(tag, mx, ROW_WORDS_Y + (my - ORIGIN_Y))
             else:
                 self.coords(tag, mx, my + 24)
+        extra = max((n.value.count("\n") for n in self.nodes), default=0)   # lines past the first, in any value
         for key, (points, edges, lines, title, (mark, value), node, heart) in \
                 (self._edges.items() if shapes or not still else []):
             ox, oy, oz = where[key]
@@ -762,7 +778,8 @@ class SceneView(tk.Canvas):
             drop = see((ox, oy, oz))[1] - ORIGIN_Y if node.line else 0
             self.coords(title, x, NAMES_Y + drop)  # every name in a row on one straight line
             self.coords(value, x, NAMES_Y + 9 + drop)
-            self.coords(mark, x - 9, NAMES_Y + 27 + drop, x + 9, NAMES_Y + 29 + drop)
+            below = NAMES_Y + 27 + drop + 12 * extra   # under the last line of the value, on one straight line
+            self.coords(mark, x - 9, below, x + 9, below + 2)
             self.coords(self._notes[key], x, see((ox, oy, oz))[1] + NOTE_BELOW)
         if not still:   # only a change of view can change which shape is nearer
             self._stack_shapes({key: see(where[key])[2] for key in self._edges})
@@ -925,16 +942,20 @@ class SceneView(tk.Canvas):
             length = sum(math.dist(a[:2], b[:2]) for a, b in zip(path, path[1:]))
             lock = label_point(path) if link.lock else None
             for rate, colour, towards_pc in ((link.down, DOWN_COLOUR, True), (link.up, UP_COLOUR, False)):
-                count = dots_for(rate)
-                for n in range(count):
+                key = (link.a, link.b, link.lane, towards_pc)
+                level = self._eased(key, dots_level(rate))      # the amount eases toward its target: no jumps
+                gap = max(60.0, length / 4)                      # dots keep one spacing, so adding one moves no other
+                for n in range(math.ceil(level)):
                     if used >= len(self._dots):
                         break
-                    far = travelled(self.clock, (n + (0.0 if towards_pc else 0.5)) * length / count, length)
+                    here = (n + (0.0 if towards_pc else 0.5)) * gap
+                    far = travelled(self.clock, here, length)
+                    size = (1.5 + 1.5 * min(1.0, level - n)) * (0.4 + 0.6 * taper(far, length))
                     x, y = at_distance(path, length - far if towards_pc else far)
                     if lock and math.dist((x, y), lock) < LOCK_CLEAR:
                         continue
                     square = self._dots[used]
-                    self._place(square, x - 3, y - 3, x + 3, y + 3)
+                    self._place(square, x - size, y - size, x + size, y + size)
                     if self._shown_dots.get(used) != colour:
                         self._shown_dots[used] = colour
                         self._paint(square, f"-fill {colour} -outline {STAGE} -state normal")
@@ -942,6 +963,14 @@ class SceneView(tk.Canvas):
         for index in [i for i in self._shown_dots if i >= used]:
             del self._shown_dots[index]
             self._paint(self._dots[index], "-state hidden")
+
+    def _eased(self, key, target: float) -> float:
+        """Move a stored amount toward its target by the real time since the last frame (about half a second)."""
+        now = self.clock
+        value, before = self._ease.get(key, (target, now))
+        value += (target - value) * (1.0 - math.exp(-max(0.0, now - before) / 0.5))
+        self._ease[key] = (value, now)
+        return value if abs(value - target) > 0.02 else target
 
     def has_packets(self) -> bool:
         return bool(self.moving and self.flights()) or any(

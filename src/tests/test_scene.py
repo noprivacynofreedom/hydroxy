@@ -155,3 +155,28 @@ class MapWindowTests(test_startup.WindowBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmoothDotTests(unittest.TestCase):
+    def test_the_dot_level_grows_smoothly_and_has_a_floor(self):
+        self.assertEqual(scene.dots_level(0), 0.0)
+        steps = [scene.dots_level(r) for r in (300, 1_000, 10_000, 100_000, 10_000_000)]
+        self.assertEqual(steps, sorted(steps))
+        self.assertTrue(all(0 < s <= 4.0 for s in steps))
+        self.assertTrue(len({round(s, 3) for s in steps}) == len(steps), "no flat spots until the cap")
+
+    def test_dots_fade_at_both_ends(self):
+        self.assertEqual(scene.taper(0, 200), 0.0)
+        self.assertEqual(scene.taper(200, 200), 0.0)
+        self.assertEqual(scene.taper(100, 200), 1.0)
+        self.assertTrue(0 < scene.taper(7, 200) < 1)
+
+    def test_the_two_directions_differ_in_hue_and_brightness(self):
+        def parts(code):
+            r, g, b = (int(code[i:i + 2], 16) for i in (1, 3, 5))
+            return (r, g, b), 0.2126 * r + 0.7152 * g + 0.0722 * b
+        (dr, dg, db), down = parts(scene.DOWN_COLOUR)
+        (ur, ug, ub), up = parts(scene.UP_COLOUR)
+        self.assertGreater(db, dr)         # download leans blue
+        self.assertGreater(ur, ub)         # upload leans orange
+        self.assertGreater(down - up, 40)  # and download is clearly brighter
