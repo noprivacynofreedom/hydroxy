@@ -25,7 +25,8 @@ from .api import human_bytes
 from .ui import MUTED, STAGE
 
 PURPLE, VIOLET = "#A855F7", "#C084FC"
-DOWN_COLOUR, UP_COLOUR = "#7DF3FF", "#FF8A3D"   # cyan comes in, orange goes out: blue/orange stays clear for colour-blind
+DOWN_COLOUR, UP_COLOUR = "#4ADE80", "#E5484D"   # green comes in, red goes out; the SHAPE (not the colour) says which protocol
+SHAPES = {"tcp": "square", "web": "square", "udp": "diamond", "dns": "triangle"}   # anything else is a diamond
                                                 # eyes, and the cyan is also the brighter of the two
 IDLE = "#46464E"
 GRID_COLOUR, GRID_STRENGTH = PURPLE, 0.17
@@ -84,6 +85,7 @@ class Link:
     tag_state: str = ""
     lock: str = ""      # "locked", "open", "plain" (open, unencrypted traffic), "unknown", or no lock
     row: bool = False   # a "direct" line drawn straight along the row: there is no route to go under
+    mix: tuple = ()     # ((protocol, open connections), ...): which kinds of traffic ride this line
 
 
 def path_status(running: bool, live) -> str:
@@ -496,6 +498,12 @@ def lane_path(link: Link, where: dict, samples: int = 24) -> list[tuple[float, f
     return out
 
 
+def kind_for(mix: tuple, n: int, towards_pc: bool) -> str:
+    """Which protocol the n-th dot on a line stands for: the mix is shared out in proportion, the same way every frame."""
+    pool = [kind for kind, count in mix for _ in range(max(1, min(count, 6)))]
+    return pool[(n * 2 + (0 if towards_pc else 1)) % len(pool)] if pool else "tcp"
+
+
 def _shade(colour: str, amount: float) -> str:
     """Blend toward the stage colour: far edges are dimmer, which gives depth. Also fakes glow."""
     a, b = (int(colour[i:i + 2], 16) for i in (1, 3, 5)), (int(STAGE[i:i + 2], 16) for i in (1, 3, 5))
@@ -631,6 +639,7 @@ class SceneView(tk.Canvas):
         self._paths: dict = {}
         self._queue = []
         self._shown_dots = {}
+        self._shown_tris = {}
         self._floor_lines = []
         step = 0.8
         for a in range(-9, 10):
@@ -693,6 +702,8 @@ class SceneView(tk.Canvas):
             self.addtag_withtag("on-top", item)
         # a packet is a small cube seen as a diamond, with a short fading tail
         self._dots = [self.create_rectangle(0, 0, 0, 0, state="hidden", width=1) for _ in range(PACKETS)]
+        self._tris = [self.create_polygon(0, 0, 0, 0, 0, 0, state="hidden", width=1) for _ in range(PACKETS)]   # diamonds and triangles
+        self._shown_tris = {}
         self._ease: dict = {}
         self._envelopes = [(self.create_rectangle(0, 0, 0, 0, width=1, state="hidden"),
                             self.create_line(0, 0, 0, 0, 0, 0, width=1, state="hidden"),
@@ -701,7 +712,7 @@ class SceneView(tk.Canvas):
         for trio in self._envelopes:
             for item in trio:
                 self.addtag_withtag("on-top", item)
-        for item in self._dots:
+        for item in self._dots + self._tris:
             self.addtag_withtag("on-top", item)
         self._move()
 
@@ -955,7 +966,7 @@ class SceneView(tk.Canvas):
     def _move_dots(self, paths: dict):
         """Small squares riding on the line itself. White come towards This PC (download), violet go away
         (upload). More bytes a second means more of them; their speed never changes."""
-        used = 0
+        used = used_tris = 0
         for link in self.links if self.moving else []:   # animations off: no packets at all
             path = paths.get((link.a, link.b, link.lane))
             if not path or link.status in ("off", "bad"):
@@ -975,15 +986,30 @@ class SceneView(tk.Canvas):
                     x, y = at_distance(path, length - far if towards_pc else far)
                     if lock and math.dist((x, y), lock) < LOCK_CLEAR:
                         continue
-                    square = self._dots[used]
-                    self._place(square, x - size, y - size, x + size, y + size)
-                    if self._shown_dots.get(used) != colour:
-                        self._shown_dots[used] = colour
-                        self._paint(square, f"-fill {colour} -outline {STAGE} -state normal")
-                    used += 1
+                    shape = SHAPES.get(kind_for(link.mix, n, towards_pc), "diamond")
+                    if shape == "square":
+                        square = self._dots[used]
+                        self._place(square, x - size, y - size, x + size, y + size)
+                        if self._shown_dots.get(used) != colour:
+                            self._shown_dots[used] = colour
+                            self._paint(square, f"-fill {colour} -outline {STAGE} -state normal")
+                        used += 1
+                    elif used_tris < len(self._tris):
+                        s = size * 1.5
+                        corners = (x, y - s, x + s, y, x, y + s, x - s, y) if shape == "diamond" \
+                            else (x, y - s, x + s, y + s, x - s, y + s)
+                        item = self._tris[used_tris]
+                        self._place(item, *corners)
+                        if self._shown_tris.get(used_tris) != colour:
+                            self._shown_tris[used_tris] = colour
+                            self._paint(item, f"-fill {colour} -outline {STAGE} -state normal")
+                        used_tris += 1
         for index in [i for i in self._shown_dots if i >= used]:
             del self._shown_dots[index]
             self._paint(self._dots[index], "-state hidden")
+        for index in [i for i in self._shown_tris if i >= used_tris]:
+            del self._shown_tris[index]
+            self._paint(self._tris[index], "-state hidden")
 
     def _eased(self, key, target: float) -> float:
         """Move a stored amount toward its target by the real time since the last frame (about half a second)."""
@@ -1044,7 +1070,8 @@ class SceneView(tk.Canvas):
             if link.a == "core":
                 total[link.lane] = (link.down, link.up, link.count)
         names = {"proxy": "Through your route", "direct": "Through Doxy, skipping your route"}
-        key = "\nPadlocks:  closed = encrypted on that step    open = can be seen    red open = " \
+        key = "\nDots:  green = download, red = upload.  Square = TCP / web,  diamond = UDP,  triangle = DNS" \
+              "\nPadlocks:  closed = encrypted on that step    open = can be seen    red open = " \
               "unencrypted traffic now    ? = not proven    computer = stays on this PC"
         return "     ".join(f"{names[name]}: {c} open, ↓ {human_bytes(d)}/s ↑ {human_bytes(u)}/s"
                             for name, (d, u, c) in total.items()) + key

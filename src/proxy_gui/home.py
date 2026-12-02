@@ -1317,6 +1317,19 @@ class HomeView:
         app.addr_until = 0.0 if self._addresses_on() else time.monotonic() + addresses.SHOW_FOR_S
         self.refresh()
 
+    def _mix(self) -> tuple:
+        """Which kinds of traffic are open now, for the shapes of the dots: tcp, udp, dns (port 53)."""
+        tun = getattr(self, "_tun", None) or {}
+        if tun.get("state") == "on" and "tcp" in tun:
+            return tuple(kv for kv in (("tcp", tun["tcp"]), ("udp", tun["udp"])) if kv[1])
+        counts: dict = {}
+        for item in self.app.live.connections:
+            meta = item.get("metadata", {})
+            kind = "dns" if str(meta.get("destinationPort", "")) == "53" else str(meta.get("network", "")).lower()
+            if kind:
+                counts[kind] = counts.get(kind, 0) + 1
+        return tuple(sorted(counts.items()))
+
     def _protocols(self) -> str:
         tcp = udp = 0
         for item in self.app.live.connections:
@@ -1345,7 +1358,7 @@ class HomeView:
             running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(),
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
             programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
-            show_all=self.editing)
+            show_all=self.editing, mix=self._mix())
         self.scene.on_node = self.map_click
         self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
                                     if self.editing else "")

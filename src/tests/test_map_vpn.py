@@ -178,10 +178,11 @@ class VpnOnTheMapTests(test_startup.WindowBase):
         return {n.key: n.value for n in self.win.view.scene.nodes}
 
     def test_addresses_are_hidden_until_the_eye_on_the_map_is_clicked(self):
-        self.assertEqual(self.values()["vpn"], "multihop")           # no server names until the eye is clicked
+        self.assertEqual(self.values()["vpn1"], "location hidden")   # no server names until the eye is clicked
         self.assertTrue(self.win.view.scene.find_withtag("eye"))
         self.win.view.scene.on_eye()
-        self.assertEqual(self.values()["vpn"], "aa-one-wg-001 > bb-two-wg-002")
+        self.assertEqual(self.values()["vpn"], "multihop")
+        self.assertEqual((self.values()["vpn1"], self.values()["vpn2"]), ("aa-one-wg-001", "bb-two-wg-002"))
         self.win.show_tab("connections")
         self.win.show_tab("home")
         self.assertEqual(self.values()["vpn"], "multihop")

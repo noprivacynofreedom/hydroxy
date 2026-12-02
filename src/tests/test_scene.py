@@ -165,6 +165,12 @@ class SmoothDotTests(unittest.TestCase):
         self.assertTrue(all(0 < s <= 4.0 for s in steps))
         self.assertTrue(len({round(s, 3) for s in steps}) == len(steps), "no flat spots until the cap")
 
+    def test_the_shape_of_a_dot_says_the_protocol(self):
+        self.assertEqual(scene.kind_for((), 0, True), "tcp")
+        seen = {scene.kind_for((("tcp", 3), ("udp", 1), ("dns", 1)), n, True) for n in range(12)}
+        self.assertEqual(seen, {"tcp", "udp", "dns"})
+        self.assertEqual({scene.SHAPES[k] for k in seen}, {"square", "diamond", "triangle"})
+
     def test_dots_fade_at_both_ends(self):
         self.assertEqual(scene.taper(0, 200), 0.0)
         self.assertEqual(scene.taper(200, 200), 0.0)
@@ -177,6 +183,6 @@ class SmoothDotTests(unittest.TestCase):
             return (r, g, b), 0.2126 * r + 0.7152 * g + 0.0722 * b
         (dr, dg, db), down = parts(scene.DOWN_COLOUR)
         (ur, ug, ub), up = parts(scene.UP_COLOUR)
-        self.assertGreater(db, dr)         # download leans blue
-        self.assertGreater(ur, ub)         # upload leans orange
+        self.assertGreater(dg, dr)         # download leans green
+        self.assertGreater(ur, ug)         # upload leans red
         self.assertGreater(down - up, 40)  # and download is clearly brighter

@@ -262,9 +262,27 @@ def _stops(hops: list[str]) -> list[tuple[str, str, str, bool]]:
     return [(f"hop{i}", name, "", True) for i, name in enumerate(names)]
 
 
+def _rows(nodes: list[Node], links: list[Link]) -> tuple[list[Node], list[Link]]:
+    """More stops than fit on one line: the rest go on a second line, joined by one wrapping link."""
+    keys = [n.key for n in nodes]
+    if len(keys) <= ONE_ROW:
+        return nodes, links
+    first = (len(keys) + 1) // 2
+    nodes = [replace(n, line=int(i >= first)) for i, n in enumerate(nodes)]
+    ends = (keys[first - 1], keys[first])
+    return nodes, [replace(k, lane="wrap") if (k.a, k.b) == ends else k for k in links]
+
+
+def _vpn_steps(keys: list) -> dict:
+    """The words for each line along the VPN: entry to exit inside the tunnel, then out to the Internet."""
+    said = {(a, b): ("MULTIHOP\nentry hands on to exit", "hidden", "locked") for a, b in zip(keys, keys[1:])}
+    said[(keys[-1], "net")] = ("VPN TUNNEL\nsites see the VPN's address", "unknown", "open")
+    return said
+
+
 def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
             flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
-            eye: str = "", show_all: bool = False) -> tuple[list[Node], list[Link]]:
+            eye: str = "", show_all: bool = False, mix: tuple = ()) -> tuple[list[Node], list[Link]]:
     """show_all draws the whole network, grey stops included: the topology view where the route is set.
     The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
@@ -294,11 +312,16 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
         nodes.append(Node(key, "hop", title, "on" if on and doxy_on else "disconnected",
                           "bad" if on and doxy_on and state == "route-down" else ("ok" if on and doxy_on else "off"),
                           icon=icon))
-    said_vpn = "multihop" if isinstance(vpn, list) and len(vpn) > 1 else "connected"
-    if isinstance(vpn, list) and eye == "shown":          # the owner clicked the eye: show the server names
-        said_vpn = " > ".join(str(v).splitlines()[0] if str(v) else "" for _, v in vpn)
+    multihop = isinstance(vpn, list) and len(vpn) > 1
+    said_vpn = "multihop" if multihop else "connected"
     nodes.append(Node("vpn", "vpn", "VPN", said_vpn if vpn_on else "disconnected", "ok" if vpn_on else "off",
                       eye if vpn_on else "", row=True))
+    vpn_keys = ["vpn"]
+    if multihop and vpn_on:       # one stop per server, entry first: VPN > entry > exit > Internet
+        for i, (title, value) in enumerate(vpn):
+            where = str(value).splitlines()[0] if str(value) else ""
+            nodes.append(Node(f"vpn{i + 1}", "vpn", title, where if eye == "shown" and where else "location hidden", "ok", row=True))
+            vpn_keys.append(f"vpn{i + 1}")
     nodes.append(Node("net", "net", "Internet", "", "ok"))
     # the live map draws only what is connected right now; the whole network, grey parts included, is the topology view
     if not show_all:
@@ -322,25 +345,25 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
             said_on[(a, b)] = ("ON THE PI\nhanded on", "local", "local") if a == "pi" else unproven
         said_on[(lit[-1], "net")] = said(exit_)
     elif doxy_on and vpn_on:
-        path += ["core", "vpn", "net"]
+        path += ["core", *vpn_keys, "net"]
         said_on[("pc", "core")] = top
         said_on[("core", "vpn")] = ("DIRECT INTO THE VPN\nDoxy sends it out", "hidden", "locked")
-        said_on[("vpn", "net")] = ("VPN TUNNEL\nsites see the VPN's address", "unknown", "open")
+        said_on.update(_vpn_steps(vpn_keys))
     elif doxy_on:
         path += ["core", "net"]
         said_on[("pc", "core")] = top
         d = tags.get("direct", ("SKIPS YOUR ROUTE\nprovider can see which sites", "seen"))
         said_on[("core", "net")] = (d[0].split("\n")[0], d[1], "open")
     elif vpn_on:
-        path += ["vpn", "net"]
+        path += [*vpn_keys, "net"]
         said_on[("pc", "vpn")] = ("YOUR PC IS USING THE VPN\nWindows proxy is off", "hidden", "locked")
-        said_on[("vpn", "net")] = ("VPN TUNNEL\nsites see the VPN's address", "unknown", "open")
+        said_on.update(_vpn_steps(vpn_keys))
     else:
         path += ["net"]
         said_on[("pc", "net")] = ("NOT PROTECTED\nyour PC connects normally", "seen", "open")
 
     def live_link(a: str, b: str, text: tuple, status: str = "ok") -> Link:
-        return Link(a, b, "proxy", status, down, up, active, tag=text[0], tag_state=text[1], lock=text[2], row=True)
+        return Link(a, b, "proxy", status, down, up, active, tag=text[0], tag_state=text[1], lock=text[2], row=True, mix=mix)
 
     if tun_on and state != "on":
         stuck = {"starting": ("STARTING\nnot proven yet", "unknown", ""),
@@ -352,7 +375,7 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
         else:
             links = [live_link("pc", "core", ("NO TUNNEL\neverything is blocked", "readable", ""), "bad")]
         used = {(k.a, k.b) for k in links}
-        return nodes, links + [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in used]
+        return _rows(nodes, links + [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in used])
     # every line runs between two NEIGHBOURING stops, each with its own icon and words, like This PC > Doxy.
     # A route that skips grey stops is cut into one piece per neighbour pair; the pieces after the first say what is skipped.
     titles = {n.key: n.title for n in nodes}
@@ -367,4 +390,4 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
                 links.append(live_link(order[k], order[k + 1], ("SKIPPED", "unknown", "")))
     covered = {p for p in pairs}
     links += [Link(a, b, "proxy", "off", row=True) for a, b in zip(order, order[1:]) if (a, b) not in covered]
-    return nodes, links
+    return _rows(nodes, links)

@@ -217,10 +217,11 @@ class OneMapTests(unittest.TestCase):
     def test_a_chain_of_servers_and_a_multihop_vpn_are_both_drawn(self):
         nodes, links = one(tun=tun("on"), hops=["EU-1", "US-2"], vpn=[("VPN entry", "a"), ("VPN exit", "b")])
         keys = [n.key for n in nodes]
-        self.assertEqual(keys, ["pc", "core", "hop0", "hop1", "vpn", "net"])
+        self.assertEqual(keys, ["pc", "core", "hop0", "hop1", "vpn", "vpn1", "vpn2", "net"])
         self.assertEqual([n.title for n in nodes[2:4]], ["EU-1", "US-2"])
         self.assertEqual({k.status for k in links if (k.a, k.b) in (("core", "hop0"), ("hop0", "hop1"), ("hop1", "net"))}, {"ok"})
         self.assertEqual([n for n in nodes if n.key == "vpn"][0].value, "multihop")
+        self.assertEqual([n.title for n in nodes if n.key in ("vpn1", "vpn2")], ["VPN entry", "VPN exit"])
 
 
 class TopologyTests(unittest.TestCase):
