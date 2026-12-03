@@ -103,6 +103,8 @@ cd REDACTED\src; python build.py
 - `api.py`: `Controller` (core API), `TrafficMeter`, `site_test()`, `timing()`, `ip_info()`.
 - `winjob.py`: Windows job object, so the core ends with Doxy.
 - `startup.py`: closes an older Doxy and its leftover core.
+- `shutdown.py`: Quit stops everything (TUN, Pi tunnel, SSH tunnel and its watchdog) behind one administrator prompt; the next start brings the SSH tunnel back. The X button only hides the window.
+- `procs.py`: running programs and their command lines, read from Windows without starting any program.
 
 **System and safety**
 - `system.py`: read-only Windows facts (netstat, tasklist, sc, registry, VPN status).

@@ -160,7 +160,7 @@ class Tray(threading.Thread):
             handle = user.CreatePopupMenu()
             user.AppendMenuW(handle, MF_STRING, MENU_OPEN, "Open Doxy")
             user.AppendMenuW(handle, MF_SEPARATOR, 0, None)
-            user.AppendMenuW(handle, MF_STRING, MENU_EXIT, "Exit Doxy (stops the core)")
+            user.AppendMenuW(handle, MF_STRING, MENU_EXIT, "Quit Doxy (stops everything)")
             user.SetMenuDefaultItem(handle, MENU_OPEN, 0)
             point = w.POINT()
             user.GetCursorPos(ctypes.byref(point))

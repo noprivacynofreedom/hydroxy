@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, exceptions, home, hoptest, modes, routing, services, startup, state, tray, vpn, vpnview, wgpc
+from . import actions, editor, exceptions, home, hoptest, modes, routing, services, shutdown, startup, state, tray, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -271,6 +271,8 @@ class App(tk.Tk):
             self._run("pi_state", wgpc.read, lambda result: self._on_pi(result["state"]))
 
     def _on_pi(self, found: str) -> None:
+        if self.quitting:
+            return      # Quit is taking the tunnel down: nothing may be handed back on the way out
         wanted = self.pi.want
         failure = self.pi.update(found)
         if failure:
@@ -381,6 +383,7 @@ class App(tk.Tk):
 
     def _on_startup(self, result: startup.Cleanup) -> None:
         text = result.message
+        self._offer_tunnel_start()
         if not self.core.running:
             self.live.forget()
             text = f"{text} {self.core.start()}".strip()
@@ -499,6 +502,7 @@ class App(tk.Tk):
         return True
 
     def destroy(self) -> None:
+        self.closed = True
         if self.tray is not None:
             self.tray.stop()  # removes the tray icon
             self.tray = None
@@ -511,15 +515,15 @@ class App(tk.Tk):
         self.remember()
         if self.tray is None or not self.tray.ok:
             # Without a tray icon a hidden window could never be reached again.
-            if messagebox.askokcancel("Close Doxy", "The tray icon is not available. Exit Doxy and stop its core?"):
-                self.exit_app()
+            if messagebox.askokcancel("Close Doxy", "The tray icon is not available. Quit Doxy?"):
+                self.quit_app()
             return
         self.withdraw()
         self.enter_lite()
         if not self.told_about_tray:
             self.told_about_tray = True
             self.tray.notice("Doxy is still running",
-                             "Click the tray icon to open it. Right-click it and choose Exit to quit.")
+                             "The X button only hides it. To stop everything press Quit, or right-click this icon.")
 
     def enter_lite(self) -> None:
         """Throw the screen away. The core keeps running; Doxy only waits for the tray."""
@@ -542,6 +546,82 @@ class App(tk.Tk):
         self.lift()
         self.focus_force()
         self.refresh_local()
+
+    quitting = False        # Quit accepted: nothing may be switched back on from here
+    asking = False          # the Quit question is open
+    closed = False
+
+    def _offer_tunnel_start(self) -> None:
+        """The last Quit switched the SSH tunnel off: switch it on again, which needs the administrator prompt."""
+        if not shutdown.must_start_again(self.cfg):
+            return
+        if not messagebox.askokcancel("Start the Pi connection?", "Quit switched off the SSH tunnel to your Pi. "
+                                      "Start it again? Windows asks for permission once."):
+            self.footer.configure(text="The SSH tunnel to your Pi stays off. Doxy will ask again next time.")
+            return
+        if not shutdown.launch(shutdown.start_params(self.cfg), hwnd=self.winfo_id()):
+            self.footer.configure(text="Windows did not give permission. The SSH tunnel stays off.")
+            return
+        self._run("tunnel-start", lambda: shutdown.started_again(self.cfg),
+                  lambda said: self.footer.configure(text=said))
+
+    def quit_app(self) -> None:
+        """Quit: stop everything (one administrator prompt when TUN or a tunnel is running), then exit."""
+        if self.quitting or self.asking:
+            return
+        self.asking = True
+        try:
+            self._quit()
+        finally:
+            self.asking = False
+
+    def _quit(self) -> None:
+        if self.pi.want == "on":    # its script is still working and would bring the tunnel up after Doxy is gone
+            self.show_window()
+            messagebox.showwarning("Not quit", "The Pi tunnel is still starting. Wait until it says ON or OFF, "
+                                               "then press Quit.")
+            return
+        found = shutdown.find(self.cfg)
+        if not shutdown.needs_admin(found):
+            self.exit_app()
+            return
+        self.show_window()
+        lines = "\n".join(f"- {line}" for line in shutdown.words(found) + ["Doxy's core and the Windows proxy"])
+        verge = "\n\nClash Verge is open and uses the same SSH tunnel. It will lose it." if found["verge"] else ""
+        if not messagebox.askokcancel("Quit Doxy", f"Quitting stops:\n{lines}\n\nWindows asks for permission once. "
+                                      f"After that your internet goes out directly, not protected. The SSH tunnel stays off "
+                                      f"until you open Doxy again.{verge}"):
+            return
+        script = wgpc.script_path()
+        if not shutdown.launch(shutdown.admin_params(found, self.cfg, script), hwnd=self.winfo_id()):
+            messagebox.showwarning("Not quit", "Windows did not give permission, so nothing was stopped. "
+                                               "Doxy stays open.")
+            return
+        self.quitting = True
+        if found["tunnel"]:
+            shutdown.mark_stopped(self.cfg.data_dir)    # now: the tasks are switched off even if something else fails
+        if isinstance(self.view, home.HomeView):        # TUN going off must not bring the proxy or VPN back
+            self.view._restore_proxy = self.view._restore_vpn = False
+        self.footer.configure(text="Quitting: stopping TUN and the tunnels...")
+
+        def wait():
+            try:
+                return shutdown.wait_gone(self.cfg, switched_off=found["tunnel"])
+            except Exception:
+                return found        # unknown: say it may still be running
+        self._run("quit", wait, self._on_quit)
+
+    def _on_quit(self, left: dict) -> None:
+        self.quitting = False
+        if shutdown.needs_admin(left):
+            still = "\n".join(f"- {line}" for line in shutdown.words(left))
+            if not messagebox.askyesno("Still running", f"These did not stop:\n{still}\n\n"
+                                       "Everything else is already stopped. Close Doxy anyway?"):
+                self.footer.configure(text="Not everything stopped. Doxy stays open. The Windows proxy and VPN were "
+                                           "not switched back, so check them.")
+                self._offer_tunnel_start()      # what did stop may be what Doxy still needs
+                return
+        self.exit_app()
 
     def exit_app(self) -> None:
         """A real exit: stop the core Doxy started, and never leave Windows pointing at it."""
@@ -570,6 +650,7 @@ class App(tk.Tk):
                 self._proxy_off()
             except Exception:
                 pass
+        self.closed = True
         try:
             self.destroy()
         except Exception:
@@ -594,8 +675,10 @@ class App(tk.Tk):
         while not self.tray_events.empty():
             event = self.tray_events.get_nowait()
             if event == "exit":
-                self.exit_app()
-                return False
+                self.quit_app()
+                if self.closed:
+                    return False
+                continue
             self.show_window()
         return True
 
@@ -652,6 +735,10 @@ class App(tk.Tk):
         # so it is always clear which copy is running
         _label(top, f"build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
         # status of the whole connection, with its two main buttons, on every tab
+        self.quit_btn = _button(top, "Quit", self.quit_app)
+        self.quit_btn.pack(side="right", padx=(8, 0))
+        Tip(self.quit_btn, "Stops Doxy and everything it uses: TUN, the Pi tunnel, the SSH tunnel and the core. "
+                           "The X button only hides the window.")
         self.check_btn = _button(top, "Run full check", self.run_full_check, primary=True)
         self.check_btn.pack(side="right")
         self.core_btn = _button(top, "Start core", self._core_toggle)
@@ -807,6 +894,8 @@ class App(tk.Tk):
                         on_done(result)
                     except Exception as exc:    # one late or broken result must not stop every later one
                         self.footer.configure(text=f"Could not finish {key}: {type(exc).__name__}. Try Refresh.")
+                if self.closed:
+                    return          # that job was Quit: there is no window left
         except queue.Empty:
             pass
         self.after(LITE_POLL_MS if self.lite else POLL_MS, self._poll)
@@ -880,6 +969,8 @@ class App(tk.Tk):
 
     # ---------- actions ----------
     def do_action(self, action_id: str) -> None:
+        if self.quitting:
+            return
         act = actions.ACTIONS[action_id]
         if act.kind == "guide":
             messagebox.showinfo(act.title, "\n".join(f"{i}. {s}" for i, s in enumerate(act.steps, 1)))

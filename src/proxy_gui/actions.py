@@ -162,7 +162,7 @@ def get_action(action_id: str) -> Action:
 
 
 def _start_tunnel(cfg: Config) -> dict:
-    # Fixed argument list. Windows owns the task, so Doxy never owns or stops the tunnel.
+    # Fixed argument list. Windows owns the task; Quit (shutdown.py) is the only thing that ends it.
     result = subprocess.run(["schtasks.exe", "/Run", "/TN", cfg.tunnel_task], capture_output=True,
                             text=True, timeout=30, shell=False, creationflags=CREATE_NO_WINDOW)
     if result.returncode != 0:

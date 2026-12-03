@@ -70,6 +70,11 @@ class WindowBase(unittest.TestCase):
         pi = mock.patch("proxy_gui.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
         pi.start()
         self.addCleanup(pi.stop)
+        # ...and a window test must never find (or stop) the real programs running here
+        quit_find = mock.patch("proxy_gui.shutdown.find",
+                               return_value={"tun": False, "pi": False, "tunnel": False, "verge": False})
+        self.find = quit_find.start()
+        self.addCleanup(quit_find.stop)
         self.tmp = tempfile.mkdtemp()
         try:
             cfg = dataclasses.replace(Config(), data_dir=self.tmp)

@@ -35,6 +35,7 @@ class Config:
     clash_gui_path: str = r"C:\Program Files\Clash Verge\Clash Verge.exe"
     # Windows scheduled task (set up by Pi-WARP-Integrated) that runs and reconnects the SSH tunnel.
     tunnel_task: str = "Pi-WARP-Proxy-Tunnel"
+    tunnel_watchdog_task: str = "Pi-WARP-Watchdog"   # restarts the one above; Quit ends both
 
     router_ip: str = "192.168.1.254"
     allowed_dns: list[str] = field(default_factory=lambda: ["192.168.1.69", "192.168.1.254"])
@@ -77,8 +78,10 @@ class Config:
         if self.pi_user and not (isinstance(self.pi_user, str) and re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", self.pi_user)):
             raise ValueError("pi_user must be a plain login name")
         # starts with a letter or digit, so it can never be read as an option or a path
-        if not (isinstance(self.tunnel_task, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,80}", self.tunnel_task)):
-            raise ValueError("tunnel_task must be a plain task name")
+        for name in ("tunnel_task", "tunnel_watchdog_task"):
+            value = getattr(self, name)
+            if not (isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,80}", value)):
+                raise ValueError(f"{name} must be a plain task name")
         if not self.clash_gui_path.lower().endswith(".exe"):
             raise ValueError("clash_gui_path must point to an .exe file")
         return self

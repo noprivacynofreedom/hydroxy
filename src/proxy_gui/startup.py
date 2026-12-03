@@ -7,21 +7,16 @@ Clash Verge's core uses its own config file, so it never matches.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import signal
-import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .system import CREATE_NO_WINDOW
+from . import procs
 
 _APP = re.compile(r'(\s-m\s+proxy_gui|[\\/ "](droxy|doxy)\.pyzw"?)(\s|$)', re.IGNORECASE)   # both names: an old copy may still be open
-# Fixed command: nothing from the config or the user is placed inside it.
-_LIST = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-         "Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"]
 
 
 @dataclass
@@ -31,12 +26,7 @@ class Cleanup:
 
 
 def list_processes(names: set[str]) -> list[dict]:
-    result = subprocess.run(_LIST, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                            timeout=30, shell=False, creationflags=CREATE_NO_WINDOW)
-    rows = json.loads(result.stdout or "[]")
-    rows = rows if isinstance(rows, list) else [rows]
-    return [{"pid": r["ProcessId"], "name": r["Name"], "cmd": r.get("CommandLine") or ""}
-            for r in rows if str(r.get("Name", "")).lower() in names]
+    return procs.command_lines(names)
 
 
 def find_leftovers(procs: list[dict], own_pids: set[int], core_name: str, cfg_file: Path) -> tuple[list[int], list[int]]:
