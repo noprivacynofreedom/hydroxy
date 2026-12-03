@@ -193,6 +193,15 @@ class OutsideDetourTests(unittest.TestCase):
 
 
 class RouteChoiceTests(unittest.TestCase):
+    def test_the_map_uses_the_saved_route_while_the_core_is_still_starting(self):
+        data = build(ss("Oracle"))
+        data["active"] = "Oracle"
+        self.assertEqual(hops.route_in_use("PI-DIRECT", data, None), "PI-DIRECT")      # the live route wins
+        self.assertEqual(hops.route_in_use("", data, {"active": "PI-WARP"}), "Oracle")  # hop choice first
+        data["active"] = ""
+        self.assertEqual(hops.route_in_use("", data, {"active": "PI-WARP"}), "PI-WARP")
+        self.assertEqual(hops.route_in_use("", data, None), "")
+
     def test_choices_say_what_each_route_goes_through(self):
         data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
         words = dict(hops.route_choices(data))

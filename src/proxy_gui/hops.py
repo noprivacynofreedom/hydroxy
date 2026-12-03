@@ -277,6 +277,12 @@ def chain_names(data: dict, final: str) -> list[str]:
     return chain
 
 
+def route_in_use(live_route: str, data: dict, setup: dict | None) -> str:
+    """The route the map should draw. While the core is still starting it has not named one, so use the saved choice
+    (the hop chain card's, else the route setup's) instead of a blank "proxy" stop."""
+    return live_route or data.get("active") or (setup or {}).get("active", "")
+
+
 def route_choices(data: dict) -> list[tuple[str, str]]:
     """(name, words) for each hop that can be the route in use. The words say what it goes THROUGH, so a route
     through the Pi to Oracle never reads like the Pi route or the Oracle machine alone."""

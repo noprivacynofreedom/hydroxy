@@ -1446,15 +1446,16 @@ class HomeView:
 
     def _hops(self) -> list[str]:
         live = self.app.live
-        if live.mode == "direct" or live.route == "DIRECT":
+        setup, saved = self._saved_setup(), self._saved_hops()
+        route = hops.route_in_use(live.route, saved, setup)
+        if live.mode == "direct" or route == "DIRECT":
             return []
-        for chain in (self._saved_setup() or {}).get("chains", []):
-            if chain["name"] == live.route:
+        for chain in (setup or {}).get("chains", []):
+            if chain["name"] == route:
                 return list(chain["hops"])
-        saved = self._saved_hops()
-        if hops.chain_names(saved, live.route):       # the hop manager's nodes, PC outward (VPN hops are drawn apart)
-            return hops.map_names(saved, live.route)
-        return [live.route] if live.route else ["proxy"]
+        if hops.chain_names(saved, route):       # the hop manager's nodes, PC outward (VPN hops are drawn apart)
+            return hops.map_names(saved, route)
+        return [route] if route else ["proxy"]
 
     def _show_scene(self, nodes, links):
         """Every layout draws through here: addresses are added only while the toggle is on."""
