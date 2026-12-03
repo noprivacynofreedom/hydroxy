@@ -236,6 +236,11 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
             proxies.append({**servers[hop], "name": name, "dialer-proxy": previous})
             previous = name
     proxies += extra
+    known = {p["name"] for p in proxies}
+    for p in extra:
+        if p.get("dialer-proxy") and p["dialer-proxy"] not in known:
+            raise ValueError(f"{p['name']} chains through {p['dialer-proxy']!r}, which is not a hop or a server "
+                             "in your route setup.")
     rules = ["IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"]  # this PC's own services never leave it
     def line(match: str, target: str) -> str:
         return f"{match},{target}" + (",no-resolve" if match.startswith("IP-CIDR,") else "")

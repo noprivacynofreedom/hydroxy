@@ -149,7 +149,14 @@ def dialog(app, data: dict, old: dict | None = None) -> None:
     host = editor._entry(body, old.get("server", ""))
     port = editor._entry(body, str(old.get("port", "")))
     mtu = editor._entry(body, str(old.get("mtu", hops.DEFAULT_MTU)))
-    others = ["(none: straight from this PC)"] + [h["name"] for h in data["hops"] if h["name"] != old.get("name")]
+    from . import routing
+    try:
+        outside = [s["name"] for s in routing.load(routing.setup_path(app.cfg))["servers"]]    # PI-DIRECT, PI-WARP ...
+    except (OSError, ValueError, KeyError, TypeError):
+        outside = []
+    mine = {h["name"] for h in data["hops"]}
+    others = (["(none: straight from this PC)"] + [h["name"] for h in data["hops"] if h["name"] != old.get("name")]
+              + [n for n in outside if n not in mine])
     detour = ttk.Combobox(body, values=others, state="readonly", width=31)
     detour.set(old.get("detour") or others[0])
     for row, (text, widget) in enumerate([("Name", name), ("Protocol", kind), ("Server", host), ("Port", port),

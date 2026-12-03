@@ -135,8 +135,10 @@ def validate(data: dict) -> dict:
                 plain[k[:-len("_protected")]] = ""
         hop_of(plain, old=h)
         routing._check_name(h["name"], seen)
-        if h["detour"] and (h["detour"] not in names or h["detour"] == h["name"]):
-            raise ValueError(f"{h['name']} chains through {h['detour']!r}, which is not in your list.")
+        if h["detour"] == h["name"]:
+            raise ValueError(f"{h['name']} cannot chain through itself.")
+        # a detour that is not a hop names a server of the route setup (routing.json), for example PI-DIRECT;
+        # the core build checks that it exists
     for h in data["hops"]:        # no loops
         walk, step = {h["name"]}, h["detour"]
         by = {x["name"]: x for x in data["hops"]}
@@ -144,7 +146,7 @@ def validate(data: dict) -> dict:
             if step in walk:
                 raise ValueError(f"{h['name']} chains back to itself.")
             walk.add(step)
-            step = by[step]["detour"]
+            step = by[step]["detour"] if step in by else ""
     if data["active"] and data["active"] not in names | {"DIRECT"}:
         raise ValueError("The route in use is not in your list.")
     taken = {GAMING.lower()}
@@ -255,7 +257,7 @@ def apply_preset(data: dict, name: str) -> dict:
     out["active"] = active
     on = {h["name"] for h in out["hops"] if h["enabled"]}
     for h in out["hops"]:
-        if h["enabled"] and h["detour"] and h["detour"] not in on:
+        if h["enabled"] and h["detour"] in {x["name"] for x in out["hops"]} and h["detour"] not in on:
             raise ValueError(f"{h['name']} chains through {h['detour']}, which this preset leaves off.")
     return validate(out)
 
@@ -270,6 +272,8 @@ def chain_names(data: dict, final: str) -> list[str]:
         chain.insert(0, by[chain[0]]["detour"])
         if len(chain) > len(by):
             break
+    if by[chain[0]]["detour"]:
+        chain.insert(0, by[chain[0]]["detour"])      # a server of the route setup, for example PI-DIRECT
     return chain
 
 
@@ -285,7 +289,9 @@ def vpn_stops(data: dict, final: str) -> list[tuple[str, str]]:
     by = {h["name"]: h for h in data["hops"]}
     out: list[tuple[str, str]] = []
     for name in chain_names(data, final):
-        h = by[name]
+        h = by.get(name)
+        if h is None:
+            continue
         if h["protocol"] == "shadowsocks" and h.get("mullvad_exit"):
             out += [("Mullvad entry", h.get("mullvad_entry") or "entry on the relay"), ("Mullvad exit", h["mullvad_exit"])]
         if h.get("vpn"):
@@ -324,7 +330,7 @@ def compile_proxies(data: dict, unseal=None) -> list[dict]:
     for h in data["hops"]:
         if h["name"] not in on:
             continue
-        if h["detour"] and h["detour"] not in on:
+        if h["detour"] in {x["name"] for x in data["hops"]} and h["detour"] not in on:
             raise ValueError(f"{h['name']} chains through {h['detour']}, which is switched off.")
         base = {"name": h["name"], "server": h["server"], "port": h["port"]}
         secret = unseal(h[_secret_of(h)]) if h.get(_secret_of(h)) else ""

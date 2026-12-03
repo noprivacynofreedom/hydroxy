@@ -83,9 +83,8 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(unseal(data["hops"][0]["key_protected"]), SS_SECRET)
 
     def test_detour_rules(self):
-        for item in (socks(detour="Nope"), socks("A", detour="A")):
-            with self.assertRaises(ValueError):
-                hops.put_hop(build(ss()), item, seal=seal)
+        with self.assertRaises(ValueError):
+            hops.put_hop(build(ss()), socks("A", detour="A"), seal=seal)
         data = build(ss("A"), socks("B", detour="A"))
         with self.assertRaises(ValueError):     # A through B would be a loop
             hops.put_hop(data, ss("A", detour="B"), "A", seal=seal)
@@ -163,6 +162,34 @@ class CompileTests(unittest.TestCase):
                  "chains": [], "active": "Oracle", "direct_rules": []}
         with self.assertRaises(ValueError):
             routing.build_core_config(setup, 7897, extra=hops.compile_proxies(build(ss("Oracle")), unseal))
+
+
+class OutsideDetourTests(unittest.TestCase):
+    """A hop may chain through a server of the route setup (routing.json), for example PI-DIRECT or PI-WARP."""
+    SETUP = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080},
+                         {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": 1082}],
+             "chains": [], "active": "PI-DIRECT", "direct_rules": []}
+
+    def test_oracle_through_pi_warp_reaches_the_core_and_the_map(self):
+        data = build(ss("Oracle", detour="PI-WARP"))
+        self.assertEqual(hops.compile_proxies(data, unseal)[0]["dialer-proxy"], "PI-WARP")
+        self.assertEqual(hops.chain_names(data, "Oracle"), ["PI-WARP", "Oracle"])
+        self.assertEqual(hops.map_names(data, "Oracle"), ["PI-WARP", "Oracle"])
+        config = json.loads(routing.build_core_config(self.SETUP, 7897, extra=hops.compile_proxies(data, unseal),
+                                                      active="Oracle"))
+        oracle = next(p for p in config["proxies"] if p["name"] == "Oracle")
+        self.assertEqual(oracle["dialer-proxy"], "PI-WARP")
+        self.assertEqual(config["proxy-groups"][0]["proxies"][0], "Oracle")
+
+    def test_a_detour_that_exists_nowhere_is_refused_when_the_core_is_built(self):
+        data = build(ss("Oracle", detour="Nowhere"))
+        with self.assertRaises(ValueError) as caught:
+            routing.build_core_config(self.SETUP, 7897, extra=hops.compile_proxies(data, unseal))
+        self.assertIn("Nowhere", str(caught.exception))
+
+    def test_a_hop_that_also_chains_through_a_hop_keeps_working(self):
+        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
 
 
 class PresetTests(unittest.TestCase):
