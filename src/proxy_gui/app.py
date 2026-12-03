@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, exceptions, home, hoptest, modes, routing, services, startup, state, tray, vpn, vpnview
+from . import actions, editor, exceptions, home, hoptest, modes, routing, services, startup, state, tray, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -44,6 +44,7 @@ LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished j
 SETTLE_MS = 150  # a resize counts as finished after this long without a new size
 RESTORE_MS = 500      # at launch: look again this often until the core is healthy
 RESTORE_TRIES = 120   # a minute, then give up and change nothing
+PI_MS = 3_000         # the Pi tunnel switch: one service query, and a ping when it is up
 LIVE_MS = 1_000       # dashboard numbers: asks only Doxy's own core, on this PC
 LIVE_TABS = ("home", "connections")
 
@@ -103,6 +104,7 @@ class App(tk.Tk):
         self.map_animate = not (Path(cfg.data_dir) / "map_animate_off").exists()
         self.map_grey = not (Path(cfg.data_dir) / "map_grey_off").exists()      # grey out what is not connected
         self.proxy_state: tuple[bool, str] = (False, "")
+        self.pi = wgpc.Tunnel(cfg.data_dir)   # the Pi tunnel switch; outlives every screen
         self._settle: str | None = None  # waiting for a resize to finish
         self._page_fitted, self._page_width, self._fitted_width = False, 1, 0
         self.saved = state.load(cfg.data_dir)   # how Doxy was left
@@ -142,6 +144,7 @@ class App(tk.Tk):
         self._read_proxy()
         self.render()
         self.after(LIVE_MS, self._live_tick)
+        self.after(100, self._pi_tick)
         self.bind("<Configure>", self._window_changed, add="+")
 
     # ---------- built-in core ----------
@@ -256,6 +259,52 @@ class App(tk.Tk):
         enabled, server = self.proxy_state
         return enabled and server == f"127.0.0.1:{self.cfg.clash_mixed_port}"
 
+    # ---------- the Pi tunnel ----------
+    def _pi_tick(self) -> None:
+        self.after(PI_MS, self._pi_tick)
+        if self.lite and not (self.pi.want or self.pi.took):    # nothing to wait for: stay quiet while you play
+            return
+        self.read_pi()
+
+    def read_pi(self) -> None:
+        if wgpc.script_path() is not None:
+            self._run("pi_state", wgpc.read, lambda result: self._on_pi(result["state"]))
+
+    def _on_pi(self, found: str) -> None:
+        wanted = self.pi.want
+        failure = self.pi.update(found)
+        if failure:
+            self.footer.configure(text=failure)
+        if wanted == "on" and not self.pi.want and not failure and self._proxy_points_here():
+            self._proxy_off()               # only now: until the tunnel is proven the proxy keeps working
+            self.pi.took.add("proxy")
+            self.pi.save()
+        if found == "off" and not self.pi.want and self.pi.took:
+            self._give_back_after_pi()
+        if isinstance(self.view, home.HomeView) and not self.lite:
+            self.view.refresh()
+
+    def _give_back_after_pi(self) -> None:
+        took, self.pi.took = self.pi.took, set()
+        self.pi.save()
+        if "vpn" in took:
+            actions.run_action("mullvad_connect", "mullvad_connect", self.cfg)
+        if "proxy" in took and self.core.running:
+            self._read_proxy()
+            if not self.proxy_state[0]:
+                actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.cfg)
+                self._read_proxy()
+
+    def pi_blocks(self, what: str, quiet: bool = False) -> bool:
+        """True while the Pi tunnel holds the PC's traffic: the VPN, proxy and TUN cannot share it."""
+        if self.pi.state is None and wgpc.script_path() is not None:
+            self.pi.state = wgpc.read()["state"]      # asked before the first reading arrived
+        if not self.pi.busy():
+            return False
+        if not quiet:
+            messagebox.showinfo(what, f"{what} cannot run beside the Pi tunnel. Turn the Pi tunnel off first.")
+        return True
+
     def set_connection_mode(self, mode: str) -> None:
         self._read_proxy()
         status = self.data.get("mullvad")
@@ -265,6 +314,8 @@ class App(tk.Tk):
         steps = modes.plan(mode, self.core.running, self._proxy_points_here_cached(), status)
         if not steps:
             self.footer.configure(text=f"Already set to {modes.MODES[mode]}.")
+            return
+        if {"proxy_on", "vpn_connect"} & set(steps) and self.pi_blocks(modes.MODES[mode]):
             return
         text = (modes.ABOUT[mode] + "\n\nDoxy will:\n"
                 + "\n".join(f"{n}. {modes.STEP_WORDS[s]}" for n, s in enumerate(steps, 1)))
@@ -409,6 +460,8 @@ class App(tk.Tk):
             else:
                 self._restore_mode(wanted_mode)
         self._restored = True
+        if self.pi_blocks("Restoring last time", quiet=True):
+            return      # the tunnel outlived the restart: leave the proxy and the VPN as it left them
         last = self.saved["connection"]
         self._read_proxy()
         enabled, server = self.proxy_state
@@ -750,7 +803,10 @@ class App(tk.Tk):
                     if key == "net":
                         self._net_button(busy=False)
                 else:
-                    on_done(result)
+                    try:
+                        on_done(result)
+                    except Exception as exc:    # one late or broken result must not stop every later one
+                        self.footer.configure(text=f"Could not finish {key}: {type(exc).__name__}. Try Refresh.")
         except queue.Empty:
             pass
         self.after(LITE_POLL_MS if self.lite else POLL_MS, self._poll)
@@ -827,6 +883,8 @@ class App(tk.Tk):
         act = actions.ACTIONS[action_id]
         if act.kind == "guide":
             messagebox.showinfo(act.title, "\n".join(f"{i}. {s}" for i, s in enumerate(act.steps, 1)))
+            return
+        if action_id in ("set_system_proxy_clash", "mullvad_connect") and self.pi_blocks(act.title):
             return
         quiet = action_id in ("set_system_proxy_clash", "clear_system_proxy")   # the switch is the owner's yes
         if not quiet and not messagebox.askokcancel(act.title, act.confirm_text):

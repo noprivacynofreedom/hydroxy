@@ -39,7 +39,7 @@ A + B build plan (on hold, not started):
 | `tools/apply-update.ps1` | Puts `dist/Doxy.pyzw` in place (Doxy must be exited) | Yes |
 | `tools/pi/` | Pi scripts (run on the Pi with sudo): `setup-wireguard.sh` (PC to Pi tunnel `wg0`), `setup-ss-exit.sh` (Pi to Oracle over Shadowsocks tun `ss0`), `fix-ss-rule.sh`, `wg-selftest.sh` | Yes |
 | `tools/oracle/` | Oracle VM scripts: `harden-oracle.sh` (SSH keys, firewall, relay), `mullvad-exit.sh` (relay exits through Mullvad, kill switch) | Yes |
-| `tools/pc/doxy-wg.ps1` | PC side of the Pi tunnel: `up`, `down`, `status`, watchdog. Do not run it while Mullvad's app or Doxy TUN is in use. | Yes |
+| `tools/pc/doxy-wg.ps1` | PC side of the Pi tunnel: `up`, `down`, `status`, watchdog (fail-closed unless `-FailOpen`). Run by Doxy's Pi tunnel switch (`src/proxy_gui/wgpc.py`), or by hand with Mullvad's app and Doxy TUN off. | Yes |
 | `tools/diagnose_vpn.py` | Read-only check to run while the internet is broken; saves `data/vpn-check.txt` | Yes |
 | `dist/` | Build output | Generated |
 | `docs/` | Documentation | Yes |

@@ -65,6 +65,11 @@ class WindowBase(unittest.TestCase):
         tun = mock.patch("proxy_gui.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
         tun.start()
         self.addCleanup(tun.stop)
+        # ...nor on whether the Pi tunnel is up here
+        self.pi_state = {"state": "off"}
+        pi = mock.patch("proxy_gui.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
+        pi.start()
+        self.addCleanup(pi.stop)
         self.tmp = tempfile.mkdtemp()
         try:
             cfg = dataclasses.replace(Config(), data_dir=self.tmp)

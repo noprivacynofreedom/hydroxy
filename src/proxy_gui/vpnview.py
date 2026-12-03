@@ -22,6 +22,8 @@ SWITCH_ROWS = [
 
 def change(app, action: str, *values, ask: str = "") -> None:
     """Confirm, run one command, then read the state again."""
+    if action in ("connect", "reconnect") and app.pi_blocks("The VPN app"):
+        return
     try:
         argv = vpn.command(action, *values)
     except ValueError as exc:

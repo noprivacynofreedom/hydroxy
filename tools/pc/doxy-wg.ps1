@@ -7,14 +7,14 @@ Failsafes:
   1. Pre-flight: a safe split tunnel (only 10.10.0.1) must handshake before the full tunnel is touched.
   2. After switching, the internet is tested THROUGH the tunnel. If it does not work, the script removes it.
   3. A watchdog (scheduled task, runs as SYSTEM, also after a reboot) pings the Pi's tunnel address every 5 seconds.
-     After 30 seconds of silence it removes the tunnel so the PC gets its normal internet back (fail open).
-     Use  up -FailClosed  to leave the tunnel in place instead (nothing leaves the PC until the Pi answers).
+     By default the tunnel stays in place (fail closed): nothing leaves the PC until the Pi answers or you run down.
+     Use  up -FailOpen  to have it removed after about 40 seconds of silence, so the PC goes direct again.
   4. Config lives in C:\ProgramData\DoxyWG (SYSTEM + Administrators only), never in WireGuard's own folder
      (its manager deletes files placed there). Keys are never printed or logged.
 #>
 param(
     [Parameter(Position = 0)][ValidateSet('up', 'down', 'status', 'watchdog')][string]$Cmd = 'status',
-    [switch]$FailClosed,
+    [switch]$FailOpen,
     [switch]$Elevated          # set by the script itself on its one re-launch; stops any relaunch loop
 )
 
@@ -69,14 +69,14 @@ if ($Cmd -ne 'watchdog' -and -not (Test-Admin)) {
         return
     }
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Cmd, '-Elevated')
-    if ($FailClosed) { $a += '-FailClosed' }
+    if ($FailOpen) { $a += '-FailOpen' }
     Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList $a -Wait
     return
 }
 
 New-Item -ItemType Directory -Force $dir | Out-Null
 icacls $dir /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' | Out-Null
-Log "start: cmd=$Cmd admin=$(Test-Admin) failclosed=$FailClosed"
+Log "start: cmd=$Cmd admin=$(Test-Admin) failopen=$FailOpen"
 
 switch ($Cmd) {
 
@@ -88,6 +88,12 @@ switch ($Cmd) {
             Log 'config moved from your user folder into the protected folder'
         }
         if (-not (Test-Path $full)) { Log "FAIL: no config. Run tools\pi\setup-wireguard.sh on the Pi and copy doxy-pc.conf to $src."; break }
+
+        # Never remove a tunnel that is already there: a fail-closed one is what is blocking the direct route.
+        if (Get-Service 'WireGuardTunnel$doxy-pi' -ErrorAction SilentlyContinue) {
+            Log 'FAIL: the tunnel is already installed. Run down first. Nothing was changed.'
+            break
+        }
 
         # Doxy's own TUN (adapter "Droxy", DNS 198.18.0.2) cannot share the PC with this tunnel. Stop it, remember it,
         # and put it back if anything below fails or on `down`.
@@ -128,22 +134,23 @@ switch ($Cmd) {
         }
 
         # 3. watchdog
-        if ($FailClosed) { 'closed' | Set-Content $flag } else { Remove-Item $flag -Force -ErrorAction SilentlyContinue }
+        if (-not $FailOpen) { 'closed' | Set-Content $flag } else { Remove-Item $flag -Force -ErrorAction SilentlyContinue }
         Copy-Item $PSCommandPath "$dir\doxy-wg.ps1" -Force
         Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\doxy-wg.ps1`" watchdog"
         $trigger = New-ScheduledTaskTrigger -AtStartup
         $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest
-        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
         Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings | Out-Null
         Start-ScheduledTask -TaskName $task
-        $mode = if ($FailClosed) { 'fail CLOSED (stays blocked if the Pi dies)' } else { 'fail OPEN (removes itself after 30 s without the Pi)' }
+        $mode = if ($FailOpen) { 'fail OPEN (removes itself after about 40 s without the Pi)' } else { 'fail CLOSED (stays blocked if the Pi dies)' }
         Log "UP. Whole PC goes through the Pi. Watchdog on: $mode."
         $ip = & curl.exe -s -m 8 https://ifconfig.me 2>&1
         Log "the internet now sees: $ip"
     }
 
     'down' {
+        Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
         Uninstall-Tunnels
         Restore-Droxy
@@ -168,7 +175,11 @@ switch ($Cmd) {
         while ($true) {
             Start-Sleep -Seconds 5
             $svc = Get-Service 'WireGuardTunnel$doxy-pi' -ErrorAction SilentlyContinue
-            if (-not $svc -or $svc.Status -ne 'Running') { $bad = 0; continue }
+            if (-not $svc) { $bad = 0; continue }
+            if ($svc.Status -ne 'Running') {         # a stopped tunnel blocks nothing: bring it back
+                if (Test-Path $flag) { Start-Service $svc.Name -ErrorAction SilentlyContinue }
+                $bad = 0; continue
+            }
             if (Pi-Answers) { $bad = 0; continue }
             $bad++
             if ($bad -ge 6) {                        # 6 misses x about 6.5 s = about 40 s

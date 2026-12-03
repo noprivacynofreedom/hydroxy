@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import advice, autoroute, autoui, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from . import advice, autoroute, autoui, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -686,6 +686,13 @@ class HomeView:
         label(top, "Strict mode", FG, BOLD).pack(side="left", padx=(0, 8))
         self.strict_sw = Switch(top, self.toggle_strict, label_w=70)
         self.strict_sw.pack(side="left")
+        # the whole PC through the Pi over WireGuard: the other way to cover every program (never with TUN)
+        label(top, "Pi tunnel", FG, BOLD).pack(side="left", padx=(18, 8))
+        self.pi_sw = Switch(top, self.toggle_pi, label_w=150)
+        self.pi_sw.pack(side="left")
+        if wgpc.script_path() is None:         # an installed copy without the tunnel script: no switch to offer
+            for widget in top.pack_slaves()[-2:]:
+                widget.pack_forget()
         self._strict_test = False
         self._tun: dict = {}
         if self.app.cfg.mullvad_enabled:
@@ -745,6 +752,8 @@ class HomeView:
         if self._is_strict():
             self.toggle_tun()      # turning it off is turning TUN off
             return
+        if self._pi_blocks("Strict mode"):
+            return
         listed = len(self.app.exceptions)
         if not messagebox.askyesno("Strict mode", "Doxy will:\n1. Remove all " + (f"{listed} " if listed else "") +
                                    "program exceptions, so nothing skips the tunnel\n2. Turn the Windows proxy off\n"
@@ -766,6 +775,8 @@ class HomeView:
     def toggle_mullvad(self):
         """The switch is the owner's yes: no extra question. It shows STARTING / STOPPING until the VPN itself reports."""
         connected = self.app.data.get("mullvad") in ("connected", "connecting")
+        if not connected and self._pi_blocks("The VPN app"):
+            return
         action = "mullvad_disconnect" if connected else "mullvad_connect"
         target = "off" if connected else "on"
         self._want("vpn", target, 45.0)
@@ -1242,6 +1253,8 @@ class HomeView:
         if state == "not-installed":
             self.explain_tun()
             return
+        if state == "off" and self._pi_blocks("TUN"):
+            return
         way_back = ("\n\nIf you are ever left without internet: run tun/manage.ps1 -Action unblock in a "
                     "normal PowerShell window (Windows asks for administrator rights), or restart Windows.")
         if state == "off":
@@ -1285,6 +1298,50 @@ class HomeView:
         else:
             messagebox.showerror("TUN", text)
 
+    # ----- the Pi tunnel (its memory and polling live on the App: this screen is rebuilt often) -----
+    def _pi_blocks(self, what: str) -> bool:
+        return self.app.pi_blocks(what)
+
+    def _lockdown_in_the_way(self) -> bool:
+        """With lockdown on, disconnecting the VPN blocks everything, so the tunnel could never start."""
+        if not self.app.cfg.mullvad_enabled:
+            return False
+        ok, text = vpn.run([vpn.TOOL, "lockdown-mode", "get"])
+        if not ok:
+            return self.app.data.get("mullvad") in ("connected", "connecting")
+        return text.strip().lower().endswith("on")
+
+    def toggle_pi(self):
+        pi = self.app.pi
+        if pi.state is None or pi.want:
+            return                     # not read yet, or a change is already on its way
+        turning_on = pi.state == "off"
+        if turning_on:
+            if tunservice.read()["state"] not in ("off", "not-installed"):
+                messagebox.showinfo("Pi tunnel", "The Pi tunnel cannot run beside TUN. Turn TUN off first.")
+                return
+            if self._lockdown_in_the_way():
+                messagebox.showinfo("Pi tunnel", "The VPN app's kill switch (lockdown mode) is on, or could not be "
+                        "read. It blocks the Pi tunnel. Turn it off on the VPN tab first.")
+                return
+            if not messagebox.askyesno("Turn the Pi tunnel on?", "Everything on this PC goes through your Pi. Once "
+                    "on, if the Pi stops answering there is no internet until it is back or you switch this off.\n\n"
+                    "While it starts (up to a minute) traffic goes out normally: if the VPN app is connected it is "
+                    "disconnected first, so close anything that must not be seen.\n\nThe VPN app and the Windows "
+                    "proxy stay off meanwhile and come back afterwards. Windows asks for administrator rights."):
+                return
+        done, text = wgpc.launch("up" if turning_on else "down", wgpc.script_path(), hwnd=self._hwnd())
+        if not done:
+            messagebox.showerror("Pi tunnel", text)
+            return
+        pi.ask("on" if turning_on else "off")
+        if turning_on and self.app.data.get("mullvad") in ("connected", "connecting"):
+            actions.run_action("mullvad_disconnect", "mullvad_disconnect", self.app.cfg)
+            pi.took.add("vpn")
+            pi.save()
+        self.app.footer.configure(text=text)
+        self.refresh()
+
     def _proxy_is_ours(self) -> bool:
         enabled, server = self.app.proxy_state
         return enabled and server == f"127.0.0.1:{self.app.cfg.clash_mixed_port}"
@@ -1316,6 +1373,7 @@ class HomeView:
         self.tun_only_btn.configure(bg=ACCENT if tun["state"] == "on" else HOVER)
         self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
                                          "stopping": "stopping"}.get(tun["state"], "bad"))
+        self.pi_sw.set(*self.app.pi.words())
         self.auto_btn.set("on" if live.auto_ping else "off",
                           f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
         self._auto_ping()
