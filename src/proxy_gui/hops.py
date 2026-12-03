@@ -24,7 +24,8 @@ DEFAULT_MTU = 1280
 SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password"}
 COMMON = {"name", "protocol", "server", "port", "mtu", "enabled", "detour"}
 EXTRA = {"shadowsocks": {"cipher", "key", "udp", "mullvad_entry", "mullvad_exit"},
-         "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns", "vpn", "location"},
+         "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns", "vpn", "location",
+                       "mullvad_entry", "mullvad_exit"},
          "socks5": {"username", "password", "remote_dns"},
          "ssh": {"username", "password"}}
 NO_WINDOW = 0x08000000
@@ -70,16 +71,17 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
     stored = _secret_of(hop)
     if not isinstance(secret, str):
         raise ValueError("A key or password must be text.")
-    if protocol == "shadowsocks":
-        if plain.get("cipher") not in CIPHERS:
-            raise ValueError(f"Cipher must be one of: {', '.join(CIPHERS)}.")
-        hop.update(cipher=plain["cipher"], udp=bool(plain.get("udp", True)))
-        for label in ("mullvad_entry", "mullvad_exit"):     # map labels: this relay leaves the internet through Mullvad
+    for label in ("mullvad_entry", "mullvad_exit"):     # map labels: what this hop reaches (a relay, then Mullvad)
+        if protocol in ("shadowsocks", "wireguard"):
             text = plain.get(label, "")
             if not isinstance(text, str) or len(text) > 60 or any(ord(c) < 32 for c in text):
                 raise ValueError("The Mullvad labels must be short text on one line.")
             if text:
                 hop[label] = text
+    if protocol == "shadowsocks":
+        if plain.get("cipher") not in CIPHERS:
+            raise ValueError(f"Cipher must be one of: {', '.join(CIPHERS)}.")
+        hop.update(cipher=plain["cipher"], udp=bool(plain.get("udp", True)))
         if not secret and not (old and old.get(stored)):
             raise ValueError("Shadowsocks needs a key.")
     elif protocol == "wireguard":
@@ -289,7 +291,7 @@ def node_check(ping) -> tuple[str, str] | None:
 
 def exit_words(hop: dict) -> str:
     """One plain line for the hop card: what the map shows after this hop, from its labels. No keys."""
-    if hop["protocol"] == "shadowsocks" and hop.get("mullvad_exit"):
+    if hop.get("mullvad_exit"):
         return (f"then Mullvad (on the relay):  entry {hop.get('mullvad_entry') or 'on the relay'}"
                 f"   >   exit {hop['mullvad_exit']}")
     if hop.get("vpn"):
@@ -339,7 +341,7 @@ def vpn_stops(data: dict, final: str) -> list[tuple[str, str]]:
         h = by.get(name)
         if h is None:
             continue
-        if h["protocol"] == "shadowsocks" and h.get("mullvad_exit"):
+        if h.get("mullvad_exit"):
             out += [("Mullvad entry", h.get("mullvad_entry") or "entry on the relay"), ("Mullvad exit", h["mullvad_exit"])]
         if h.get("vpn"):
             out += [(f"{name} entry", f"Entry\n{h['server']}"), (f"{name} exit", h.get("location") or "location not set")]

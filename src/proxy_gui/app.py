@@ -828,9 +828,18 @@ class App(tk.Tk):
         if act.kind == "guide":
             messagebox.showinfo(act.title, "\n".join(f"{i}. {s}" for i, s in enumerate(act.steps, 1)))
             return
-        if not messagebox.askokcancel(act.title, act.confirm_text):
+        quiet = action_id in ("set_system_proxy_clash", "clear_system_proxy")   # the switch is the owner's yes
+        if not quiet and not messagebox.askokcancel(act.title, act.confirm_text):
             return
-        self._run("action", lambda: actions.run_action(action_id, action_id, self.cfg), self._on_action)
+        self._run("action", lambda: actions.run_action(action_id, action_id, self.cfg),
+                  self._on_action_quiet if quiet else self._on_action)
+
+    def _on_action_quiet(self, result: dict) -> None:
+        """Same as _on_action but no pop-up on success: the switch itself shows the new state."""
+        if not result.get("ok"):
+            messagebox.showwarning("Not changed", result.get("message", "Nothing was changed."))
+        self._read_proxy()
+        self.refresh_local()
 
     def _on_action(self, result: dict) -> None:
         if result.get("ok"):

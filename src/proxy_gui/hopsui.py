@@ -229,6 +229,10 @@ def dialog(app, data: dict, old: dict | None = None) -> None:
             fields["vpn"] = switch_row(7, "Draw as a VPN (entry + exit stops)", old.get("vpn", False) if same else False)
             fields["location"] = editor._entry(extra, old.get("location", "") if same else "")
             editor._field(extra, 8, "Exit location label (map)", fields["location"])
+            fields["mullvad_entry"] = editor._entry(extra, old.get("mullvad_entry", "") if same else "")
+            editor._field(extra, 9, "Then Mullvad entry label (map, optional)", fields["mullvad_entry"])
+            fields["mullvad_exit"] = editor._entry(extra, old.get("mullvad_exit", "") if same else "")
+            editor._field(extra, 10, "Then Mullvad exit label (map, optional)", fields["mullvad_exit"])
         else:
             fields["username"] = editor._entry(extra, old.get("username", "") if same else "")
             editor._field(extra, 0, "User name" if p == "ssh" else "User name (optional)", fields["username"])
