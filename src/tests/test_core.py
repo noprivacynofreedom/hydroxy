@@ -278,5 +278,32 @@ class StartGuardTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class ForceStopTests(unittest.TestCase):
+    def test_force_stop_kills_the_process_and_falls_back_to_taskkill(self):
+        ran = []
+
+        class Proc:
+            pid = 4242
+
+            def __init__(self, fail):
+                self.fail = fail
+                self.killed = False
+
+            def poll(self):
+                return None
+
+            def kill(self):
+                if self.fail:
+                    raise PermissionError("access denied")
+                self.killed = True
+        for fail in (False, True):
+            mgr = CoreManager(Config(data_dir=tempfile.mkdtemp()), None, run=lambda args, **k: ran.append(args))
+            mgr.proc = proc = Proc(fail)
+            mgr.force_stop()
+            self.assertIsNone(mgr.proc)
+            self.assertEqual(proc.killed, not fail)
+        self.assertEqual(ran, [["taskkill.exe", "/PID", "4242", "/T", "/F"]])
+
+
 if __name__ == "__main__":
     unittest.main()

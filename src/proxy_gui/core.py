@@ -342,6 +342,18 @@ class CoreManager:
         self.message = f"Stopped core (process id {pid})."
         return self.message
 
+    def force_stop(self) -> None:
+        """Last resort when stop() failed: kill the process Doxy started, and its children, with no waiting."""
+        proc, self.proc = self.proc, None
+        self.controller, self.want_running = None, False
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            proc.kill()
+        except OSError:
+            self.run(["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10,
+                     creationflags=CREATE_NO_WINDOW)
+
     # ----- logs -----
     def _reader(self, proc: subprocess.Popen) -> None:
         self.log_file.parent.mkdir(parents=True, exist_ok=True)

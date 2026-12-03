@@ -76,6 +76,34 @@ class StartAndExitTests(test_startup.WindowBase):
             self.assertFalse(self.win._read_tray())
         self.assertEqual(calls, ["proxy off", "destroy"])
 
+    def test_a_core_that_will_not_stop_is_killed_and_the_process_still_ends(self):
+        calls = []
+
+        def boom(*a):
+            raise PermissionError("access denied")
+        timers = []
+
+        class FakeTimer:
+            def __init__(self, seconds, function):
+                timers.append((seconds, function))
+                self.daemon = False
+
+            def start(self):
+                calls.append("timer started")
+        self.win.hard_exit_after = 6.0
+        with mock.patch.object(self.win, "_proxy_points_here", return_value=False), \
+                mock.patch.object(self.win.core, "stop", boom), \
+                mock.patch.object(self.win.core, "force_stop", lambda: calls.append("force stop")), \
+                mock.patch("proxy_gui.app.threading.Timer", FakeTimer), \
+                mock.patch.object(self.win, "destroy", lambda: calls.append("destroy")):
+            self.win.exit_app()
+        self.assertEqual(calls, ["force stop", "timer started", "destroy"])
+        self.assertEqual(timers[0][0], 6.0)
+        self.assertEqual(timers[0][1], self.win._hard_exit)
+
+    def test_exit_does_not_arm_the_hard_exit_unless_the_real_app_asked_for_it(self):
+        self.assertIsNone(self.win.hard_exit_after)
+
     def test_tray_exit_leaves_someone_elses_proxy_alone(self):
         with mock.patch.object(self.win, "_proxy_points_here", return_value=False), \
                 mock.patch.object(self.win, "_proxy_off") as off, mock.patch.object(self.win, "destroy"):

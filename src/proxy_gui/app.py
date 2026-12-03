@@ -504,7 +504,14 @@ class App(tk.Tk):
         try:
             self.core.stop()
         except Exception:
-            pass
+            try:
+                self.core.force_stop()      # the core must not outlive Doxy
+            except Exception:
+                pass
+        if self.hard_exit_after:            # whatever hangs below, the process still ends (Windows ends the core with it)
+            timer = threading.Timer(self.hard_exit_after, self._hard_exit)
+            timer.daemon = True
+            timer.start()
         if ours:
             try:
                 self._proxy_off()
@@ -514,6 +521,13 @@ class App(tk.Tk):
             self.destroy()
         except Exception:
             self.quit()
+
+    hard_exit_after: float | None = None    # set by main(): seconds after Exit before the process is ended outright
+
+    @staticmethod
+    def _hard_exit() -> None:
+        import os
+        os._exit(0)
 
     def _session_end(self) -> None:
         """Windows is signing out or shutting down. Runs on the tray thread: no window calls."""
@@ -1072,6 +1086,7 @@ def main() -> int:
     if not cfg.mullvad_enabled and shutil.which("mullvad"):
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
+    window.hard_exit_after = 6.0
     window.enable_tray()
     window.restore_window()
     window.run_startup()
