@@ -1514,7 +1514,8 @@ class HomeView:
     def _draw_scene(self):
         running = self.app.core.running
         self.proto_text.configure(text=self._protocols() if running or self._tun.get("state") == "on" else "")
-        hops = self._hops() if running else ["Proxy"]
+        route_hops = self._hops() if running else ["Proxy"]
+        hops_list = route_hops
         live = self.app.live
         if running and live.meter.lanes.get("direct", (0, 0, 0))[2]:
             self._direct_seen = time.monotonic()
@@ -1525,8 +1526,9 @@ class HomeView:
         lane = live.meter.lanes.get("proxy", (0.0, 0.0, 0)) if running else (0.0, 0.0, 0)
         tags = exposure.link_tags(self._facts())
         nodes, links = layouts.unified(
-            running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(), route_vpn=self._route_vpn() if running else None,
+            running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=route_hops if running else [], vpn=self._vpn_shields(), route_vpn=self._route_vpn() if running else None,
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
+            wireguard_first=bool(hops_list) and hops.kind_of(self._saved_hops(), hops_list[0]) == "WireGuard",
             programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
             show_all=self.editing or self.app.map_grey, mix=self._mix())
         if running:      # a hop the core has tested says so, instead of "not proven"

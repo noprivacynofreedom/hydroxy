@@ -283,7 +283,7 @@ def _vpn_steps(keys: list) -> dict:
 def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
             flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
             eye: str = "", show_all: bool = False, mix: tuple = (),
-            route_vpn: list | None = None) -> tuple[list[Node], list[Link]]:
+            route_vpn: list | None = None, wireguard_first: bool = False) -> tuple[list[Node], list[Link]]:
     """show_all draws the whole network, grey stops included: the topology view where the route is set.
     The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
@@ -309,9 +309,9 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     core_ok = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "bad") if tun_on else "ok"
     words = {"on": "TUN on", "starting": "TUN starting", "route-down": "TUN route down", "core-down": "TUN core down",
              "error": "TUN problem", "unknown": "TUN not sure"}
-    core = Node("core", "core", "Doxy", words.get(state, "TUN") if tun_on else ("proxy on" if doxy_on else "disconnected"),
+    core = Node("core", "core", "Doxy", words.get(state, "TUN") if tun_on else ("WireGuard tunnel" if wireguard_first else "tunnel") if doxy_on else "disconnected",
                 core_ok if doxy_on else "off", note=core_note)
-    nodes = [Node("pc", "pc", "This PC", "", "ok"), core]
+    nodes = [Node("pc", "pc", "This PC", "proxy on" if proxy_ours and doxy_on and not tun_on else "", "ok"), core]
     for key, title, icon, on in stops:
         nodes.append(Node(key, "hop", title, "on" if on and doxy_on else "disconnected",
                           "bad" if on and doxy_on and state == "route-down" else ("ok" if on and doxy_on else "off"),
