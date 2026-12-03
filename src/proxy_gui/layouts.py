@@ -309,7 +309,8 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     core_ok = {"on": "ok", "starting": "unknown", "route-down": "ok"}.get(state, "bad") if tun_on else "ok"
     words = {"on": "TUN on", "starting": "TUN starting", "route-down": "TUN route down", "core-down": "TUN core down",
              "error": "TUN problem", "unknown": "TUN not sure"}
-    core = Node("core", "core", "Doxy", words.get(state, "TUN") if tun_on else ("WireGuard tunnel" if wireguard_first else "tunnel") if doxy_on else "disconnected",
+    core = Node("core", "core", "Doxy WireGuard" if wireguard_first and doxy_on and not tun_on else "Doxy",
+                words.get(state, "TUN") if tun_on else ("tunnel on" if doxy_on else "disconnected"),
                 core_ok if doxy_on else "off", note=core_note)
     nodes = [Node("pc", "pc", "This PC", "proxy on" if proxy_ours and doxy_on and not tun_on else "", "ok"), core]
     for key, title, icon, on in stops:

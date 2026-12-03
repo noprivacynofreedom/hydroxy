@@ -32,7 +32,9 @@ class ProxySwitchTests(test_home.DashboardTests):
         state, said, words = self.screen((True, "10.1.2.3:8080"))
         self.assertEqual((state, said), ("off", "OTHER PROXY"))
         self.assertIn("another proxy", words)
-        self.assertIn("10.1.2.3:8080", words)
+        self.assertNotIn("10.1.2.3", words)        # hidden until the owner reveals it
+        self.win.view.toggle_proxy_address()
+        self.assertIn("10.1.2.3:8080", self.win.view.proxy_words()[1])
 
     def test_pressing_the_state_already_set_does_nothing(self):
         self.screen((True, self.port()))

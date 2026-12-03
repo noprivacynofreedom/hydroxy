@@ -674,7 +674,10 @@ class HomeView:
         self.proxy_sw = Switch(row, self.flip_proxy)
         self.proxy_sw.pack(side="left", padx=(8, 8))
         self.proxy_text = label(row, "", MUTED, SMALL)
-        self.proxy_text.pack(side="left", padx=(0, 22))
+        self.proxy_text.pack(side="left", padx=(0, 6))
+        self._proxy_shown = False          # the address is hidden until the owner reveals it; never saved
+        self.proxy_eye = button(row, "show", self.toggle_proxy_address)
+        self.proxy_eye.pack(side="left", padx=(0, 22))
         label(row, "Mode", FG, BOLD).pack(side="left", padx=(0, 8))
         self.mode_btns = {}
         for mode in api.MODES:
@@ -1178,13 +1181,21 @@ class HomeView:
         self._restore_proxy = False        # the owner chose; TUN will not undo that
         self.app.do_action("set_system_proxy_clash" if want_on else "clear_system_proxy")
 
+    def toggle_proxy_address(self):
+        self._proxy_shown = not self._proxy_shown
+        self.proxy_eye.configure(text="hide" if self._proxy_shown else "show")
+        self.refresh()
+
+    def _masked(self, server: str) -> str:
+        return server if self._proxy_shown else "*" * max(3, len(server) // 2)
+
     def proxy_words(self) -> tuple[str, str]:
         """(state, words) exactly as Windows has it now: "on" (Doxy), "off", or "other" (another proxy)."""
         enabled, server = self.app.proxy_state
         if self._proxy_is_ours():
-            return "on", f"Windows sends proxy-aware apps to Doxy ({server})"
+            return "on", f"Windows sends proxy-aware apps to Doxy ({self._masked(server)})"
         if enabled:
-            return "other", f"Windows is set to another proxy ({server or 'address not shown'})"
+            return "other", f"Windows is set to another proxy ({self._masked(server) if server else 'address not shown'})"
         return "off", "Windows proxy is off: apps connect on their own"
 
     def explain_tun(self):
