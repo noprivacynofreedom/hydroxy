@@ -1572,11 +1572,13 @@ class HomeView:
     def _route_vpn(self) -> list:
         """The route's own VPN stops (entry and exit) from the hop list. Locations stay hidden until the eye is clicked."""
         live = self.app.live
-        if live.mode == "direct" or live.route == "DIRECT" or not live.route:
+        saved = self._saved_hops()
+        route = hops.route_in_use(live.route, saved, self._saved_setup())    # the core may not have named it yet
+        if live.mode == "direct" or route == "DIRECT" or not route:
             return []
         shown = "map" in self.app.vpn_shown
         return [(title, text if shown else vpnview.HIDDEN)
-                for title, text in hops.vpn_stops(self._saved_hops(), live.route)]
+                for title, text in hops.vpn_stops(saved, route)]
 
     def _vpn_shields(self):
         """False unless the VPN is connected now; otherwise its servers, entry first.
