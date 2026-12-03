@@ -22,7 +22,7 @@ GRID = "#292929"
 BIG = ("Segoe UI Semibold", 17)
 HERO = ("Segoe UI Semibold", 14)
 SLOW_MS = 800
-AUTO_PING_S = 10
+AUTO_PING_S = 5
 
 
 def mode_label(mode: str, route: str) -> str:
@@ -131,6 +131,26 @@ def ms_text(ms: int | None, blocked: bool = False) -> tuple[str, str]:
     return f"{ms} ms", OK if ms < SLOW_MS else WARN
 
 
+def rolling(samples) -> tuple[int | None, int] | None:
+    """(middle delay, percent lost) over the recent pings. None until there are two."""
+    if len(samples) < 2:
+        return None
+    got = sorted(ms for ms in samples if ms)
+    return (got[len(got) // 2] if got else None), round(100 * (len(samples) - len(got)) / len(samples))
+
+
+def probe_names(options: list[str], current: str, setup: dict | None, hop_data: dict) -> list[str]:
+    """Routes auto ping tries: the one in use, plus every other that is safe to try every few seconds.
+
+    Others never include DIRECT (it shows this PC's own address) or WireGuard (a Mullvad key can only talk to one
+    server from one place at a time, and the relay may be using it)."""
+    setup = setup or {}
+    wireguard = {s["name"] for s in setup.get("servers", []) if s.get("type") == "wireguard"}
+    wireguard |= {h["name"] for h in hop_data.get("hops", []) if h.get("protocol") == "wireguard"}
+    wireguard |= {c["name"] for c in setup.get("chains", []) if wireguard & set(c.get("hops", []))}
+    return [n for n in options if n == current or (n not in ("DIRECT", autoroute.NAME) and n not in wireguard)]
+
+
 def row_is_red(ping, blocked: bool) -> bool:
     """A proxy row goes red when its ping failed or the rules block it. Not tested yet is not red."""
     return ping is None or blocked
@@ -234,7 +254,9 @@ class HomeView:
         if (live.auto_ping and self.app.core.running and live.route
                 and time.monotonic() - live.auto_at >= AUTO_PING_S):
             live.auto_at = time.monotonic()
-            self.ping(live.route)
+            for name in probe_names(live.options, live.route, self._saved_setup(), self._saved_hops()) or [live.route]:
+                if not self._blocked_by_tun(name):
+                    self.ping(name)
 
     def _draw_delays(self, force: bool = False):
         live = self.app.live
@@ -1515,6 +1537,11 @@ class HomeView:
                 if extra and ms:
                     text += f"  (varied {extra['spread']} ms"
                     text += f", {extra['failed']} failed)" if extra["failed"] else ")"
+                trend = rolling(live.delays.get(name, ()))
+                if trend and not self._blocked_by_tun(name):
+                    middle, lost = trend
+                    text = f"ping {middle} ms · {lost}% lost" if ms else f"failed · {lost}% lost"
+                    colour = WARN if ms and lost else colour
                 value.configure(text=text, fg=colour)
                 if ms:  # shorter bar means a quicker reply
                     bar.create_rectangle(0, 0, max(4, bar.winfo_width() * ms / slowest), 8, fill=DOWN_COLOUR, width=0)

@@ -93,3 +93,17 @@ Privacy comes before speed. Order:
 3. Measure the packet size limit through the chain and set the MTU.
 4. Show rolling delay and loss per route. Speed-based switching is last, and never to a less safe route.
 Obfuscation beyond Shadowsocks waits until something is actually blocked.
+
+### Results, 4 December 2026
+1. Leak check, TUN off: through Doxy's proxy, exit and DNS are Mullvad and there is no IPv6. Everything not using the
+   proxy goes out from the home address (HTTP, DNS, UDP).
+   TUN on (route PI-WARP): web, DNS and IPv6 leave through Cloudflare WARP (New Zealand), **not Mullvad**; UDP is
+   rejected; sending from the home network card is blocked. Ping/traceroute were forwarded outside the tunnel:
+   **fixed** with `disable-icmp-forwarding` (new service installed; they are now answered on the PC, so while TUN is on
+   a ping proves nothing, including the MTU check button). Still to do: a WebRTC test in the owner's own browser.
+2. Pi: firewall drops by default (LAN only), SSH keys only, no root login. `tools/pi/harden-pi.sh` turns off ICMP
+   redirects; it needs sudo and **has not been run**. The Pi reports under-voltage (power supply). Its own DNS
+   (Pi-hole to unbound) looks up from the home address.
+3. Packet size: home line 1500, Oracle to Mullvad server 1500, inside Mullvad 1280, PC to Pi 1280. No change needed.
+4. Delay and loss per route: **built** (auto ping every 5 s; the route list shows the middle delay and share lost).
+   WireGuard routes and DIRECT are only probed while in use. Speed-based switching: not built.

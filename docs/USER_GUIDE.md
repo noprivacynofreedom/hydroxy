@@ -130,7 +130,7 @@ Each step is gated by an integrity check and a typed confirmation.
 
 **Install**
 1. Record the SHA-256 of the binary: `Get-FileHash REDACTED\tun\dist\droxy-tun.release.exe`. Current build:
-   `f5b4e2696548bd841dd0c593c932c919a6cf7bc4207cc7fe4e7b211fa5ca07a7`.
+   `7aa2bee1b76b3e11ad5316895acdaf9428e619c70b44f2676cb4c77100375680`.
 2. Run `& "REDACTED\tun\manage.ps1"` from an ordinary PowerShell (the script refuses to run from an elevated one). It starts the binary elevated through UAC.
 3. The elevated binary prints its own SHA-256, the SHA-256 of the proxy core it will copy, the owner SID, and any
    approved programs located outside Program Files or Windows. Compare the first two against the values recorded in

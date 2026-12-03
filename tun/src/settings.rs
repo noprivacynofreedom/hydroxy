@@ -187,7 +187,9 @@ pub fn build_config(settings: &Settings, dir: &str, pipe: &str) -> Value {
     json!({
         "mode": "rule", "log-level": "warning", "ipv6": false, "external-controller-pipe": pipe,
         "tun": {"enable": true, "stack": "gvisor", "device": DEVICE, "auto-route": true, "auto-detect-interface": true,
-                "strict-route": true, "dns-hijack": ["any:53", "tcp://any:53"], "route-exclude-address": settings.home_cidrs},
+                "strict-route": true, "dns-hijack": ["any:53", "tcp://any:53"], "route-exclude-address": settings.home_cidrs,
+                // Without this the core sends ping and traceroute out directly, past the route. It answers them itself.
+                "disable-icmp-forwarding": true},
         "dns": {"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
                 "default-nameserver": lookup, "nameserver": lookup, "proxy-server-nameserver": lookup},
         "proxies": proxies,
@@ -217,6 +219,7 @@ mod tests {
         assert!(tun["auto-route"] == true && tun["strict-route"] == true && tun["auto-detect-interface"] == true);
         assert_eq!(tun["dns-hijack"], json!(["any:53", "tcp://any:53"]));
         assert_eq!(tun["route-exclude-address"], json!(["192.168.0.0/16"]));
+        assert_eq!(tun["disable-icmp-forwarding"].as_bool(), Some(true));   // ping must not leave outside the route
     }
 
     #[test]

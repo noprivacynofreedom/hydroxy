@@ -12,3 +12,4 @@ dist/
 *.pyzw
 __pycache__/
 *.pyc
+tun/target/
