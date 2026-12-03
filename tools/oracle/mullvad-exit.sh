@@ -108,6 +108,15 @@ Requires=doxy-mv-fw.service wg-quick@$IF.service
 After=doxy-mv-fw.service wg-quick@$IF.service
 EOF
 
+# systemd-networkd wipes routing rules it did not create (on a DHCP renewal, for example). Without this the rule that sends
+# the relay into Mullvad disappears and the kill switch then blocks everything. Found 3 Dec 2026.
+mkdir -p /etc/systemd/networkd.conf.d
+printf '[Network]
+ManageForeignRoutingPolicyRules=no
+ManageForeignRoutes=no
+' > /etc/systemd/networkd.conf.d/doxy.conf
+systemctl restart systemd-networkd 2>/dev/null || true
+
 # the relay resolves names through Mullvad's DNS, not Oracle's
 python3 - "$MVDNS" "$SRC" <<'PY'
 import json, sys
