@@ -3,6 +3,8 @@
 #   sudo bash pi-firewall.sh apply <CS2_HOST_ADDRESS>   loads the rules and arms a 5 minute automatic undo
 #   sudo bash pi-firewall.sh keep                        after you tested: cancels the undo and makes it permanent
 #   sudo bash pi-firewall.sh undo                        removes the rules and the permanent service
+# UDP 51820 (the PC-to-Pi WireGuard tunnel, tools/pi/setup-wireguard.sh) is allowed from the home network too.
+# Without it the PC's WireGuard handshake is dropped here (found with an nft trace, 3 Dec 2026).
 # Allowed in: SSH, DNS, web, stats and Syncthing from the home network; everything from Tailscale;
 # the database from the CS2 host only. Everything else inbound is dropped. Outbound is not restricted.
 set -euo pipefail
@@ -26,7 +28,7 @@ table inet doxy_fw {
     udp dport 41641 accept
     udp sport 547 udp dport 546 accept
     ip saddr 192.168.1.0/24 tcp dport { 22, 53, 80, 443, 8091, 22000 } accept
-    ip saddr 192.168.1.0/24 udp dport { 53, 123, 22000, 21027 } accept
+    ip saddr 192.168.1.0/24 udp dport { 53, 123, 22000, 21027, 51820 } accept
     ip6 saddr { fd1c:599b:bdb8:1300::/64, fe80::/10 } tcp dport { 22, 53, 80, 443, 8091, 22000 } accept
     ip6 saddr { fd1c:599b:bdb8:1300::/64, fe80::/10 } udp dport { 53, 123, 22000, 21027 } accept
     ip saddr $host tcp dport 3306 accept
