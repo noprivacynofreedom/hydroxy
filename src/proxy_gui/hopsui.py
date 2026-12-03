@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import hops, hoptest
+from . import autoroute, hops, hoptest
 from .ui import BG, CARD, FG, MUTED, OK, BAD, SMALL, WARN, Switch, button, label
 
 

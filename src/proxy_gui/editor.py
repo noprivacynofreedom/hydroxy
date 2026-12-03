@@ -10,7 +10,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import hops, hopsui, routemap, routing, wireguard
+from . import autoroute, hops, hopsui, routemap, routing, wireguard
 from .install import ICON_CHOICES
 from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
 
@@ -50,7 +50,7 @@ class RouteTab:
 
     def use(self, target: str):
         data = self._data()
-        if data is None or target in ("REJECT", data["active"] if not self.app.core.running else self.app.live.route):
+        if data is None or target in ("REJECT", data["active"] if not self.app.core.running else self.app.live.chosen):
             return
         live = self.app.live
         if self.app.core.running and self.app.core.controller and target in live.options:
@@ -78,6 +78,7 @@ class RouteTab:
             saved = hops.load(hops.path_of(self.app.cfg))
         except (OSError, ValueError, KeyError, TypeError):
             saved = hops.empty()
+        autoroute.set_on(self.app.cfg, False)       # you picked a route yourself
         if target in {h["name"] for h in saved["hops"]}:
             hopsui.use_route(self.app, target)
             return
@@ -114,7 +115,7 @@ class RouteTab:
         app, live = self.app, self.app.live
         running = app.core.running
         note = ""
-        if running and live.options and set(live.options) != {"DIRECT", *(s["name"] for s in data["servers"]),
+        if running and live.options and set(live.options) - {autoroute.NAME} != {"DIRECT", *(s["name"] for s in data["servers"]),
                                                              *(c["name"] for c in data["chains"])}:
             note = "Saved changes are not in the running core yet. Press Apply and restart core."
         elif running and app.core.applied is not None and _rules_of(app.core.applied) != _rules_of(data):

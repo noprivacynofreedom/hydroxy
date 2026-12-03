@@ -430,7 +430,7 @@ class App(tk.Tk):
 
     def _restore_mode(self, mode: str) -> None:
         """The saved routing mode, when the Overview page is not the one open."""
-        controller, route = self.core.controller, self.live.route
+        controller, route = self.core.controller, self.live.chosen
         if controller:
             self._run("mode", lambda: controller.set_mode(mode, route), lambda _: None)
 

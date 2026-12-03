@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from . import wireguard
+from . import autoroute, wireguard
 from .config import Config
 
 TYPES = ("socks5", "http")          # typed in by hand; wireguard comes from a .conf file
@@ -217,7 +217,8 @@ def chain_warnings(data: dict, hops: list[str]) -> list[str]:
 
 
 def build_core_config(data: dict, port: int, controller: tuple[int, str] | None = None,
-                      unprotect=None, extra: list[dict] | None = None, active: str = "") -> str:
+                      unprotect=None, extra: list[dict] | None = None, active: str = "",
+                      auto: dict | None = None) -> str:
     """The full core config as JSON, which the core reads as YAML. Local-only listener.
     `extra` are ready proxies from the hop manager (profiles.json); `active` may name one of them."""
     validate(data)
@@ -255,13 +256,18 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
     choices = ["DIRECT"] + [s["name"] for s in data["servers"]] + [c["name"] for c in data["chains"]]
     choices += [p["name"] for p in extra]
     first = active if active in choices else data["active"]
+    backup = autoroute.group(auto["routes"], choices) if auto else None
+    if backup:
+        choices.append(backup["name"])
+        if auto["on"]:
+            first = backup["name"]
     choices.sort(key=lambda name: name != first)
     config = {
         "mixed-port": port, "bind-address": "127.0.0.1", "allow-lan": False,
         "mode": "rule", "log-level": "info", "tun": {"enable": False},
         "profile": {"store-selected": False},
         "proxies": proxies,
-        "proxy-groups": [{"name": "ROUTE", "type": "select", "proxies": choices}],
+        "proxy-groups": [{"name": "ROUTE", "type": "select", "proxies": choices}] + ([backup] if backup else []),
         "rules": rules,
     }
     if controller:

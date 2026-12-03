@@ -22,7 +22,7 @@ from collections import deque
 from pathlib import Path
 from typing import Callable
 
-from . import api, hops, routing, winjob
+from . import autoroute, api, hops, routing, winjob
 from .config import Config
 from .system import CREATE_NO_WINDOW, IS_WINDOWS
 
@@ -308,7 +308,8 @@ class CoreManager:
             self.applied = routing.load(setup)
             saved = hops.load(hops.path_of(self.cfg))   # the hop manager's nodes join the setup (profiles.json)
             return routing.build_core_config(self.applied, self.cfg.clash_mixed_port, link,
-                                             extra=hops.compile_proxies(saved), active=saved["active"])
+                                             extra=hops.compile_proxies(saved), active=saved["active"],
+                                             auto=autoroute.load(self.cfg))
         rules: list[str] = []
         if self.cfg.rules_path:
             rules = extract_prepend_rules(Path(self.cfg.rules_path).read_text(encoding="utf-8", errors="replace"))

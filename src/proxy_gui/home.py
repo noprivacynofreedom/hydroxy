@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import advice, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
+from . import advice, autoroute, autoui, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -83,8 +83,17 @@ class LiveState:
         return next((n for n, p in self.proxies.items() if p.get("type") == "Selector" and n != "GLOBAL"), "")
 
     @property
-    def route(self) -> str:
+    def chosen(self) -> str:
+        """What is selected in the core: a route, or Auto."""
         return self.proxies.get(self.group, {}).get("now", "")
+
+    @property
+    def route(self) -> str:
+        """The route traffic takes. With Auto selected, the one Auto is using now."""
+        chosen = self.chosen
+        if chosen == autoroute.NAME:
+            return self.proxies.get(chosen, {}).get("now") or chosen
+        return chosen
 
     @property
     def options(self) -> list[str]:
@@ -125,6 +134,18 @@ def ms_text(ms: int | None, blocked: bool = False) -> tuple[str, str]:
 def row_is_red(ping, blocked: bool) -> bool:
     """A proxy row goes red when its ping failed or the rules block it. Not tested yet is not red."""
     return ping is None or blocked
+
+
+def auto_words(live: LiveState) -> dict:
+    """The line under the route list saying what Auto is doing."""
+    members = live.proxies.get(autoroute.NAME, {}).get("all") or []
+    if not members:
+        return {"text": "Auto is not set up. Press Auto backup to pick a fallback route.", "fg": MUTED}
+    if live.chosen != autoroute.NAME:
+        return {"text": f"Auto is ready ({' then '.join(members)}). Press Use on Auto to switch it on.", "fg": MUTED}
+    if live.route == members[0]:
+        return {"text": f"Auto: using {live.route}, your 1st choice.", "fg": OK}
+    return {"text": f"Auto: {members[0]} is down, using {live.route}.", "fg": WARN}
 
 
 def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
@@ -876,6 +897,9 @@ class HomeView:
         label(card, "Ping is both together. Measure delay splits it for the route in use, "
                     "through Doxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
+        button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
+        self.auto_note = label(card, "", MUTED, SMALL)
+        self.auto_note.pack(anchor="w", pady=(4, 0))
         self.route_rows = tk.Frame(card, bg=CARD)
         self.route_rows.pack(fill="x", pady=(4, 0))
         self.route_widgets: dict[str, tuple] = {}
@@ -1142,7 +1166,10 @@ class HomeView:
             return
         try:
             saved = self._saved_hops()
-            if name in {h["name"] for h in saved["hops"]}:       # a hop of the hop chain card
+            autoroute.set_on(self.app.cfg, name == autoroute.NAME)
+            if name == autoroute.NAME:
+                pass                                             # auto.json holds it; the saved route stays
+            elif name in {h["name"] for h in saved["hops"]}:     # a hop of the hop chain card
                 hops.save(hops.path_of(self.app.cfg), hops.set_active(saved, name))
             else:
                 routing.save(path, {**routing.load(path), "active": name})
@@ -1156,7 +1183,7 @@ class HomeView:
         controller = self._controller()
         if not controller:
             return
-        route = self.app.live.route
+        route = self.app.live.chosen
 
         def work():
             controller.set_mode(mode, route)
@@ -1404,10 +1431,11 @@ class HomeView:
             if not names:
                 self.route_widgets = {}
                 label(self.route_rows, "Start the core to see and switch proxies.", MUTED, SMALL).pack(anchor="w")
+        self.auto_note.configure(**auto_words(live) if running else {"text": "", "fg": MUTED})
         slowest = max([ms for ms in live.pings.values() if ms]
                       + [t['first'] for t in live.timings.values()] + [250])
         for name, (use, value, bar) in self.route_widgets.items():
-            active = name == live.route
+            active = name == live.chosen
             use.configure(text="In use" if active else "Use", bg=ACCENT if active else HOVER)
             bar.delete("all")
             split = live.timings.get(name)
