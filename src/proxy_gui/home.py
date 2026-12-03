@@ -13,7 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
-from . import advice, autoroute, autoui, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
+from . import advice, autoroute, autoui, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -909,6 +909,7 @@ class HomeView:
                     "through Doxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
+        button(head, "Oracle exit", lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
         self.auto_note = label(card, "", MUTED, SMALL)
         self.auto_note.pack(anchor="w", pady=(4, 0))
         self.route_rows = tk.Frame(card, bg=CARD)

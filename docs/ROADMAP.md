@@ -58,3 +58,38 @@ chain; presets also switching the routing.json route.
   Mode refuses to turn on (and says which node failed) while a node in the chain does not answer, so the owner is never
   left blocked behind a dead hop.
 - Instant swapping: change an Oracle address or a Mullvad exit by typing it in the GUI and pressing Apply & Restart Core.
+
+## 5. Latency and DPI/trace footprint (owner's request, 4 December 2026)
+Goal: lower latency and a smaller DPI/traceroute footprint across the chain, with the part that measures and decides
+(control) kept apart from the part that forwards and hides (data). The two goals pull against each other.
+
+Source: a general blueprint the owner pasted (WireGuard/VXLAN mesh, BIRD/BGP with BFD, eBPF, obfuscation, MTU, damping,
+node hardening). Below is that blueprint matched to this setup. It is a plan; nothing here is built unless it says so.
+
+### Control plane (measure and decide)
+- [Built] **Auto** backup route: fallback between ticked routes, 30 s health check, never DIRECT.
+- [To do] Rolling round-trip time and loss per route (probe every 5 s, shown in the route list).
+- [To do] Switch on speed only with damping: another route must be more than 15 ms better for 30 s. Never switch to a
+  route with a worse safety rating just because it is faster.
+- [Not planned] BIRD/FRR BGP, BFD, eBPF/XDP: they choose between several of your own relay paths. Today there is one
+  path (PC > Pi > Oracle > Mullvad). Look again if there are two or more relay nodes.
+
+### Data plane (forward and hide)
+- Seen by the internet provider today: the Pi's Shadowsocks to Oracle. PC to Pi stays inside the home network.
+- WireGuard is encrypted but its handshake is easy to recognise: it does not by itself resist DPI. Obfuscation belongs
+  on the leg that leaves home.
+- [To decide] If Shadowsocks is ever blocked or throttled, try Xray REALITY on the Pi to Oracle leg. Needs Pi and
+  Oracle changes.
+- [To do] Measure the real packet size limit through the whole chain, then set MTU on each tunnel (default is 1280; the
+  MTU check button covers one target). Add TCP MSS clamping on the Pi only if the measurement shows splitting.
+- [Partly done] Node hardening: `tools/oracle/harden-oracle.sh` turns off forwarding and ICMP redirects. Check the Pi
+  for the same (IPv6, redirects) and that its DNS leaves through the exit.
+- [Low value here] Hiding traceroute hops (dropping ICMP time exceeded): a website only sees the Mullvad exit.
+
+### Owner's decision (4 December 2026): everyday privacy
+Privacy comes before speed. Order:
+1. Prove there is no DNS, IPv6 or WebRTC leak on the live chain, including apps that ignore the Windows proxy.
+2. Check the Pi's hardening (IPv6, ICMP redirects, where its DNS goes).
+3. Measure the packet size limit through the chain and set the MTU.
+4. Show rolling delay and loss per route. Speed-based switching is last, and never to a less safe route.
+Obfuscation beyond Shadowsocks waits until something is actually blocked.
