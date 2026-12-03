@@ -99,10 +99,13 @@ Obfuscation beyond Shadowsocks waits until something is actually blocked.
    proxy goes out from the home address (HTTP, DNS, UDP).
    TUN on (route PI-WARP): web, DNS and IPv6 leave through Cloudflare WARP (New Zealand), **not Mullvad**; UDP is
    rejected; sending from the home network card is blocked. Ping/traceroute were forwarded outside the tunnel:
-   **fixed** with `disable-icmp-forwarding` (new service installed; they are now answered on the PC, so while TUN is on
-   a ping proves nothing, including the MTU check button). Still to do: a WebRTC test in the owner's own browser.
+   **fixed** with `disable-icmp-forwarding` (new service installed; pings to internet addresses are now answered on the
+   PC, so the hop card's WireGuard ping test says "skip" while TUN is on. Pings to home addresses, such as the MTU check
+   to the Pi, are still real). Still to do: a WebRTC test in the owner's own browser.
+   Oracle relay: updated and restarted, unused `rpcbind` turned off; firewall and Mullvad exit checked after the restart.
+   Pi: updates are waiting (needs sudo; do them after the power supply is replaced).
 2. Pi: firewall drops by default (LAN only), SSH keys only, no root login. `tools/pi/harden-pi.sh` turns off ICMP
-   redirects; it needs sudo and **has not been run**. The Pi reports under-voltage (power supply). Its own DNS
+   redirects; the owner ran it on 4 December (checked: off). The Pi reports under-voltage (power supply). Its own DNS
    (Pi-hole to unbound) looks up from the home address.
 3. Packet size: home line 1500, Oracle to Mullvad server 1500, inside Mullvad 1280, PC to Pi 1280. No change needed.
 4. Delay and loss per route: **built** (auto ping every 5 s; the route list shows the middle delay and share lost).

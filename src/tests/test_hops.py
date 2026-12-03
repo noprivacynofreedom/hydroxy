@@ -456,9 +456,18 @@ class NodeTestTests(unittest.TestCase):
     def test_wireguard_is_pinged_and_an_honest_note_added(self):
         out = "Reply from x\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Average = 9ms\n"
         runner = lambda args, **k: SimpleNamespace(returncode=0, stdout=out, stderr="")
-        result = hoptest.node_test(hops.hop_of(wg()), runner=runner)
+        result = hoptest.node_test(hops.hop_of(wg()), runner=runner, tun_on=lambda: False)
         self.assertEqual(result.status, "ok")
         self.assertIn("handshake", result.detail.lower())
+
+    def test_ping_is_not_trusted_while_tun_answers_it_itself(self):
+        out = "Reply from x\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Average = 0ms\n"
+        runner = lambda args, **k: SimpleNamespace(returncode=0, stdout=out, stderr="")
+        result = hoptest.node_test(hops.hop_of(wg()), runner=runner, tun_on=lambda: True)
+        self.assertEqual(result.status, "skip")
+        self.assertIn("TUN", result.detail)
+        home = hoptest.node_test({**hops.hop_of(wg()), "server": "192.168.1.69"}, runner=runner, tun_on=lambda: True)
+        self.assertEqual(home.status, "ok")     # a home address never enters the tunnel, so its ping is real
 
     def test_a_node_behind_a_detour_is_not_tested_from_this_pc(self):
         self.assertEqual(hoptest.node_test(hops.hop_of(ss(detour="A"))).status, "skip")

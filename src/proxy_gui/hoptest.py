@@ -80,7 +80,23 @@ def tcp_pc(host: str, port: int, connect=socket.create_connection) -> Result:
     return Result("This PC", f"TCP {host}:{port}", "ok", f"connected in {int((time.monotonic() - start) * 1000)} ms")
 
 
-def node_test(hop: dict, connect=socket.create_connection, runner=subprocess.run) -> Result:
+HOME_NETS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"))
+
+
+def _home_address(host: str) -> bool:
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(address in net for net in HOME_NETS)
+
+
+def _tun_is_on() -> bool:
+    from . import layouts, tunservice
+    return tunservice.read()["state"] in layouts.TUN_ACTIVE
+
+
+def node_test(hop: dict, connect=socket.create_connection, runner=subprocess.run, tun_on=_tun_is_on) -> Result:
     """Ping / handshake for one configured hop, from this PC. Reads no key and sends none.
     SOCKS5 and SSH get their real first handshake step; Shadowsocks and WireGuard cannot be proven without the core."""
     title, host, port = f"{hop['name']}", hop["server"], hop["port"]
@@ -90,6 +106,8 @@ def node_test(hop: dict, connect=socket.create_connection, runner=subprocess.run
         return Result("This PC", title, "skip", "not a valid address")
     protocol = hop["protocol"]
     if protocol == "wireguard":
+        if not _home_address(host) and tun_on():     # TUN answers ping itself: every server would "pass"
+            return Result("This PC", title, "skip", "ping proves nothing while TUN is on; turn TUN off to test this")
         ping = ping_pc(host, runner)
         note = "; WireGuard uses UDP, so the handshake itself is proven only when the route is on"
         return Result("This PC", title, ping.status, ping.detail + note)
