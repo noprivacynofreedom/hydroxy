@@ -168,12 +168,22 @@ class DashboardTests(test_startup.WindowBase):
     def test_the_map_follows_the_windows_proxy_switch(self):
         ours = f"127.0.0.1:{self.win.cfg.clash_mixed_port}"
         self.snapshot()
+        self.win.map_grey = False      # unused stops hidden: the straight-out line has no Doxy on it
         for state, bypass in (((False, ""), True), ((True, ours), False), ((False, ""), True)):
             with mock.patch.object(self.win.facts, "system_proxy", return_value=state), \
                     mock.patch.object(self.win, "state", return_value="normal"), \
                     mock.patch.object(home, "poll"), mock.patch.object(self.win, "after"):
                 self.win._live_tick()   # the once-a-second tick reads the switch itself
             self.assertEqual(self.map_link("pc", "core") is None, bypass, state)   # straight out: Doxy is not on the map
+
+    def test_unused_stops_stay_on_the_map_greyed_out_by_default(self):
+        self.snapshot()
+        self.assertTrue(self.win.map_grey)
+        with mock.patch.object(self.win.facts, "system_proxy", return_value=(False, "")),                 mock.patch.object(self.win, "state", return_value="normal"),                 mock.patch.object(home, "poll"), mock.patch.object(self.win, "after"):
+            self.win._live_tick()
+        keys = [n.key for n in self.win.view.scene.nodes]
+        self.assertEqual([k for k in keys if k in ("pc", "core", "vpn", "net")], ["pc", "core", "vpn", "net"])
+        self.assertEqual({n.key: n.status for n in self.win.view.scene.nodes}["core"], "off")
 
     def test_the_top_status_says_when_this_pc_is_not_using_droxy(self):
         self.snapshot()

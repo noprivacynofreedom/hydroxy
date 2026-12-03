@@ -37,6 +37,9 @@ A + B build plan (on hold, not started):
 | `src/build.py` | Packs `src/` into `dist/Doxy.pyzw` and stamps the build time | Yes |
 | `src/make_icon.py` | Draws the icons | Yes |
 | `tools/apply-update.ps1` | Puts `dist/Doxy.pyzw` in place (Doxy must be exited) | Yes |
+| `tools/pi/` | Pi scripts (run on the Pi with sudo): `setup-wireguard.sh` (PC to Pi tunnel `wg0`), `setup-ss-exit.sh` (Pi to Oracle over Shadowsocks tun `ss0`), `fix-ss-rule.sh`, `wg-selftest.sh` | Yes |
+| `tools/oracle/` | Oracle VM scripts: `harden-oracle.sh` (SSH keys, firewall, relay), `mullvad-exit.sh` (relay exits through Mullvad, kill switch) | Yes |
+| `tools/pc/doxy-wg.ps1` | PC side of the Pi tunnel: `up`, `down`, `status`, watchdog. Do not run it while Mullvad's app or Doxy TUN is in use. | Yes |
 | `tools/diagnose_vpn.py` | Read-only check to run while the internet is broken; saves `data/vpn-check.txt` | Yes |
 | `dist/` | Build output | Generated |
 | `docs/` | Documentation | Yes |
@@ -131,3 +134,14 @@ cd REDACTED\src; python build.py
 6. Never log or show secrets. Never claim something is protected without evidence.
 7. Never write into Clash Verge's folders.
 8. UI work must not block the window; slow work goes through `App._run()`.
+
+## The chain (3 December 2026)
+
+This PC (WireGuard `doxy-pi`) > Raspberry Pi (`wg0`) > Shadowsocks-2022 (`ss0`) > Oracle VM `doxy-relay` > Mullvad
+WireGuard (kill switch on the VM) > Internet. Setup guide: [docs/ORACLE_AND_PI_SETUP.md](docs/ORACLE_AND_PI_SETUP.md);
+status and leak table: [docs/STATUS_2026-12-03.md](docs/STATUS_2026-12-03.md).
+In Doxy: hop list in `src/proxy_gui/hops.py` (+ `hopsui.py`, Route tab); the map is `layouts.unified` (one map, fixed
+order This PC > Doxy > route > VPN > Internet; the "unused stops grey / hidden" switch is `home.toggle_grey`);
+VPN tab `vpnview.py` + `vpn.py` (Mullvad CLI); modes in `modes.py` (Stacked = VPN and proxy route together);
+VPN ENTRY (multihop) and EXIT (connect) switches: `home.toggle_entry`, `home.toggle_mullvad`.
+Keys and passwords are never in the repo: hops are sealed with Windows data protection in `data/profiles.json`.

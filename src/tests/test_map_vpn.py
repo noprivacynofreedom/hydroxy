@@ -188,8 +188,12 @@ class VpnOnTheMapTests(test_startup.WindowBase):
         self.assertEqual(self.values()["vpn"], "multihop")
 
     def test_the_vpn_leaves_the_map_when_it_disconnects(self):
+        self.win.map_grey = False      # unused stops hidden
         self.win.data["mullvad"] = "disconnected"
         self.assertNotIn("vpn", self.values())
+        self.win.map_grey = True       # unused stops grey: still there, but disconnected
+        self.win.view.refresh()
+        self.assertEqual(self.values()["vpn"], "disconnected")
         self.assertFalse(self.win.view.scene.find_withtag("eye"))
 
 

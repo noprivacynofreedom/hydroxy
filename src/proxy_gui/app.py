@@ -101,6 +101,7 @@ class App(tk.Tk):
         self.told_about_tray = False
         self.lite = False  # in the tray: nothing is drawn and nothing is polled for the screen
         self.map_animate = not (Path(cfg.data_dir) / "map_animate_off").exists()
+        self.map_grey = not (Path(cfg.data_dir) / "map_grey_off").exists()      # grey out what is not connected
         self.proxy_state: tuple[bool, str] = (False, "")
         self._settle: str | None = None  # waiting for a resize to finish
         self._page_fitted, self._page_width, self._fitted_width = False, 1, 0

@@ -106,6 +106,7 @@ class TunWindowTests(test_home.DashboardTests):
         self.win.view.refresh()
         self.tun_state.update(state="off")
         self.win.proxy_state = (False, "")
+        self.win.map_grey = False      # unused stops hidden
         self.win.view.refresh()
         self.win.view._draw_scene()
         by = {n.key: n for n in self.win.view.scene.nodes}

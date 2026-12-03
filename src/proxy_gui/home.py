@@ -253,6 +253,9 @@ class HomeView:
         label(head, "Live map", FG, BOLD).pack(side="left")
         self.motion_btn = Switch(head, self.toggle_motion, label_w=130)
         self.motion_btn.pack(side="right")
+        self.grey_sw = Switch(head, self.toggle_grey, label_w=170)
+        self.grey_sw.pack(side="right", padx=(0, 18))
+        self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
         self.editing = False
         self.edit_sw = Switch(head, self.toggle_editing, label_w=190)
         self.edit_sw.pack(side="right", padx=(0, 18))
@@ -526,6 +529,13 @@ class HomeView:
                 messagebox.showinfo("Doxy", f"There is no route named {wanted} in this setup yet.")
                 return
             self.choose(wanted)
+
+    def toggle_grey(self):
+        """One map in one fixed order. On: stops that are not connected stay drawn, greyed out. Off: they are left out."""
+        self.app.set_map_option("grey", not self.app.map_grey)
+        on = self.app.map_grey
+        self.grey_sw.set("on" if on else "off", "UNUSED STOPS GREY" if on else "UNUSED STOPS HIDDEN")
+        self.refresh()
 
     def toggle_motion(self):
         self.app.set_map_option("animate", not self.app.map_animate)
@@ -1511,7 +1521,7 @@ class HomeView:
             running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=hops if running else [], vpn=self._vpn_shields(), route_vpn=self._route_vpn() if running else None,
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
             programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
-            show_all=self.editing, mix=self._mix())
+            show_all=self.editing or self.app.map_grey, mix=self._mix())
         self.scene.on_node = self.map_click
         self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
                                     if self.editing else "")
