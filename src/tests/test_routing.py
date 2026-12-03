@@ -70,7 +70,8 @@ class CoreConfigTests(unittest.TestCase):
         self.assertEqual((out["mixed-port"], out["bind-address"], out["allow-lan"], out["tun"]["enable"]),
                          (7897, "127.0.0.1", False, False))
         self.assertNotIn("external-controller", out)
-        self.assertEqual(out["rules"], ["IP-CIDR,127.0.0.0/8,DIRECT,no-resolve", "PROCESS-NAME,steam.exe,DIRECT",
+        self.assertEqual(out["rules"], ["IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+                                        "IP-CIDR,169.254.0.0/16,DIRECT,no-resolve", "PROCESS-NAME,steam.exe,DIRECT",
                                         "IP-CIDR,192.168.1.0/24,DIRECT,no-resolve", "MATCH,ROUTE"])
 
     def test_warns_when_a_later_hop_is_a_local_address(self):

@@ -143,7 +143,10 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
     if ping == "untested":
         return "Core is up, not yet tested", "Press Run full check to prove traffic gets through.", WARN
     if ping is None:
-        return "Route ping failed", f"{live.route} did not answer. Check the SSH tunnel.", BAD
+        # Only the PI-* routes ride the SSH tunnel; a WireGuard or other hop has none to check.
+        advice = ("Check the SSH tunnel." if live.route.startswith("PI-")
+                  else "Check that the machine it connects to is on, then press Run full check.")
+        return "Route ping failed", f"{live.route} did not answer. {advice}", BAD
     return "Route answers", f"{live.route} replied in {ping} ms. Run full check to test websites.", OK
 
 
