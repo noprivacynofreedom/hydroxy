@@ -97,6 +97,9 @@ def _row(app, box, data: dict, h: dict) -> None:
     if h["enabled"]:
         button(top, "Use" if data["active"] != name else "In use",
                lambda: _commit(app, lambda: hops.set_active(data, name))).pack(side="right", padx=2)
+    after = hops.exit_words(h)
+    if after:
+        label(row, after, MUTED, SMALL, wraplength=740).pack(anchor="w", padx=(96, 0))
     result = label(row, "", MUTED, SMALL, wraplength=740)
     result.pack(anchor="w", padx=(96, 0))
 

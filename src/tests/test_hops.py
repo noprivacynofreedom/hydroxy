@@ -192,6 +192,24 @@ class OutsideDetourTests(unittest.TestCase):
         self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
 
 
+class MapCheckTests(unittest.TestCase):
+    def test_a_tested_hop_is_proven_or_failed_and_an_untested_one_says_nothing(self):
+        self.assertEqual(hops.node_check(120), ("answers 120 ms", "ok"))
+        self.assertEqual(hops.node_check(None), ("no answer", "bad"))
+        self.assertIsNone(hops.node_check("untested"))
+        self.assertIsNone(hops.node_check(True))
+
+    def test_the_hop_card_shows_what_comes_after_a_relay_without_a_key(self):
+        data = build(ss("Relay", mullvad_entry="Entry on the relay", mullvad_exit="Melbourne"))
+        words = hops.exit_words(data["hops"][0])
+        self.assertIn("Mullvad", words)
+        self.assertIn("Melbourne", words)
+        self.assertNotIn(SS_SECRET, words)
+        self.assertEqual(hops.exit_words(build(socks("Pi"))["hops"][0]), "")
+        flagged = build(wg("Exit", vpn=True, location="Perth"))["hops"][0]
+        self.assertIn("Perth", hops.exit_words(flagged))
+
+
 class RouteChoiceTests(unittest.TestCase):
     def test_the_map_uses_the_saved_route_while_the_core_is_still_starting(self):
         data = build(ss("Oracle"))

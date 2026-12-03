@@ -1529,6 +1529,13 @@ class HomeView:
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
             programs=self.app.tun_programs, eye="shown" if "map" in self.app.vpn_shown else "hidden",
             show_all=self.editing or self.app.map_grey, mix=self._mix())
+        if running:      # a hop the core has tested says so, instead of "not proven"
+            import dataclasses
+            checked = []
+            for n in nodes:
+                result = hops.node_check(live.pings.get(n.title)) if n.kind == "hop" and n.title in live.pings else None
+                checked.append(dataclasses.replace(n, value=result[0], status=result[1]) if result else n)
+            nodes = checked
         self.scene.on_node = self.map_click
         self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
                                     if self.editing else "")

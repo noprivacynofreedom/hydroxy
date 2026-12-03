@@ -277,6 +277,26 @@ def chain_names(data: dict, final: str) -> list[str]:
     return chain
 
 
+def node_check(ping) -> tuple[str, str] | None:
+    """(words, status) for a hop on the map, from the core's own delay test through that hop. None until tested.
+    A number is proof the hop answered; None is a failed test. Nothing here reads or sends a key."""
+    if ping is None:
+        return "no answer", "bad"
+    if isinstance(ping, int) and not isinstance(ping, bool):
+        return f"answers {ping} ms", "ok"
+    return None
+
+
+def exit_words(hop: dict) -> str:
+    """One plain line for the hop card: what the map shows after this hop, from its labels. No keys."""
+    if hop["protocol"] == "shadowsocks" and hop.get("mullvad_exit"):
+        return (f"then Mullvad (on the relay):  entry {hop.get('mullvad_entry') or 'on the relay'}"
+                f"   >   exit {hop['mullvad_exit']}")
+    if hop.get("vpn"):
+        return f"drawn as a VPN:  entry {hop['server']}   >   exit {hop.get('location') or 'location not set'}"
+    return ""
+
+
 def route_in_use(live_route: str, data: dict, setup: dict | None) -> str:
     """The route the map should draw. While the core is still starting it has not named one, so use the saved choice
     (the hop chain card's, else the route setup's) instead of a blank "proxy" stop."""
