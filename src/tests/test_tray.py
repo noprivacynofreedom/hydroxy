@@ -97,7 +97,7 @@ class StartAndExitTests(test_startup.WindowBase):
                 mock.patch("proxy_gui.app.threading.Timer", FakeTimer), \
                 mock.patch.object(self.win, "destroy", lambda: calls.append("destroy")):
             self.win.exit_app()
-        self.assertEqual(calls, ["force stop", "timer started", "destroy"])
+        self.assertEqual(calls, ["timer started", "force stop", "destroy"])
         self.assertEqual(timers[0][0], 6.0)
         self.assertEqual(timers[0][1], self.win._hard_exit)
 

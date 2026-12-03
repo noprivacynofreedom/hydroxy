@@ -493,6 +493,10 @@ class App(tk.Tk):
     def exit_app(self) -> None:
         """A real exit: stop the core Doxy started, and never leave Windows pointing at it."""
         # Each step is allowed to fail: an exit that stops half way leaves the window open and the tray dead.
+        if self.hard_exit_after:            # whatever hangs below, the process still ends (Windows ends the core with it)
+            timer = threading.Timer(self.hard_exit_after, self._hard_exit)
+            timer.daemon = True
+            timer.start()
         try:
             self.remember()   # before the proxy is turned off, so next time knows it was on
         except Exception:
@@ -508,10 +512,6 @@ class App(tk.Tk):
                 self.core.force_stop()      # the core must not outlive Doxy
             except Exception:
                 pass
-        if self.hard_exit_after:            # whatever hangs below, the process still ends (Windows ends the core with it)
-            timer = threading.Timer(self.hard_exit_after, self._hard_exit)
-            timer.daemon = True
-            timer.start()
         if ours:
             try:
                 self._proxy_off()
