@@ -277,6 +277,27 @@ def chain_names(data: dict, final: str) -> list[str]:
     return chain
 
 
+def route_choices(data: dict) -> list[tuple[str, str]]:
+    """(name, words) for each hop that can be the route in use. The words say what it goes THROUGH, so a route
+    through the Pi to Oracle never reads like the Pi route or the Oracle machine alone."""
+    out = []
+    for h in data["hops"]:
+        if not h["enabled"]:
+            continue
+        through = chain_names(data, h["name"])[:-1]
+        words = f"{h['name']}   (goes through {' > '.join(through)})" if through else f"{h['name']}   (direct from this PC)"
+        out.append((h["name"], words))
+    return out
+
+
+def kind_of(data: dict, name: str) -> str:
+    """The protocol of a hop in plain words, or "route setup" for a server that is not a hop."""
+    for h in data["hops"]:
+        if h["name"] == name:
+            return LABELS[h["protocol"]]
+    return "route setup"
+
+
 def map_names(data: dict, final: str) -> list[str]:
     """The chain for the map, PC outward, without the hops that are drawn as a VPN (entry and exit)."""
     flagged = {h["name"] for h in data["hops"] if h.get("vpn")}

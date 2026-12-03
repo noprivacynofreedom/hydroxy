@@ -23,11 +23,17 @@ class Lane:
     target: str          # a server, chain, DIRECT or REJECT
     hops: tuple
     count: int = 0       # open connections that took this lane
+    kinds: tuple = ()    # what each hop is (WireGuard, Shadowsocks, route setup ...), in the same order
 
 
-def _hops(setup: dict, target: str) -> tuple:
+def _hops(setup: dict, target: str, hop_data: dict | None = None) -> tuple:
     if target in ("DIRECT", BLOCK):
         return ()
+    if hop_data:
+        from . import hops as hop_module
+        chain = hop_module.chain_names(hop_data, target)
+        if chain:
+            return tuple(chain)
     for chain in setup["chains"]:
         if chain["name"] == target:
             return tuple(chain["hops"])
@@ -39,8 +45,9 @@ def _names(rules: list[str]) -> str:
     return ", ".join(values[:3]) + (f" +{len(values) - 3} more" if len(values) > 3 else "")
 
 
-def lanes(setup: dict, connections: list, active: str = "") -> list[Lane]:
-    """In the order the core checks them. `active` is the route really in use, if known."""
+def lanes(setup: dict, connections: list, active: str = "", hop_data: dict | None = None) -> list[Lane]:
+    """In the order the core checks them. `active` is the route really in use, if known.
+    `hop_data` is the hop chain card (profiles.json): a route that is a hop shows what it goes through."""
     active = active or setup["active"]
     out = [Lane("direct", f"Direct rules ({len(setup['direct_rules'])})",
                 _names(setup["direct_rules"]) or "none; this PC's own addresses only", "DIRECT", ())]
@@ -50,8 +57,9 @@ def lanes(setup: dict, connections: list, active: str = "") -> list[Lane]:
     for entry in setup.get("route_rules", []):
         grouped.setdefault(entry["via"], []).append(entry["match"])
     for target, rules in grouped.items():
-        out.append(Lane(f"via:{target}", f"Route rules ({len(rules)})", _names(rules), target, _hops(setup, target)))
-    out.append(Lane("default", "Everything else", "the route in use", active, _hops(setup, active)))
+        out.append(Lane(f"via:{target}", f"Route rules ({len(rules)})", _names(rules), target,
+                        _hops(setup, target, hop_data)))
+    out.append(Lane("default", "Everything else", "the route in use", active, _hops(setup, active, hop_data)))
 
     counts = {lane.key: 0 for lane in out}
     for item in connections:
@@ -66,7 +74,12 @@ def lanes(setup: dict, connections: list, active: str = "") -> list[Lane]:
             key = chosen or "default"
         if key in counts:
             counts[key] += 1
-    return [Lane(l.key, l.title, l.detail, l.target, l.hops, counts[l.key]) for l in out]
+    def kinds(names: tuple) -> tuple:
+        if not hop_data:
+            return ()
+        from . import hops as hop_module
+        return tuple(hop_module.kind_of(hop_data, n) for n in names)
+    return [Lane(l.key, l.title, l.detail, l.target, l.hops, counts[l.key], kinds(l.hops)) for l in out]
 
 
 def colour_for(target: str, pings: dict) -> str:
@@ -157,7 +170,8 @@ class RouteMap(tk.Canvas):
                 for index, hop in enumerate(lane.hops):
                     x = hop_x + step * index
                     self.create_line(start, mid, x - 3, mid, fill=colour, width=thick, dash=dash, arrow="last")
-                    self._box(x, y, max(60, step - 24), hop, f"hop {index + 1} of {len(lane.hops)}", PURPLE,
+                    kind = lane.kinds[index] + " · " if index < len(lane.kinds) else ""
+                    self._box(x, y, max(60, step - 24), hop, f"{kind}hop {index + 1} of {len(lane.hops)}", PURPLE,
                               (f"hop:{hop}", "hop"))
                     start = x + max(60, step - 24) + 3
             self.create_line(start, mid, end_x - 3, mid, fill=colour, width=thick, dash=dash, arrow="last")

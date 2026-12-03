@@ -124,6 +124,15 @@ def _import(app, data: dict) -> None:
                                         "text: delete it yourself when you are done.")
 
 
+def use_route(app, name: str) -> bool:
+    """Make a hop the route in use. Saved in profiles.json; the core uses it after Apply."""
+    try:
+        data = hops.load(hops.path_of(app.cfg))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return _commit(app, lambda: hops.set_active(data, name))
+
+
 def _drop(app, data: dict, name: str) -> None:
     if messagebox.askokcancel("Remove hop", f"Remove {name}?"):
         _commit(app, lambda: hops.remove_hop(data, name))

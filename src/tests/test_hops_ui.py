@@ -63,6 +63,24 @@ class HopCardTests(Base):
         saved = self.saved()
         self.assertEqual((saved["active"], saved["hops"][0]["enabled"]), ("DIRECT", False))
 
+    def test_route_in_use_lists_the_hops_and_choosing_one_saves_it_in_the_hop_file(self):
+        from proxy_gui import routing
+        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
+        before = routing.load(routing.setup_path(self.win.cfg))["active"]
+        radios = [r for r in walk(self.win.inner, tk.Radiobutton) if "goes through" in str(r.cget("text"))
+                  or "direct from this PC" in str(r.cget("text"))]
+        self.assertEqual(len(radios), 1)
+        self.assertIn("Oracle", radios[0].cget("text"))
+        radios[0].invoke()
+        self.win.update()
+        self.assertEqual(self.saved()["active"], "Oracle")
+        self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], before)
+        # picking an ordinary route again clears the hop choice, so there is only one route in use
+        next(r for r in walk(self.win.inner, tk.Radiobutton) if r.cget("text") == "PI-WARP").invoke()
+        self.win.update()
+        self.assertEqual(self.saved()["active"], "")
+        self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], "PI-WARP")
+
     def test_bad_hop_is_explained_and_not_saved(self):
         self.add(["Oracle", "Shadowsocks", "203.0.113.5", "abc", "1280", None, "aes-256-gcm", SECRET])
         self.assertEqual(self.saved()["hops"], [])

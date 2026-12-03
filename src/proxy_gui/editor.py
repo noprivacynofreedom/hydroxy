@@ -65,12 +65,28 @@ class RouteTab:
                 live.proxies.get(group, {})["now"] = target
                 live.sites.clear()
                 live.ip = None
-                _commit(self.app, lambda: {**data, "active": target})
+                self._save_active(data, target)
                 self.app.footer.configure(text=f"Now using {target}.")
 
             self.app._run("choose", work, done)
         else:
-            _commit(self.app, lambda: {**data, "active": target})
+            self._save_active(data, target)
+
+    def _save_active(self, data: dict, target: str) -> None:
+        """A click on a destination: a hop of the hop chain card is saved there, any other in the route setup."""
+        try:
+            saved = hops.load(hops.path_of(self.app.cfg))
+        except (OSError, ValueError, KeyError, TypeError):
+            saved = hops.empty()
+        if target in {h["name"] for h in saved["hops"]}:
+            hopsui.use_route(self.app, target)
+            return
+        if saved["active"]:
+            try:
+                hops.save(hops.path_of(self.app.cfg), hops.set_active(saved, ""))
+            except (OSError, ValueError):
+                pass
+        _commit(self.app, lambda: {**data, "active": target})
 
     def add_for(self, key: str):
         data = self._data()
@@ -104,7 +120,13 @@ class RouteTab:
         elif running and app.core.applied is not None and _rules_of(app.core.applied) != _rules_of(data):
             note = "Saved rules are not in the running core yet. Press Apply and restart core."
         active = live.route if running and live.route else data["active"]
-        self.map.show(routemap.lanes(data, live.connections if running else [], active), dict(live.pings),
+        try:
+            hop_data = hops.load(hops.path_of(app.cfg))
+        except (OSError, ValueError, KeyError, TypeError):
+            hop_data = None
+        if not (running and live.route) and hop_data and hop_data["active"]:
+            active = hop_data["active"]
+        self.map.show(routemap.lanes(data, live.connections if running else [], active, hop_data), dict(live.pings),
                       active, running, note)
 
 
@@ -243,13 +265,33 @@ def _row(card, title: str, detail: str, edit=None, remove=None, move=None) -> No
 def _route_card(app, data: dict) -> None:
     card = _section(app, "Route in use (everything not listed under direct rules)")
     names = ["DIRECT"] + [s["name"] for s in data["servers"]] + [c["name"] for c in data["chains"]]
+    try:
+        saved_hops = hops.load(hops.path_of(app.cfg))
+    except (OSError, ValueError, KeyError, TypeError):
+        saved_hops = hops.empty()
     chosen = app.route_var  # one variable for the app's whole life, never freed mid-run
-    chosen.set(data["active"])
-    for name in names:
-        text = "DIRECT (no proxy)" if name == "DIRECT" else name
+    chosen.set(saved_hops["active"] or data["active"])
+
+    def radio(name: str, text: str, command) -> None:
         tk.Radiobutton(card, text=text, value=name, variable=chosen, bg=CARD, fg=FG, selectcolor=HOVER,
                        activebackground=CARD, activeforeground=FG, highlightthickness=0, anchor="w",
-                       command=lambda n=name: _commit(app, lambda: {**data, "active": n})).pack(anchor="w", pady=1)
+                       command=command).pack(anchor="w", pady=1)
+
+    def pick_setup(n: str) -> None:
+        def change():
+            if saved_hops["active"]:
+                hops.save(hops.path_of(app.cfg), hops.set_active(saved_hops, ""))   # one route in use, not two
+            return {**data, "active": n}
+        _commit(app, change)
+
+    for name in names:
+        radio(name, "DIRECT (no proxy)" if name == "DIRECT" else name, lambda n=name: pick_setup(n))
+    choices = hops.route_choices(saved_hops)
+    if choices:
+        label(card, "Routes built in the hop chain card. Each goes THROUGH the hops named:", MUTED, SMALL).pack(
+            anchor="w", pady=(8, 0))
+        for name, words in choices:
+            radio(name, words, lambda n=name: hopsui.use_route(app, n))
 
 
 def _split_card(app, data: dict) -> None:
@@ -328,9 +370,9 @@ def _servers_card(app, data: dict) -> None:
 
 
 def _chains_card(app, data: dict) -> None:
-    card = _section(app, "Multihop chains", "Add chain", lambda: _chain_dialog(app, data))
+    card = _section(app, "Older chains (Servers list only, no Shadowsocks)", "Add chain", lambda: _chain_dialog(app, data))
     if not data["chains"]:
-        label(card, "None yet. A chain sends traffic through two or more servers in order.", MUTED, SMALL).pack(anchor="w", pady=(6, 0))
+        label(card, "None. Prefer the Hop chain card above: it chains any hop through any other, including Shadowsocks and WireGuard.", MUTED, SMALL).pack(anchor="w", pady=(6, 0))
     for c in data["chains"]:
         _row(card, c["name"], "This PC  >  " + "  >  ".join(c["hops"]) + "  >  internet",
              edit=lambda c=c: _chain_dialog(app, data, c),

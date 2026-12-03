@@ -1135,7 +1135,13 @@ class HomeView:
             self.app.footer.configure(text=f"Now using {name}. This lasts until the core restarts.")
             return
         try:
-            routing.save(path, {**routing.load(path), "active": name})
+            saved = self._saved_hops()
+            if name in {h["name"] for h in saved["hops"]}:       # a hop of the hop chain card
+                hops.save(hops.path_of(self.app.cfg), hops.set_active(saved, name))
+            else:
+                routing.save(path, {**routing.load(path), "active": name})
+                if saved["active"]:
+                    hops.save(hops.path_of(self.app.cfg), hops.set_active(saved, ""))
             self.app.footer.configure(text=f"Now using {name}.")
         except (OSError, ValueError, KeyError, TypeError):
             self.app.footer.configure(text=f"Now using {name}, but it could not be saved.")

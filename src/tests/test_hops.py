@@ -192,6 +192,31 @@ class OutsideDetourTests(unittest.TestCase):
         self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
 
 
+class RouteChoiceTests(unittest.TestCase):
+    def test_choices_say_what_each_route_goes_through(self):
+        data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
+        words = dict(hops.route_choices(data))
+        self.assertIn("direct from this PC", words["Raspberry Pi WG"])
+        self.assertIn("goes through Raspberry Pi WG", words["Oracle relay"])
+        self.assertEqual(hops.kind_of(data, "Oracle relay"), "Shadowsocks")
+        self.assertEqual(hops.kind_of(data, "PI-DIRECT"), "route setup")
+
+    def test_a_hop_that_is_off_is_not_offered(self):
+        data = hops.set_enabled(build(ss("Oracle")), "Oracle", False)
+        self.assertEqual(hops.route_choices(data), [])
+
+    def test_the_route_tab_map_shows_the_chain_and_what_each_hop_is(self):
+        from proxy_gui import routemap
+        setup = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
+                 "chains": [], "active": "PI-DIRECT", "direct_rules": []}
+        data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
+        lane = routemap.lanes(setup, [], "Oracle relay", data)[-1]
+        self.assertEqual(lane.hops, ("Raspberry Pi WG", "Oracle relay"))
+        self.assertEqual(lane.kinds, ("WireGuard", "Shadowsocks"))
+        plain = routemap.lanes(setup, [], "PI-DIRECT")[-1]
+        self.assertEqual((plain.hops, plain.kinds), (("PI-DIRECT",), ()))
+
+
 class PresetTests(unittest.TestCase):
     def setUp(self):
         self.data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
