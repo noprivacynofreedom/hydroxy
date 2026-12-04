@@ -2,6 +2,8 @@
 
 Written 2 December 2026. Plain words. Technical detail is in [DOCUMENTATION.md](DOCUMENTATION.md).
 
+To install a new build, follow [QUICKSTART.md](../QUICKSTART.md) in the repo root.
+
 ## What Doxy is, and what it gets you
 
 Doxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
