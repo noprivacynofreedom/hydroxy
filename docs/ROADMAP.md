@@ -1,6 +1,13 @@
 # Doxy architectural roadmap (owner's plan, 2 December 2026)
 
 Target route: see [FINAL_ROUTE.md](FINAL_ROUTE.md). `PC TUN > Pi > OpenWrt > Oracle > Mullvad`.
+Onion design (draft, not built): [superpowers/specs/2026-12-04-onion-chain-design.md](superpowers/specs/2026-12-04-onion-chain-design.md).
+
+## Status, 5 December 2026
+- Done: chain proof for the Oracle relay step in Hop test (`13028eb`). Mullvad labels on the map show as "typed label, not verified".
+- Done: `Update-Doxy.ps1` installer with 2 backups, Python and build checks, and a restore switch (`649c8fe`). Quickstart: [QUICKSTART.md](../QUICKSTART.md).
+- Not done: the Oracle relay hop is off (`ORC_RELAY`), so its row says "Not tested". Next: switch it on after a test, set `oracle_relay_hop`.
+- Not done: nested Mullvad WireGuard (unverified), obfuscating Oracle to Mullvad, the onion wrap for Pi to Oracle.
 
 ## 1. Decouple transport from Windows
 - Windows keeps only: the Layer 3 TUN (`198.18.0.1`), the firewall, and the leak monitor.
