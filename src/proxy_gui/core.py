@@ -258,12 +258,12 @@ class CoreManager:
             return self.message
         core = Path(self.cfg.core_path)
         if not core.is_file():
-            self.message = "Core not found. Set core_path in config.json to verge-mihomo.exe."
+            self.message = "Core not found. Install mihomo (or Clash Verge), or set core_path in config.json."
             return self.message
         setup = routing.setup_path(self.cfg)
         profile = Path(self.cfg.profile_path) if self.cfg.profile_path else None
         if not setup.is_file() and (profile is None or not profile.is_file()):
-            self.message = ("No routes yet. Open the Setup tab and press Create my setup "
+            self.message = ("No routes yet. Open the Route tab and press Create my setup"
                             "(or set profile_path in config.json).")
             return self.message
         if not port_free(self.cfg.clash_mixed_port):

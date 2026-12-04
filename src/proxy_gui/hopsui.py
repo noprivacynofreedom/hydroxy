@@ -32,8 +32,8 @@ def card(app) -> None:
         label(app.inner, f"profiles.json cannot be read: {exc}", MUTED, SMALL, bg=BG, wraplength=760).pack(anchor="w", pady=8)
         return
     box = editor._section(app, "Hop chain (nodes)", "Add hop", lambda: dialog(app, data))
-    label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved encrypted for "
-               "your Windows account and are never shown. Switch a node ON, then press Apply and restart core.",
+    label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved for "
+               "your account only and are never shown. Switch a node ON, then press Apply and restart core.",
           MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 4))
     button(box, "Import WireGuard file", lambda: _import(app, data)).pack(anchor="w", pady=(0, 4))
     _presets(app, box, data)

@@ -1,1 +1,1 @@
-"""Localhost proxy status GUI for a Windows PC with Clash Verge and an SSH-tunnelled Raspberry Pi."""
+"""Doxy: a small private proxy app for Windows and Linux."""

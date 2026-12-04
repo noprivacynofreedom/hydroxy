@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import ctypes
 import dataclasses
+import os
 import queue
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -26,7 +28,7 @@ from .config import Config, load_config
 from .core import CoreManager
 from .install import chosen_icon, choose_icon, icon_file, install
 from .router import router_overview
-from .system import WindowsFacts
+from .system import system_facts, OS
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, OK, SMALL, TITLE, WAIT, WARN
 from .ui import button as _button, label as _label
 
@@ -87,7 +89,7 @@ class App(tk.Tk):
     def __init__(self, cfg: Config, facts=None):
         super().__init__()
         self.cfg = cfg
-        self.facts = facts or WindowsFacts()
+        self.facts = facts or system_facts()
         self.fns = services.NetFns.for_config(cfg)
         self.monitor = services.Monitor(cfg.data_dir)
         self.core = CoreManager(cfg, self.facts)
@@ -155,9 +157,9 @@ class App(tk.Tk):
                 return
             self.footer.configure(text=self.core.stop())
             self.live.forget()
-            if self._proxy_points_here() and messagebox.askokcancel("Windows proxy",
-                    "The Windows system proxy still points at the stopped core, so apps using it have "
-                    "no internet. Turn the Windows proxy off?"):
+            if self._proxy_points_here() and messagebox.askokcancel(f"{OS} proxy",
+                    f"The {OS} system proxy still points at the stopped core, so apps using it have "
+                    f"no internet. Turn the {OS} proxy off?"):
                 self._proxy_off()
             self.refresh_local()
         else:
@@ -233,9 +235,10 @@ class App(tk.Tk):
         icon = icon_file(choice=name)
         if self.tray is not None and icon:
             self.tray.set_icon(icon)
-        self.footer.configure(text="Updating the Desktop shortcut...")
+        self.footer.configure(text="Updating the shortcut...")
         self._run("icon", lambda: install(name), lambda message: self.footer.configure(
             text="Icon changed. Desktop shortcut updated." if message == "Desktop shortcut created."
+            else "Icon changed. Menu entry updated." if message == "Added to your applications menu."
             else f"Window icon changed. Shortcut: {message}"))
 
     def set_map_option(self, name: str, on: bool) -> None:
@@ -403,7 +406,10 @@ class App(tk.Tk):
                 and int(y) < self.winfo_screenheight() - 100
             self.geometry(found if on_screen else size.split("-")[0])   # never come back off screen
         if self.saved["zoomed"]:
-            self.state("zoomed")
+            if sys.platform == "win32":
+                self.state("zoomed")
+            else:
+                self.attributes("-zoomed", True)
         self.live.auto_ping = self.saved["auto_ping"]
         if self.saved["tab"] != self.tab:
             self.show_tab(self.saved["tab"])
@@ -470,11 +476,11 @@ class App(tk.Tk):
         enabled, server = self.proxy_state
         if self.saved["proxy_on_start"]:
             if enabled and server != f"127.0.0.1:{self.cfg.clash_mixed_port}":
-                self.footer.configure(text="Windows is set to another proxy, so Doxy left it as it is.")
+                self.footer.configure(text=f"{OS} is set to another proxy, so Doxy left it as it is.")
             elif not enabled:
                 result = actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.cfg)
                 self._read_proxy()
-                self.footer.configure(text="Windows proxy turned on at start (you can switch this off in Settings)."
+                self.footer.configure(text=f"{OS} proxy turned on at start (you can switch this off in Settings)."
                                       if result.get("ok") else f"The proxy was not turned on: {result.get('message')}")
         elif last in ("proxy", "both") and not enabled:
             self.set_connection_mode("proxy" if last == "proxy" else "both")   # it asks before changing anything
@@ -515,7 +521,8 @@ class App(tk.Tk):
         self.remember()
         if self.tray is None or not self.tray.ok:
             # Without a tray icon a hidden window could never be reached again.
-            if messagebox.askokcancel("Close Doxy", "The tray icon is not available. Quit Doxy?"):
+            if messagebox.askokcancel("Close Doxy", "The tray icon is not available. Quit Doxy?"
+                                      if sys.platform == "win32" else "Quit Doxy? The core stops too."):
                 self.quit_app()
             return
         self.withdraw()
@@ -586,7 +593,7 @@ class App(tk.Tk):
             self.exit_app()
             return
         self.show_window()
-        lines = "\n".join(f"- {line}" for line in shutdown.words(found) + ["Doxy's core and the Windows proxy"])
+        lines = "\n".join(f"- {line}" for line in shutdown.words(found) + [f"Doxy's core and the {OS} proxy"])
         verge = "\n\nClash Verge is open and uses the same SSH tunnel. It will lose it." if found["verge"] else ""
         if not messagebox.askokcancel("Quit Doxy", f"Quitting stops:\n{lines}\n\nWindows asks for permission once. "
                                       f"After that your internet goes out directly, not protected. The SSH tunnel stays off "
@@ -617,7 +624,7 @@ class App(tk.Tk):
             still = "\n".join(f"- {line}" for line in shutdown.words(left))
             if not messagebox.askyesno("Still running", f"These did not stop:\n{still}\n\n"
                                        "Everything else is already stopped. Close Doxy anyway?"):
-                self.footer.configure(text="Not everything stopped. Doxy stays open. The Windows proxy and VPN were "
+                self.footer.configure(text=f"Not everything stopped. Doxy stays open. The {OS} proxy and VPN were "
                                            "not switched back, so check them.")
                 self._offer_tunnel_start()      # what did stop may be what Doxy still needs
                 return
@@ -745,7 +752,8 @@ class App(tk.Tk):
         self.core_btn.pack(side="right", padx=8)
         self.tunnel_btn = _button(top, "Tunnel: checking", lambda: self.do_action("start_ssh_tunnel"))
         self.tunnel_btn.configure(state="disabled")
-        self.tunnel_btn.pack(side="right")
+        if sys.platform == "win32" and self.cfg.tunnel_task:    # only with a tunnel task of your own
+            self.tunnel_btn.pack(side="right")
         Tip(self.tunnel_btn, "The SSH tunnel to your Pi. PI-DIRECT and PI-WARP need it.")
         self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
         self.status_dot.pack(side="left", padx=(22, 8))
@@ -784,6 +792,8 @@ class App(tk.Tk):
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", self._resized)
         self.bind_all("<MouseWheel>", lambda e: self.canvas.yview_scroll(int(-e.delta / 120), "units"))
+        self.bind_all("<Button-4>", lambda e: self.canvas.yview_scroll(-1, "units"))   # the wheel on Linux
+        self.bind_all("<Button-5>", lambda e: self.canvas.yview_scroll(1, "units"))
 
         self.footer = _label(self, "Doxy sends nothing to the internet until you press a test, ping or check button.", MUTED, SMALL, bg=BG)
         self.footer.pack(fill="x", padx=20, pady=(6, 12))
@@ -824,7 +834,7 @@ class App(tk.Tk):
         headline, detail, colour = home.verdict(running, self.live)
         if headline == "Working end to end" and not self._proxy_points_here_cached():
             headline, colour = "Doxy works, but your PC isn't using it", WARN
-            detail += " Windows proxy is not set to Doxy."
+            detail += f" {OS} proxy is not set to Doxy."
         if not self.proxy_state[0] and self.data.get("mullvad") == "connected":
             # Proxy off with the VPN up is a way of working, not a fault. The VPN tool reports "connected".
             tests = ""
@@ -832,7 +842,7 @@ class App(tk.Tk):
                 reached = sum(1 for r in self.live.sites.values() if r["ok"])
                 tests = f" Doxy's own tests: {reached} of {len(self.live.sites)} websites reached."
             headline, colour = "Your PC is using the VPN", OK
-            detail = "Windows proxy is off, so Doxy's route is not used." + tests
+            detail = f"{OS} proxy is off, so Doxy's route is not used." + tests
         self.status_dot.configure(fg=colour)
         self.status_title.configure(text=headline)
         self.status_detail.configure(text=detail)
@@ -1176,8 +1186,8 @@ class App(tk.Tk):
             _label(card, "Reading...", MUTED, SMALL).pack(anchor="w", pady=(2, 0))
         else:
             _label(card, f"Router {r['router_ip']}: admin page {'reachable' if r['router_admin_reachable'] else 'not reachable'}. "
-                         f"Pi DNS {'answers' if r['pi_dns_reachable'] else 'does not answer'}. "
-                         f"Windows DNS: {', '.join(r['windows_dns_servers']) or 'none'}.", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
+                         + (f"Pi DNS {'answers' if r['pi_dns_reachable'] else 'does not answer'}. " if r["pi_host"] else "") +
+                         f"{OS} DNS: {', '.join(r['windows_dns_servers']) or 'none'}.", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
         btns = tk.Frame(card, bg=CARD)
         btns.pack(anchor="w")
         _button(btns, "Open router page", lambda: self.do_action("open_router_admin"), primary=True).pack(side="left")
@@ -1238,6 +1248,8 @@ class App(tk.Tk):
 
 
 def main() -> int:
+    if sys.platform != "win32":
+        os.umask(0o077)   # files Doxy and its core write (keys among them) are this user's alone
     if sys.platform == "win32":  # its own taskbar button and icon, not Python's
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Doxy")
     cfg = load_config()

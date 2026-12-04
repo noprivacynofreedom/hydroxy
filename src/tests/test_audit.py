@@ -12,7 +12,7 @@ Active Connections
   TCP    127.0.0.1:1080         0.0.0.0:0              LISTENING       4321
   TCP    127.0.0.1:1082         0.0.0.0:0              LISTENING       4321
   TCP    127.0.0.1:7897         0.0.0.0:0              LISTENING       555
-  TCP    192.168.1.65:8000      0.0.0.0:0              LISTENING       777
+  TCP    192.168.1.50:8000      0.0.0.0:0              LISTENING       777
   TCP    [::]:445               [::]:0                 LISTENING       4
   TCP    [::1]:9000             [::]:0                 LISTENING       888
   TCP    10.0.0.2:5000          10.0.0.9:5001          ESTABLISHED     999
@@ -42,7 +42,7 @@ class ScopeTests(unittest.TestCase):
     def test_scopes(self):
         self.assertEqual(classify_scope("127.0.0.1"), "localhost")
         self.assertEqual(classify_scope("[::1]"), "localhost")
-        self.assertEqual(classify_scope("192.168.1.65"), "lan")
+        self.assertEqual(classify_scope("192.168.1.50"), "lan")
         self.assertEqual(classify_scope("10.0.0.2"), "lan")
         self.assertEqual(classify_scope("0.0.0.0"), "all-interfaces")
         self.assertEqual(classify_scope("[::]"), "all-interfaces")
@@ -60,7 +60,7 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(by_port[(135, "0.0.0.0")]["flagged"])
         self.assertTrue(by_port[(445, "[::]")]["flagged"])
         self.assertFalse(by_port[(1080, "127.0.0.1")]["flagged"])
-        self.assertFalse(by_port[(8000, "192.168.1.65")]["flagged"])
+        self.assertFalse(by_port[(8000, "192.168.1.50")]["flagged"])
 
 
 if __name__ == "__main__":

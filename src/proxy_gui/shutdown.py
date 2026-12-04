@@ -14,9 +14,8 @@ from pathlib import Path
 
 from . import tunservice, wgpc
 from .config import Config
-from .system import CREATE_NO_WINDOW, WindowsFacts
+from .system import CREATE_NO_WINDOW, SSH, WindowsFacts
 
-SUPERVISORS = ("Start-PiTunnel", "Pi-WARP-Watchdog")     # the scripts the two Windows tasks run
 MARKER = "tunnel_stopped"           # in the data folder: Quit stopped the tunnel, so the next start brings it back
 SETTLE_S = 7.0                      # the tunnel script reconnects after 5 s: gone must stay gone
 
@@ -36,7 +35,7 @@ def find(cfg: Config, tun_read=None, pi_read=None, stopped: bool = False, run=su
     pi = (pi_read or wgpc.read)()["state"] in ("on", "no-pi", "stopped", "starting", "stopping")
     facts = facts or WindowsFacts()
     try:
-        listening = any(l.proto == "TCP" and l.port == cfg.socks_port and l.process.lower() == "ssh.exe"
+        listening = any(l.proto == "TCP" and l.port == cfg.socks_port and l.process.lower() == SSH
                         for l in facts.listeners())
         verge = "clash-verge.exe" in facts.running_images()
     except (OSError, subprocess.SubprocessError):
@@ -47,6 +46,8 @@ def find(cfg: Config, tun_read=None, pi_read=None, stopped: bool = False, run=su
 
 
 def _task_is(task: str, states: tuple, run) -> bool:
+    if not task:
+        return False
     try:
         done = run(["schtasks.exe", "/Query", "/TN", task, "/FO", "CSV", "/NH"], capture_output=True, text=True,
                    timeout=10, creationflags=CREATE_NO_WINDOW)
@@ -84,14 +85,16 @@ def _windows(root: str | None) -> str:
     return (root or os.environ.get("SystemRoot", r"C:\Windows")) + r"\System32"
 
 
-def _kill_script(socks_port: int) -> str:
+def _kill_script(socks_port: int, scripts: list[str] = ()) -> str:
     """Ending a task can leave what it started running, so end those too. Runs inside the administrator command, which
     can read their command lines. Fixed text apart from the port number; single quotes only, for cmd."""
-    names = "|".join(f"{name}\\.ps1" for name in SUPERVISORS)
     forward = f"-D\\s*127\\.0\\.0\\.1:{int(socks_port)}(\\s|$)"
+    matches = [f"($_.Name -eq 'ssh.exe' -and $_.CommandLine -match '{forward}')"]
+    if scripts:
+        names = "|".join(f"{name}\\.ps1" for name in scripts)
+        matches.insert(0, f"($_.Name -match '^(powershell|wscript)\\.exe$' -and $_.CommandLine -match '{names}')")
     return ("Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ("
-            f"($_.Name -match '^(powershell|wscript)\\.exe$' -and $_.CommandLine -match '{names}') -or "
-            f"($_.Name -eq 'ssh.exe' -and $_.CommandLine -match '{forward}')) }} | "
+            + " -or ".join(matches) + ") } | "
             "Sort-Object { $_.Name -eq 'ssh.exe' } | "
             "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
 
@@ -107,11 +110,11 @@ def admin_params(found: dict, cfg: Config, script: Path | None, root: str | None
         steps.append(f'"{tunservice.EXE}" stop <nul')     # <nul: it must not wait for a key in a hidden window
     if found["tunnel"]:
         # The watchdog's task repeats every minute, so ending is not enough: both are switched off until the next start.
-        for task in (cfg.tunnel_watchdog_task, cfg.tunnel_task):   # the watchdog first: it restarts the tunnel
+        for task in filter(None, (cfg.tunnel_watchdog_task, cfg.tunnel_task)):   # watchdog first: it restarts the tunnel
             steps.append(f'{system}\\schtasks.exe /Change /TN "{task}" /DISABLE <nul')
             steps.append(f'{system}\\schtasks.exe /End /TN "{task}"')
         steps.append(f'"{system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive '
-                     f'-Command "{_kill_script(cfg.socks_port)}"')
+                     f'-Command "{_kill_script(cfg.socks_port, cfg.tunnel_scripts)}"')
     return '/d /s /c "' + " & ".join(steps) + '"'
 
 
@@ -154,7 +157,7 @@ def must_start_again(cfg: Config, run=subprocess.run) -> bool:
     marker = Path(cfg.data_dir) / MARKER
     if not marker.is_file():
         return False
-    if all(_task_is(task, ("Running",), run) for task in (cfg.tunnel_task, cfg.tunnel_watchdog_task)):
+    if all(_task_is(task, ("Running",), run) for task in (cfg.tunnel_task, cfg.tunnel_watchdog_task) if task):
         marker.unlink(missing_ok=True)
         return False
     return True
@@ -164,7 +167,7 @@ def start_params(cfg: Config, root: str | None = None) -> str:
     """Switch the two tasks on again and run them. Only an administrator may do either."""
     system = _windows(root)
     steps = []
-    for task in (cfg.tunnel_task, cfg.tunnel_watchdog_task):
+    for task in filter(None, (cfg.tunnel_task, cfg.tunnel_watchdog_task)):
         steps.append(f'{system}\\schtasks.exe /Change /TN "{task}" /ENABLE <nul')
         steps.append(f'{system}\\schtasks.exe /Run /TN "{task}"')
     return '/d /s /c "' + " & ".join(steps) + '"'

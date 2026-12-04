@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from .system import OS
 from .scene import LOCK_FOR, Link, Node, build_state
 
 VIEWS = {"auto": "Auto", "both": "Stacked", "proxy": "Proxy only", "vpn": "VPN only", "off": "Off",
@@ -123,7 +124,7 @@ def live(layout: str, running: bool, state, hops: list[str], tags: dict, droxy_i
     servers = [Node(key, "vpn", title, value, "ok", eye if index == len(found) - 1 else "", row=True)
                for index, (key, (title, value)) in enumerate(zip(ids, found))]
     first = ("WINDOWS USES ANOTHER PROXY\nthe VPN is also connected" if other
-             else "YOUR PC IS USING THE VPN\nWindows proxy is off")
+             else f"YOUR PC IS USING THE VPN\n{OS} proxy is off")
     words = [(first, "hidden", "locked")]
     words += [("MULTIHOP\nentry passes to exit", "unknown", "locked")] * (len(servers) - 1)
     words.append(("VPN TUNNEL\nsites see the VPN's address", "unknown", "open"))
@@ -252,11 +253,13 @@ ROUTE_PARTS = {"PI-WARP": (True, True), "PI-DIRECT": (True, False)}   # which of
 NO_ROUTE = ("", "DIRECT")
 
 
-def _stops(hops: list[str]) -> list[tuple[str, str, str, bool]]:
+def _stops(hops: list[str], has_pi: bool = True) -> list[tuple[str, str, str, bool]]:
     """(key, title, icon, lit) for the machines between Doxy and the exit. Known routes use the Pi and Cloudflare WARP
     icons (a stop the route does not use stays grey); any other route shows one stop per server, in order."""
     names = [h for h in hops if h]
-    if len(names) == 1 and names[0].upper() in ROUTE_PARTS or not names or names == ["DIRECT"]:
+    if not has_pi and (not names or names == ["DIRECT"]):
+        return []
+    if has_pi and (len(names) == 1 and names[0].upper() in ROUTE_PARTS or not names or names == ["DIRECT"]):
         pi, warp = ROUTE_PARTS.get(names[0].upper(), (False, False)) if names else (False, False)
         return [("pi", "Raspberry Pi", "pi", pi), ("warp", "Cloudflare WARP", "cloud", warp)]
     return [(f"hop{i}", name, "", True) for i, name in enumerate(names)]
@@ -283,7 +286,7 @@ def _vpn_steps(keys: list) -> dict:
 def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn, tags: dict,
             flow: tuple = (0.0, 0.0, 0), skipping: str = "", programs: list | None = None,
             eye: str = "", show_all: bool = False, mix: tuple = (),
-            route_vpn: list | None = None, wireguard_first: bool = False) -> tuple[list[Node], list[Link]]:
+            route_vpn: list | None = None, wireguard_first: bool = False, pi: bool = True) -> tuple[list[Node], list[Link]]:
     """show_all draws the whole network, grey stops included: the topology view where the route is set.
     The only map: This PC > Doxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
@@ -291,7 +294,7 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
     state = tun.get("state", "")
     tun_on = state in TUN_ACTIVE
     doxy_on = tun_on or (proxy_ours and running)
-    stops = _stops(hops if doxy_on else [])
+    stops = _stops(hops if doxy_on else [], pi)
     lit = [key for key, _, _, on in stops if on and doxy_on]
     chain_vpn = bool(route_vpn) and doxy_on      # VPN hops from the Route tab are stops of the route itself
     if chain_vpn:
@@ -368,7 +371,7 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
         said_on[("core", "net")] = (d[0].split("\n")[0], d[1], "open")
     elif vpn_on:
         path += [*vpn_keys, "net"]
-        said_on[("pc", "vpn")] = ("YOUR PC IS USING THE VPN\nWindows proxy is off", "hidden", "locked")
+        said_on[("pc", "vpn")] = (f"YOUR PC IS USING THE VPN\n{OS} proxy is off", "hidden", "locked")
         said_on.update(_vpn_steps(vpn_keys))
     else:
         path += ["net"]

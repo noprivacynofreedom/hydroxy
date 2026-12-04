@@ -96,7 +96,7 @@ class ScrubTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.core = self.tmp / "verge-mihomo.exe"
         self.core.write_bytes(b"MZ")
-        self.cfg = Config(data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47131)
+        self.cfg = Config(pi_host="192.168.1.10", data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47131)
         data = setup_with(active="WG")
         data["servers"].append(server())
         routing.save(routing.setup_path(self.cfg), data)

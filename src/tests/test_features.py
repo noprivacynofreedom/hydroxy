@@ -19,7 +19,7 @@ TRACE_WARP_OFF = b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.9\nwarp=off\n"
 class RouteTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(data_dir=self.tmp)
+        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -80,9 +80,9 @@ class LeakTests(unittest.TestCase):
         self.assertEqual(public_ip_test(None, "x").status, "not_tested")
 
     def test_dns_pass_only_for_allowed(self):
-        allowed = ["192.168.1.69", "192.168.1.254"]
-        self.assertEqual(dns_test(["192.168.1.69"], allowed).status, "pass")
-        r = dns_test(["192.168.1.69", "8.8.8.8"], allowed)
+        allowed = ["192.168.1.10", "192.168.1.1"]
+        self.assertEqual(dns_test(["192.168.1.10"], allowed).status, "pass")
+        r = dns_test(["192.168.1.10", "8.8.8.8"], allowed)
         self.assertEqual(r.status, "fail")
         self.assertIn("8.8.8.8", r.reason)
 
@@ -92,16 +92,16 @@ class LeakTests(unittest.TestCase):
         self.assertEqual(ipv6_test(None).status, "not_tested")
 
     def test_webrtc_is_never_pass(self):
-        results = run_leak_tests("203.0.113.1", "198.51.100.7", ["192.168.1.69"], ["192.168.1.69"], False)
+        results = run_leak_tests("203.0.113.1", "198.51.100.7", ["192.168.1.10"], ["192.168.1.10"], False)
         self.assertEqual([r for r in results if r["id"] == "webrtc"][0]["status"], "not_tested")
 
 
 class PerAppTests(unittest.TestCase):
     NETSTAT = """
-  TCP    192.168.1.65:50001     127.0.0.1:7897         ESTABLISHED     100
-  TCP    192.168.1.65:50002     151.101.1.1:443        ESTABLISHED     200
-  TCP    192.168.1.65:50003     203.0.113.5:27015      ESTABLISHED     300
-  TCP    192.168.1.65:50004     127.0.0.1:7897         ESTABLISHED     100
+  TCP    192.168.1.50:50001     127.0.0.1:7897         ESTABLISHED     100
+  TCP    192.168.1.50:50002     151.101.1.1:443        ESTABLISHED     200
+  TCP    192.168.1.50:50003     203.0.113.5:27015      ESTABLISHED     300
+  TCP    192.168.1.50:50004     127.0.0.1:7897         ESTABLISHED     100
   TCP    127.0.0.1:1080         0.0.0.0:0              LISTENING       400
 """
 
@@ -153,7 +153,7 @@ class KillSwitchTests(unittest.TestCase):
         self.assertTrue(killswitch.get_state(self.tmp)["enabled"])
 
     def test_action_requires_exact_confirm(self):
-        cfg = Config(data_dir=self.tmp)
+        cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
         self.assertFalse(actions.run_action("kill_switch_on", "yes", cfg)["ok"])
         self.assertFalse(killswitch.get_state(self.tmp)["enabled"])
         self.assertTrue(actions.run_action("kill_switch_on", "kill_switch_on", cfg)["ok"])
@@ -162,9 +162,9 @@ class KillSwitchTests(unittest.TestCase):
 
 class RouterTests(unittest.TestCase):
     def test_overview_has_no_credentials(self):
-        cfg = Config()
-        opened = {("192.168.1.254", 80), ("192.168.1.69", 53)}
-        r = router_overview(cfg, lambda h, p: (h, p) in opened, ["192.168.1.69"])
+        cfg = Config(pi_host="192.168.1.10")
+        opened = {("192.168.1.1", 80), ("192.168.1.10", 53)}
+        r = router_overview(cfg, lambda h, p: (h, p) in opened, ["192.168.1.10"])
         self.assertTrue(r["router_admin_reachable"])
         self.assertTrue(r["pi_dns_reachable"])
         self.assertFalse(any("password" in k.lower() for k in r))
@@ -177,11 +177,11 @@ class RouterTests(unittest.TestCase):
 class ConfigValidationTests(unittest.TestCase):
     def test_bad_router_ip_rejected(self):
         with self.assertRaises(ValueError):
-            Config(router_ip="not an ip").validate()
+            Config(pi_host="192.168.1.10", router_ip="not an ip").validate()
 
     def test_mullvad_flag_must_be_bool(self):
         with self.assertRaises(ValueError):
-            Config(mullvad_enabled="yes").validate()
+            Config(pi_host="192.168.1.10", mullvad_enabled="yes").validate()
 
 
 if __name__ == "__main__":

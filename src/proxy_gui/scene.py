@@ -20,6 +20,7 @@ import time
 import tkinter as tk
 from dataclasses import dataclass, replace
 
+from .system import OS
 from . import pacing
 from .api import human_bytes
 from .ui import MUTED, STAGE
@@ -110,13 +111,13 @@ BYPASS = {  # how this PC connects when Windows is not sending it to Doxy: (stat
 }
 VPN_WORDS = {  # the line from This PC into the VPN, by how the Windows proxy is set
     "droxy": ("vpn", "OTHER APPS USE THE VPN\nunless set to skip it", "unknown"),
-    "normal": ("vpn", "YOUR PC IS USING THE VPN\nWindows proxy is off", "hidden"),
+    "normal": ("vpn", f"YOUR PC IS USING THE VPN\n{OS} proxy is off", "hidden"),
     "other": ("vpn", "WINDOWS USES ANOTHER PROXY\nthe VPN is also connected", "seen"),
     "broken": ("bad", "PROXY POINTS AT STOPPED DOXY\nproxy apps have no internet", "readable"),
 }
 USING = ("STAYS ON THIS PC\nonly apps using the proxy", "local")
 STILL_USING = ("STAYS ON THIS PC\nsome apps still use Doxy", "local")
-STANDBY = ("STANDBY\nWindows apps skip this", "unknown")
+STANDBY = (f"STANDBY\n{OS} apps skip this", "unknown")
 # A padlock is drawn from the same evidence as the words: closed only when that step is proven encrypted.
 LOCK_FOR = {"hidden": "locked", "seen": "open", "readable": "plain", "unknown": "unknown"}
 LOCK_COLOUR = {"locked": MAP_OK, "open": MAP_WARN, "plain": MAP_BAD, "unknown": "#9A9AA8",

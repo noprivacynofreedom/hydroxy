@@ -12,7 +12,7 @@ DESCRIPTION = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device><serviceL
 </service></serviceList></device></root>"""
 
 
-def answer(proto="TCP", ext="3306", to="192.168.1.69", internal="3306", on="1"):
+def answer(proto="TCP", ext="3306", to="192.168.1.10", internal="3306", on="1"):
     return ('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetGenericPortMappingEntryResponse '
             'xmlns:u="x"><NewExternalPort>%s</NewExternalPort><NewProtocol>%s</NewProtocol><NewInternalPort>%s</NewInternalPort>'
             '<NewInternalClient>%s</NewInternalClient><NewEnabled>%s</NewEnabled><NewPortMappingDescription>db'
@@ -22,23 +22,23 @@ def answer(proto="TCP", ext="3306", to="192.168.1.69", internal="3306", on="1"):
 
 class RouterParseTests(unittest.TestCase):
     def test_only_private_http_addresses_are_ever_contacted(self):
-        self.assertTrue(routercheck.private_url("http://192.168.1.254:37215/rootDesc.xml"))
+        self.assertTrue(routercheck.private_url("http://192.168.1.1:37215/rootDesc.xml"))
         for bad in ("http://8.8.8.8/x", "https://192.168.1.1/x", "http://router.example.com/x", "file:///c:/x", ""):
             self.assertFalse(routercheck.private_url(bad), bad)
         self.assertEqual(routercheck.parse_location("HTTP/1.1 200 OK\r\nLOCATION: http://8.8.8.8/d.xml\r\n"), "")
-        self.assertEqual(routercheck.parse_location("HTTP/1.1 200 OK\r\nLocation: http://192.168.1.254:80/d.xml\r\n"),
-                         "http://192.168.1.254:80/d.xml")
+        self.assertEqual(routercheck.parse_location("HTTP/1.1 200 OK\r\nLocation: http://192.168.1.1:80/d.xml\r\n"),
+                         "http://192.168.1.1:80/d.xml")
 
     def test_control_url_comes_from_the_wan_service_and_stays_on_the_router(self):
-        url, kind = routercheck.parse_control(DESCRIPTION, "http://192.168.1.254:80/d.xml")
-        self.assertEqual((url, kind), ("http://192.168.1.254:80/ctl/IPConn", "urn:schemas-upnp-org:service:WANIPConnection:1"))
+        url, kind = routercheck.parse_control(DESCRIPTION, "http://192.168.1.1:80/d.xml")
+        self.assertEqual((url, kind), ("http://192.168.1.1:80/ctl/IPConn", "urn:schemas-upnp-org:service:WANIPConnection:1"))
         hostile = DESCRIPTION.replace("/ctl/IPConn", "http://8.8.8.8/steal")
-        self.assertEqual(routercheck.parse_control(hostile, "http://192.168.1.254:80/d.xml"), ("", ""))
-        self.assertEqual(routercheck.parse_control("<broken", "http://192.168.1.254/"), ("", ""))
+        self.assertEqual(routercheck.parse_control(hostile, "http://192.168.1.1:80/d.xml"), ("", ""))
+        self.assertEqual(routercheck.parse_control("<broken", "http://192.168.1.1/"), ("", ""))
 
     def test_a_mapping_is_read_and_an_error_answer_is_not(self):
         got = routercheck.parse_mapping(answer())
-        self.assertEqual((got["proto"], got["external"], got["to"], got["on"]), ("TCP", "3306", "192.168.1.69", True))
+        self.assertEqual((got["proto"], got["external"], got["to"], got["on"]), ("TCP", "3306", "192.168.1.10", True))
         self.assertEqual(routercheck.parse_mapping("<s:Envelope xmlns:s='x'><s:Body><s:Fault/></s:Body></s:Envelope>"), {})
         self.assertEqual(routercheck.parse_mapping("not xml"), {})
 
@@ -49,10 +49,10 @@ class RouterParseTests(unittest.TestCase):
         def fetch(url, data=None, headers=None, timeout=4.0):
             seen.append(url)
             return replies.pop(0)
-        entries, reason = routercheck.read_mappings(fetch=fetch, find=lambda: "http://192.168.1.254:80/d.xml")
+        entries, reason = routercheck.read_mappings(fetch=fetch, find=lambda: "http://192.168.1.1:80/d.xml")
         self.assertEqual([e["external"] for e in entries], ["3306", "25565"])
         self.assertEqual(reason, "")
-        self.assertTrue(all(u.startswith("http://192.168.1.254") for u in seen))
+        self.assertTrue(all(u.startswith("http://192.168.1.1") for u in seen))
 
     def test_no_answer_is_not_a_failure(self):
         entries, reason = routercheck.read_mappings(fetch=lambda *a, **k: "", find=lambda: "")
@@ -127,7 +127,7 @@ class TunDetailTests(test_home.DashboardTests):
         from proxy_gui import perapp
         c = perapp.Conn
         conns = [c(1, "93.184.216.34", 443), c(1, "93.184.216.35", 443), c(2, "142.250.1.1", 443),
-                 c(3, "192.168.1.69", 22), c(3, "127.0.0.1", 7897), c(4, "not-an-ip", 1)]
+                 c(3, "192.168.1.10", 22), c(3, "127.0.0.1", 7897), c(4, "not-an-ip", 1)]
         self.assertEqual(perapp.programs_summary(conns, {1: "steam.exe", 2: "firefox.exe", 3: "ssh.exe"}),
                          [("steam.exe", 2), ("firefox.exe", 1)])
 

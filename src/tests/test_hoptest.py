@@ -1,8 +1,10 @@
 """The per-point tests catch what they claim to catch, and cannot be turned into other commands."""
 import struct
+import sys
 import unittest
 from types import SimpleNamespace
 
+from proxy_gui.system import SSH
 from proxy_gui import addresses, exposure, hoptest, layouts
 from proxy_gui.hoptest import Result
 
@@ -13,22 +15,22 @@ def done(code=0, out=""):
 
 class TargetTests(unittest.TestCase):
     def test_only_plain_addresses_and_names_are_accepted(self):
-        for good in ("1.1.1.1", "192.168.1.69", "example.com", "a-b.example.org", "2606:4700:4700::1111"):
+        for good in ("1.1.1.1", "192.168.1.10", "example.com", "a-b.example.org", "2606:4700:4700::1111"):
             self.assertTrue(hoptest.valid_target(good), good)
         for bad in ("", "1.1.1.1; reboot", "a b", "-oProxyCommand=x", "x$(id)", "a..b", "host\nname", "`id`", "a&b", None, 5):
             self.assertFalse(hoptest.valid_target(bad), repr(bad))
 
     def test_the_pi_login_is_checked_and_the_command_is_quoted(self):
-        self.assertEqual(hoptest.pi_target("swr", "192.168.1.69"), "swr@192.168.1.69")
-        for bad in (("", "1.1.1.1"), ("a b", "1.1.1.1"), ("-x", "1.1.1.1"), ("swr", "bad host"), ("swr", "x;y")):
+        self.assertEqual(hoptest.pi_target("pi", "192.168.1.10"), "pi@192.168.1.10")
+        for bad in (("", "1.1.1.1"), ("a b", "1.1.1.1"), ("-x", "1.1.1.1"), ("pi", "bad host"), ("pi", "x;y")):
             self.assertIsNone(hoptest.pi_target(*bad), bad)
         seen = {}
 
         def run(args, **k):
             seen["args"] = args
             return SimpleNamespace(returncode=0, stdout="", stderr="")
-        hoptest.pi_run("swr@192.168.1.69", ["ping", "-c", "4", "x; reboot"], run)
-        self.assertEqual(seen["args"][0], "ssh.exe")
+        hoptest.pi_run("pi@192.168.1.10", ["ping", "-c", "4", "x; reboot"], run)
+        self.assertEqual(seen["args"][0], SSH)
         self.assertIn("BatchMode=yes", seen["args"])
         self.assertEqual(seen["args"][-1], "ping -c 4 'x; reboot'")      # one argument, quoted for the Pi
         self.assertNotIn("shell", seen)
@@ -37,14 +39,26 @@ class TargetTests(unittest.TestCase):
         called = []
         run = lambda *a, **k: called.append(1) or SimpleNamespace(returncode=0, stdout="", stderr="")
         self.assertEqual(hoptest.ping_pc("1.1.1.1; calc", run).status, "skip")
-        self.assertEqual(hoptest.pi_ping("swr@h", "x y", "t", run).status, "skip")
-        self.assertEqual(hoptest.pi_trace("swr@h", "$(id)", run).status, "skip")
+        self.assertEqual(hoptest.pi_ping("pi@h", "x y", "t", run).status, "skip")
+        self.assertEqual(hoptest.pi_trace("pi@h", "$(id)", run).status, "skip")
         self.assertEqual(called, [])
 
 
 class PcTests(unittest.TestCase):
     OK = "Reply from 1.1.1.1\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Minimum = 1ms, Maximum = 3ms, Average = 2ms\n"
 
+    @unittest.skipIf(sys.platform == "win32", "reads Linux ping output")
+    def test_linux_ping_and_mtu_output_is_read(self):
+        out = """64 bytes from 1.1.1.1: icmp_seq=1 ttl=58 time=9.1 ms
+4 packets transmitted, 4 received, 0% packet loss
+rtt min/avg/max/mdev = 8.0/9.2/10.1/0.5 ms
+"""
+        self.assertEqual(hoptest.ping_pc("1.1.1.1", done(0, out)).status, "ok")
+        self.assertEqual(hoptest.ping_pc("1.1.1.1", done(1, "100% packet loss")).status, "fail")
+        self.assertEqual(hoptest.mtu_pc("1.1.1.1", done(0, out)).status, "ok")
+        self.assertEqual(hoptest.mtu_pc("1.1.1.1", done(1, "ping: sendmsg: Message too long")).status, "fail")
+
+    @unittest.skipUnless(sys.platform == "win32", "reads Windows ping output")
     def test_ping_passes_and_fails_for_real_reasons(self):
         self.assertEqual(hoptest.ping_pc("1.1.1.1", done(0, self.OK)).status, "ok")
         lost = "Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),\n"
@@ -60,11 +74,11 @@ class PcTests(unittest.TestCase):
         @contextlib.contextmanager
         def ok(*a, **k):
             yield
-        self.assertEqual(hoptest.tcp_pc("192.168.1.69", 22, ok).status, "ok")
+        self.assertEqual(hoptest.tcp_pc("192.168.1.10", 22, ok).status, "ok")
 
         def refuse(*a, **k):
             raise ConnectionRefusedError
-        self.assertEqual(hoptest.tcp_pc("192.168.1.69", 22, refuse).status, "fail")
+        self.assertEqual(hoptest.tcp_pc("192.168.1.10", 22, refuse).status, "fail")
         self.assertEqual(hoptest.tcp_pc("1.1.1.1", 70000).status, "skip")
 
     def test_dns_tells_a_tunnel_answer_from_an_ordinary_one(self):
@@ -74,12 +88,12 @@ class PcTests(unittest.TestCase):
         self.assertIn("ordinary resolver", hoptest.dns_pc("example.com", real).detail)
 
     def test_a_trace_lists_each_hop_address(self):
-        out = "  1    <1 ms    <1 ms    <1 ms  192.168.1.254\n  2     *        *        *     Request timed out.\n  3    9 ms  9 ms  9 ms  10.1.2.3\n"
-        self.assertEqual(hoptest.trace_pc("1.1.1.1", done(0, out)).detail, "1: 192.168.1.254 > 2: * > 3: 10.1.2.3")
+        out = "  1    <1 ms    <1 ms    <1 ms  192.168.1.1\n  2     *        *        *     Request timed out.\n  3    9 ms  9 ms  9 ms  10.1.2.3\n"
+        self.assertEqual(hoptest.trace_pc("1.1.1.1", done(0, out)).detail, "1: 192.168.1.1 > 2: * > 3: 10.1.2.3")
 
 
 class PiTests(unittest.TestCase):
-    LOGIN = "swr@192.168.1.69"
+    LOGIN = "pi@192.168.1.10"
 
     def test_warp_on_means_the_pi_uplink_is_inside_the_tunnel(self):
         result = hoptest.pi_warp(self.LOGIN, done(0, "ip=203.0.113.5\nwarp=on\n"))
@@ -94,7 +108,7 @@ class PiTests(unittest.TestCase):
         self.assertEqual(hoptest.pi_warp(self.LOGIN, done(7, "curl: (7) Failed to connect")).status, "fail")
 
     def test_an_unreachable_pi_is_a_failure_with_the_reason(self):
-        result = hoptest.pi_warp(self.LOGIN, done(255, "swr@192.168.1.69: Permission denied (publickey)."))
+        result = hoptest.pi_warp(self.LOGIN, done(255, "pi@192.168.1.10: Permission denied (publickey)."))
         self.assertEqual(result.status, "fail")
         self.assertIn("could not reach the Pi", result.detail)
 
@@ -104,7 +118,7 @@ class PiTests(unittest.TestCase):
         self.assertEqual(hoptest.pi_ping(self.LOGIN, "1.1.1.1", "t", done(1, "100% packet loss")).status, "fail")
         self.assertEqual(hoptest.pi_dns(self.LOGIN, done(0, "93.184.216.34 example.com\n")).status, "ok")
         self.assertEqual(hoptest.pi_dns(self.LOGIN, done(2, "")).status, "fail")
-        replies = iter([(0, "default via 192.168.1.254 dev eth0 proto static metric 100\n"), (0, ping)])
+        replies = iter([(0, "default via 192.168.1.1 dev eth0 proto static metric 100\n"), (0, ping)])
 
         def run(args, **k):
             code, out = next(replies)
@@ -176,7 +190,7 @@ class MapReflectsTests(unittest.TestCase):
         self.assertIn("UDP / WebRTC leak", leak[0])
 
     def test_a_pi_uplink_outside_warp_reaches_the_map(self):
-        failed = hoptest.pi_warp("swr@h", done(0, "ip=1.2.3.4\nwarp=off\n"))
+        failed = hoptest.pi_warp("pi@h", done(0, "ip=1.2.3.4\nwarp=off\n"))
         tags = exposure.link_tags(self.facts(leaks=hoptest.leak_facts([failed])))
         self.assertEqual(tags["exit"][1], "readable")
 
@@ -196,14 +210,15 @@ class MapReflectsTests(unittest.TestCase):
                   Result("This PC", "TCP 1.2.3.4:22", "fail", "refused"), Result("The Pi", "Pi DNS", "fail", "x")]
         self.assertEqual(hoptest.leak_facts(broken), ())
 
+    @unittest.skipUnless(sys.platform == "win32", "reads Windows ping output")
     def test_the_mtu_check_sends_one_unsplittable_packet_and_reads_the_answer(self):
         seen = []
         def fits(args, *a, **k):
             seen.append(args)
-            return SimpleNamespace(returncode=0, stdout="Reply from 192.168.1.69: bytes=1252 time=1ms TTL=64", stderr="")
-        self.assertEqual(hoptest.mtu_pc("192.168.1.69", fits).status, "ok")
+            return SimpleNamespace(returncode=0, stdout="Reply from 192.168.1.10: bytes=1252 time=1ms TTL=64", stderr="")
+        self.assertEqual(hoptest.mtu_pc("192.168.1.10", fits).status, "ok")
         self.assertEqual(seen[0][-4:-1], ["-f", "-l", "1252"])
-        split = hoptest.mtu_pc("192.168.1.69", done(0, "Packet needs to be fragmented but DF set."))
+        split = hoptest.mtu_pc("192.168.1.10", done(0, "Packet needs to be fragmented but DF set."))
         self.assertEqual(split.status, "fail")
 
     def test_passing_tests_add_nothing_red(self):
@@ -223,8 +238,8 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(shown["net"], "203.0.113.7")
 
     def test_a_hop_shows_its_host_and_port(self):
-        found = addresses.address_map(pc="", core_port=7897, hops=[("192.168.1.69", "1082")], exit_ip="")
-        self.assertEqual(found["hop0"], "192.168.1.69:1082")
+        found = addresses.address_map(pc="", core_port=7897, hops=[("192.168.1.10", "1082")], exit_ip="")
+        self.assertEqual(found["hop0"], "192.168.1.10:1082")
 
     def test_the_toggle_runs_out(self):
         self.assertEqual(addresses.time_left(100.0, 160.0), 0.0)
@@ -240,5 +255,5 @@ if __name__ == "__main__":
 
 class AddressBehindTests(unittest.TestCase):
     def test_a_local_forward_also_shows_the_machine_it_leads_to(self):
-        found = addresses.address_map(pc="", core_port=7897, hops=[("127.0.0.1", "1082", "192.168.1.69")], exit_ip="")
-        self.assertEqual(found["hop0"], "127.0.0.1:1082\n> 192.168.1.69")
+        found = addresses.address_map(pc="", core_port=7897, hops=[("127.0.0.1", "1082", "192.168.1.10")], exit_ip="")
+        self.assertEqual(found["hop0"], "127.0.0.1:1082\n> 192.168.1.10")

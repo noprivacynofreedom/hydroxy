@@ -364,7 +364,7 @@ def describe(hop: dict) -> str:
     text = f"{LABELS[hop['protocol']]}  {hop['server']}:{hop['port']}  MTU {hop['mtu']}"
     if hop["detour"]:
         text += f"  through {hop['detour']}"
-    return text + ("" if hop["enabled"] else "  (off)") + "  · key saved encrypted" * bool(hop.get(_secret_of(hop)))
+    return text + ("" if hop["enabled"] else "  (off)") + "  · key saved" * bool(hop.get(_secret_of(hop)))
 
 
 def redacted(hop: dict) -> dict:
@@ -417,7 +417,13 @@ def load(path: Path) -> dict:
 
 
 def lock_down(path: Path, runner=subprocess.run) -> bool:
-    """Only the current Windows user may open the file: inherited rights removed, one grant added."""
+    """Only the current user may open the file. Windows: inherited rights removed, one grant added."""
+    if sys.platform != "win32":
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            return False
+        return True
     user = os.environ.get("USERNAME", "")
     if not user:
         return False
@@ -433,9 +439,9 @@ def save(path: Path, data: dict, runner=subprocess.run, restrict: bool | None = 
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text("", encoding="utf-8")
-    if (sys.platform == "win32") if restrict is None else restrict:
+    if restrict is None or restrict:
         if not lock_down(temp, runner):
             temp.unlink(missing_ok=True)
-            raise ValueError("Windows would not make profiles.json private to your account, so nothing was saved.")
+            raise ValueError("profiles.json could not be made private to your account, so nothing was saved.")
     temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     os.replace(temp, path)

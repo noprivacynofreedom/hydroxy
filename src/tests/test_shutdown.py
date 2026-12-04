@@ -43,7 +43,7 @@ def ssh_on(port):
 
 class FindTests(unittest.TestCase):
     def look(self, tun="off", pi="off", facts=None, run=None, **more):
-        return shutdown.find(Config(), tun_read=lambda: {"state": tun}, pi_read=lambda: {"state": pi},
+        return shutdown.find(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), tun_read=lambda: {"state": tun}, pi_read=lambda: {"state": pi},
                              facts=facts or Facts(), run=run or answers(), **more)
 
     def test_reports_each_thing_that_is_running(self):
@@ -70,36 +70,36 @@ class FindTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def test_one_command_in_a_safe_order_with_full_paths(self):
-        text = shutdown.admin_params(found(tun=True, pi=True, tunnel=True), Config(),
+        text = shutdown.admin_params(found(tun=True, pi=True, tunnel=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]),
                                      Path(r"C:\d o\doxy-wg.ps1"), root=r"C:\Windows")
         order = [text.index(part) for part in (
             r'-File "C:\d o\doxy-wg.ps1" down -Elevated', 'droxy-tun.exe" stop <nul',
-            '/End /TN "Pi-WARP-Watchdog"', '/End /TN "Pi-WARP-Proxy-Tunnel"', "Stop-Process")]
+            '/End /TN "My-Watchdog"', '/End /TN "My-Tunnel"', "Stop-Process")]
         self.assertEqual(order, sorted(order))
         self.assertTrue(text.startswith('/d /s /c "') and text.endswith('"'))
         self.assertIn(r"C:\Windows\System32\schtasks.exe", text)
 
     def test_the_tasks_are_switched_off_or_windows_restarts_them(self):
-        text = shutdown.admin_params(found(tunnel=True), Config(), None, root=r"C:\\Windows")
-        for task in ("Pi-WARP-Watchdog", "Pi-WARP-Proxy-Tunnel"):
+        text = shutdown.admin_params(found(tunnel=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\\Windows")
+        for task in ("My-Watchdog", "My-Tunnel"):
             self.assertLess(text.index(f'"{task}" /DISABLE'), text.index(f'/End /TN "{task}"'))
 
     def test_taking_the_pi_tunnel_down_is_followed_by_tun_off(self):
         with mock.patch("proxy_gui.tunservice.installed", return_value=True):
-            text = shutdown.admin_params(found(pi=True), Config(), Path("x.ps1"), root=r"C:\\Windows")
+            text = shutdown.admin_params(found(pi=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), Path("x.ps1"), root=r"C:\\Windows")
         self.assertLess(text.index("down -Elevated"), text.index('droxy-tun.exe" stop'))
 
     def test_only_what_is_running_is_named(self):
-        text = shutdown.admin_params(found(tun=True), Config(), None, root=r"C:\Windows")
+        text = shutdown.admin_params(found(tun=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\Windows")
         for absent in ("schtasks", "Stop-Process", "powershell"):
             self.assertNotIn(absent, text)
 
     def test_the_leftover_filter_matches_the_tunnel_and_not_itself(self):
-        script = shutdown._kill_script(1080)
+        script = shutdown._kill_script(1080, ["Start-MyTunnel", "My-Watchdog"])
         self.assertNotIn('"', script)
         names, forward = re.findall(r"CommandLine -match '([^']+)'", script)
-        self.assertTrue(re.search(names, r'powershell.exe -File "C:\u\Start-PiTunnel.ps1"', re.I))
-        self.assertTrue(re.search(forward, "ssh.exe -N -D 127.0.0.1:1080 swr@192.168.1.69", re.I))
+        self.assertTrue(re.search(names, r'powershell.exe -File "C:\u\Start-MyTunnel.ps1"', re.I))
+        self.assertTrue(re.search(forward, "ssh.exe -N -D 127.0.0.1:1080 pi@192.168.1.10", re.I))
         self.assertFalse(re.search(forward, "ssh.exe -D 127.0.0.1:10800 host", re.I))
         self.assertFalse(re.search(names, script, re.I))
 
@@ -114,14 +114,14 @@ class CommandTests(unittest.TestCase):
         reads = [found(tun=True), found(), found(tunnel=True)] + [found()] * 20
         ticks = iter(range(0, 1000))
         seen = []
-        left = shutdown.wait_gone(Config(), finder=lambda *a, **k: seen.append(1) or reads.pop(0),
+        left = shutdown.wait_gone(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: seen.append(1) or reads.pop(0),
                                   sleep=lambda s: None, clock=lambda: next(ticks))
         self.assertEqual(left, found())
         self.assertGreaterEqual(len(seen), 10)
 
     def test_gives_up_after_the_time_limit(self):
         ticks = iter(range(0, 1000, 50))
-        left = shutdown.wait_gone(Config(), finder=lambda *a, **k: found(tunnel=True), sleep=lambda s: None,
+        left = shutdown.wait_gone(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: found(tunnel=True), sleep=lambda s: None,
                                   clock=lambda: next(ticks))
         self.assertTrue(left["tunnel"])
 
@@ -130,7 +130,7 @@ class StartAgainTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.cfg = Config(data_dir=self.folder.name)
+        self.cfg = Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"], data_dir=self.folder.name)
         self.marker = Path(self.folder.name) / shutdown.MARKER
 
     def test_only_what_doxy_switched_off_is_offered(self):
@@ -142,8 +142,8 @@ class StartAgainTests(unittest.TestCase):
 
     def test_switched_on_before_it_is_run(self):
         text = shutdown.start_params(self.cfg, root=r"C:\\Windows")
-        self.assertLess(text.index('"Pi-WARP-Proxy-Tunnel" /ENABLE'), text.index('/Run /TN "Pi-WARP-Proxy-Tunnel"'))
-        self.assertIn('/Run /TN "Pi-WARP-Watchdog"', text)
+        self.assertLess(text.index('"My-Tunnel" /ENABLE'), text.index('/Run /TN "My-Tunnel"'))
+        self.assertIn('/Run /TN "My-Watchdog"', text)
 
     def test_a_start_that_fails_is_offered_again(self):
         shutdown.mark_stopped(self.folder.name)
@@ -238,6 +238,7 @@ class QuitTests(test_startup.WindowBase):
     def test_launch_offers_to_start_what_quit_switched_off(self):
         with mock.patch("proxy_gui.shutdown.must_start_again", return_value=True), \
                 mock.patch("proxy_gui.shutdown.started_again", return_value="ok"):
+            self.win.cfg.tunnel_task = "My-Tunnel"
             self.win._offer_tunnel_start()
         self.assertIn("/ENABLE", self.launch.call_args.args[0])
 

@@ -10,6 +10,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from .system import IS_WINDOWS, OS
 from . import autoroute, hops, hopsui, routemap, routing, wireguard
 from .install import ICON_CHOICES
 from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
@@ -145,7 +146,7 @@ def _start_card(app) -> None:
     card = _section(app, "When Doxy starts")
     row = tk.Frame(card, bg=CARD)
     row.pack(fill="x")
-    label(row, "Turn the Windows proxy on", FG, SMALL, width=28).pack(side="left")
+    label(row, f"Turn the {OS} proxy on", FG, SMALL, width=28).pack(side="left")
     on = app.saved["proxy_on_start"]
     app.start_proxy_btn = button(row, "On" if on else "Off", lambda: app.set_proxy_on_start(not on))
     app.start_proxy_btn.configure(bg=ACCENT if on else HOVER, pady=3)
@@ -164,13 +165,14 @@ def settings_view(app) -> None:
 
 def _vpn_card(app) -> None:
     card = _section(app, "Other layers")
-    warp = (app.live.ip or {}).get("warp", "")
-    state = {"on": "on at the last IP check", "plus": "on at the last IP check", "off": "OFF at the last IP check"}.get(
-        warp, "not checked: press Run full check on Home")
-    _row(card, "Cloudflare WARP (runs on the Pi)", state)
-    row = tk.Frame(card, bg=CARD)
-    row.pack(fill="x", pady=(2, 0))
-    button(row, "How to check WARP on the Pi", lambda: app.do_action("guide_pi_warp")).pack(side="left")
+    if app.cfg.has_pi:
+        warp = (app.live.ip or {}).get("warp", "")
+        state = {"on": "on at the last IP check", "plus": "on at the last IP check", "off": "OFF at the last IP check"}.get(
+            warp, "not checked: press Run full check on Home")
+        _row(card, "Cloudflare WARP (runs on the Pi)", state)
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", pady=(2, 0))
+        button(row, "How to check WARP on the Pi", lambda: app.do_action("guide_pi_warp")).pack(side="left")
     _row(card, "TUN mode (whole-PC capture)", "not available: needs administrator rights or a service")
     label(card, "The VPN on this PC has its own tab.", MUTED, SMALL).pack(anchor="w", pady=(6, 0))
 
@@ -190,8 +192,9 @@ def _routing_view(app) -> None:
     if not path.is_file():
         card = app._card()
         label(card, "No setup yet", FG, BOLD).pack(anchor="w")
-        label(card, "Creates PI-DIRECT and PI-WARP from your SSH tunnel ports, plus your direct rules. "
-                    "After that, everything is edited here.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 8))
+        what = ("Creates PI-DIRECT and PI-WARP from your SSH tunnel ports, plus your direct rules."
+                if app.cfg.has_pi else "Creates an empty setup. Then add your own servers or import a WireGuard file.")
+        label(card, f"{what} After that, everything is edited here.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 8))
         button(card, "Create my setup", lambda: _commit(app, lambda: routing.first_setup(app.cfg)),
                primary=True).pack(anchor="w")
         return
@@ -362,7 +365,7 @@ def _servers_card(app, data: dict) -> None:
     bar = tk.Frame(card, bg=CARD)
     bar.pack(fill="x", pady=(6, 0))
     button(bar, "Import WireGuard file", lambda: import_wireguard(app, data)).pack(side="left")
-    label(bar, "Keys are saved encrypted for your Windows account.", MUTED, SMALL).pack(side="left", padx=10)
+    label(bar, ("Keys are saved encrypted for your Windows account." if IS_WINDOWS else "Keys are saved in files only your account can read."), MUTED, SMALL).pack(side="left", padx=10)
     for s in data["servers"]:
         extra = "  · keys encrypted" if s["type"] == "wireguard" else ""
         _row(card, s["name"], f"{s['type']}  {s['server']}:{s['port']}{extra}",

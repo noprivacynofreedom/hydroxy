@@ -1,4 +1,4 @@
-"""Thin wrappers around Windows facts. Every command is an argument list (no shell).
+"""Thin wrappers around facts about this computer, on Windows or Linux. Every command is an argument list (no shell).
 
 Read-only except `set_system_proxy` in actions.py, which is the only write path
 and is only reached after an explicit confirmation.
@@ -14,10 +14,13 @@ import sys
 import time
 from typing import Protocol
 
+from . import linux
 from .audit import Listener, attach_process_names, parse_netstat
 
 IS_WINDOWS = sys.platform == "win32"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
+OS = "Windows" if IS_WINDOWS else "Linux"      # the name used in what the screen says
+SSH = "ssh.exe" if IS_WINDOWS else "ssh"
 
 
 class SystemFacts(Protocol):
@@ -126,3 +129,34 @@ class WindowsFacts:
             return _run(["mullvad", "status"], timeout=10.0)
         except (OSError, subprocess.SubprocessError):
             return None
+
+
+class LinuxFacts(WindowsFacts):
+    """The same questions, asked the Linux way. Port probes and the VPN tool are shared."""
+    _proxy_cache: tuple[float, tuple[bool, str]] | None = None
+
+    def listeners(self) -> list[Listener]:
+        return linux.parse_listeners(linux.run(["ss", "-H", "-tulnp"]))
+
+    def running_images(self) -> set[str]:
+        return linux.running_images()
+
+    def service_state(self, name: str) -> str | None:
+        return linux.service_state(name)
+
+    def system_proxy(self) -> tuple[bool, str]:
+        # the screen asks several times a second, and each answer costs three programs
+        now = time.monotonic()
+        if not self._proxy_cache or now - self._proxy_cache[0] >= 2.0:
+            self._proxy_cache = (now, linux.read_proxy())
+        return self._proxy_cache[1]
+
+    def established(self) -> tuple[list, dict]:
+        return linux.parse_established(linux.run(["ss", "-H", "-tnp", "state", "established"]))
+
+    def dns_servers(self) -> list[str]:
+        return linux.dns_servers()
+
+
+def system_facts() -> SystemFacts:
+    return WindowsFacts() if IS_WINDOWS else LinuxFacts()

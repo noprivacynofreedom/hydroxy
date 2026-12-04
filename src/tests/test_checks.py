@@ -10,6 +10,7 @@ from proxy_gui.checks import (
 )
 from proxy_gui.config import Config
 from proxy_gui.audit import Listener
+from proxy_gui.system import SSH
 
 
 class FakeFacts:
@@ -48,11 +49,11 @@ class FakeFacts:
 def healthy_facts(cfg):
     return FakeFacts(
         listeners=[
-            Listener("TCP", "127.0.0.1", cfg.socks_port, 10, "ssh.exe"),
-            Listener("TCP", "127.0.0.1", cfg.warp_forward_port, 10, "ssh.exe"),
+            Listener("TCP", "127.0.0.1", cfg.socks_port, 10, SSH),
+            Listener("TCP", "127.0.0.1", cfg.warp_forward_port, 10, SSH),
         ],
-        images={"verge-mihomo.exe", "explorer.exe"},
-        services={"clash_verge_service": "RUNNING"},
+        images={cfg.clash_core_images[0], "explorer.exe"},
+        services={cfg.clash_service_names[0]: "RUNNING"},
         proxy=(True, "127.0.0.1:7897"),
         open_ports={("127.0.0.1", cfg.clash_mixed_port)},
     )
@@ -123,7 +124,7 @@ class SocksProbeTests(unittest.TestCase):
 
 class IndividualChecksTests(unittest.TestCase):
     def setUp(self):
-        self.cfg = Config().validate()
+        self.cfg = Config(pi_host="192.168.1.10").validate()
 
     def test_ssh_tunnel_ok_when_ssh_owns_both_ports(self):
         r = check_ssh_tunnel(self.cfg, healthy_facts(self.cfg))
@@ -146,7 +147,7 @@ class IndividualChecksTests(unittest.TestCase):
 
     def test_warp_route_ok_via_socks(self):
         port = fake_socks_server(b"warp=on\n")
-        cfg = Config(warp_forward_port=port).validate()
+        cfg = Config(pi_host="192.168.1.10", warp_forward_port=port).validate()
         from proxy_gui.checks import default_trace_fetcher
         r = check_warp_route(cfg, default_trace_fetcher(cfg))
         self.assertTrue(r.ok)
@@ -171,9 +172,10 @@ class IndividualChecksTests(unittest.TestCase):
         self.assertEqual(r.action, "launch_clash_gui")
 
     def test_clash_service_states(self):
-        running = FakeFacts(services={"clash_verge_service": "RUNNING"})
+        name = self.cfg.clash_service_names[0]
+        running = FakeFacts(services={name: "RUNNING"})
         self.assertTrue(check_clash_service(self.cfg, running).ok)
-        stopped = FakeFacts(services={"clash_verge_service": "STOPPED"})
+        stopped = FakeFacts(services={name: "STOPPED"})
         r = check_clash_service(self.cfg, stopped)
         self.assertFalse(r.ok)
         self.assertIn("installed but not running", r.detail)
@@ -197,13 +199,13 @@ class IndividualChecksTests(unittest.TestCase):
 
 class RunAllTests(unittest.TestCase):
     def test_all_healthy(self):
-        cfg = Config().validate()
+        cfg = Config(pi_host="192.168.1.10").validate()
         results = run_all_checks(cfg, healthy_facts(cfg), lambda: b"HTTP/1.1 200 OK\r\n\r\nwarp=on\n")
         self.assertEqual(len(results), 6)
         self.assertTrue(all(r.ok for r in results))
 
     def test_nothing_running_gives_six_failures_each_with_text(self):
-        cfg = Config().validate()
+        cfg = Config(pi_host="192.168.1.10").validate()
         results = run_all_checks(cfg, FakeFacts(), lambda: (_ for _ in ()).throw(OSError("down")))
         self.assertFalse(any(r.ok for r in results))
         for r in results:

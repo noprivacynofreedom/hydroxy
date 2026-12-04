@@ -37,7 +37,7 @@ def wg(name="Mullvad", **kw):
 
 
 def socks(name="Pi", **kw):
-    return {"name": name, "protocol": "socks5", "server": "192.168.1.69", "port": 1080, **kw}
+    return {"name": name, "protocol": "socks5", "server": "192.168.1.10", "port": 1080, **kw}
 
 
 def build(*items):
@@ -120,7 +120,7 @@ class CompileTests(unittest.TestCase):
                      {"name": "Box", "protocol": "ssh", "server": "example.com", "port": 22, "username": "root",
                       "password": "pw-ssh"})
         out = {p["name"]: p for p in hops.compile_proxies(data, unseal)}
-        self.assertEqual(out["Pi"], {"name": "Pi", "type": "socks5", "server": "192.168.1.69", "port": 1080,
+        self.assertEqual(out["Pi"], {"name": "Pi", "type": "socks5", "server": "192.168.1.10", "port": 1080,
                                      "username": "me", "password": SOCKS_PASS, "udp": True})
         self.assertEqual((out["Oracle"]["type"], out["Oracle"]["cipher"], out["Oracle"]["password"],
                           out["Oracle"]["udp"], out["Oracle"]["dialer-proxy"]),
@@ -200,10 +200,10 @@ class MapCheckTests(unittest.TestCase):
         self.assertIsNone(hops.node_check(True))
 
     def test_the_hop_card_shows_what_comes_after_a_relay_without_a_key(self):
-        data = build(ss("Relay", mullvad_entry="Entry on the relay", mullvad_exit="Melbourne"))
+        data = build(ss("Relay", mullvad_entry="Entry on the relay", mullvad_exit="Gothenburg"))
         words = hops.exit_words(data["hops"][0])
         self.assertIn("Mullvad", words)
-        self.assertIn("Melbourne", words)
+        self.assertIn("Gothenburg", words)
         self.assertNotIn(SS_SECRET, words)
         self.assertEqual(hops.exit_words(build(socks("Pi"))["hops"][0]), "")
         flagged = build(wg("Exit", vpn=True, location="Perth"))["hops"][0]
@@ -305,7 +305,7 @@ class PresetTests(unittest.TestCase):
 class VpnStopsTests(unittest.TestCase):
     def chain(self):
         return build(socks("Raspberry Pi"), ss("Oracle relay", detour="Raspberry Pi"),
-                     wg("Mullvad", detour="Oracle relay", vpn=True, location="Melbourne, au-mel-wg-401"))
+                     wg("Mullvad", detour="Oracle relay", vpn=True, location="Gothenburg, se-got-wg-401"))
 
     def test_a_vpn_hop_is_drawn_as_entry_and_exit_not_as_a_plain_stop(self):
         data = self.chain()
@@ -313,7 +313,7 @@ class VpnStopsTests(unittest.TestCase):
         stops = hops.vpn_stops(data, "Mullvad")
         self.assertEqual([t for t, _ in stops], ["Mullvad entry", "Mullvad exit"])
         self.assertIn("198.51.100.7", stops[0][1])
-        self.assertIn("Melbourne", stops[1][1])
+        self.assertIn("Gothenburg", stops[1][1])
 
     def test_no_vpn_flag_means_no_vpn_stops(self):
         data = build(socks("Pi"), ss("Oracle", detour="Pi"))
@@ -346,21 +346,21 @@ class VpnStopsTests(unittest.TestCase):
         data = self.chain()
         nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
                                        vpn=False, tags={}, route_vpn=hops.vpn_stops(data, "Mullvad"), eye="shown")
-        self.assertTrue(any("Melbourne" in n.value for n in nodes))
+        self.assertTrue(any("Gothenburg" in n.value for n in nodes))
         self.assertEqual({n.line for n in nodes}, {0, 1})
 
 
 class ImportTests(unittest.TestCase):
     def test_a_wireguard_file_becomes_a_hop_with_sealed_keys(self):
         conf = ("[Interface]\nPrivateKey = %s\nAddress = 10.10.0.2/32\nDNS = 1.1.1.1\nMTU = 1280\n"
-                "[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = 192.168.1.69:51820\nAllowedIPs = 0.0.0.0/0\n"
+                "[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = 192.168.1.10:51820\nAllowedIPs = 0.0.0.0/0\n"
                 % (KEY, KEY2, PSK))
         from proxy_gui import wireguard
         entry, _ = wireguard.parse(conf, "doxy-pc", protect=seal)
         data = hops.put_hop(hops.empty(), hops.plain_from_entry(entry, unseal), seal=seal)
         out = hops.compile_proxies(data, unseal)[0]
         self.assertEqual((out["server"], out["port"], out["ip"], out["private-key"], out["pre-shared-key"], out["mtu"]),
-                         ("192.168.1.69", 51820, "10.10.0.2", KEY, PSK, 1280))
+                         ("192.168.1.10", 51820, "10.10.0.2", KEY, PSK, 1280))
         self.assertNotIn(KEY, json.dumps(data))
 
 
@@ -389,6 +389,7 @@ class FileTests(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
 
+    @unittest.skipUnless(sys.platform == "win32", "icacls")
     def test_round_trip_and_owner_only(self):
         calls = []
         path = self.dir / "profiles.json"
@@ -398,11 +399,18 @@ class FileTests(unittest.TestCase):
         self.assertEqual(hops.load(path), data)
         self.assertTrue(any("icacls" in c[0].lower() and "/inheritance:r" in c for c in calls))
 
+    @unittest.skipUnless(sys.platform == "win32", "icacls")
     def test_a_failed_lock_down_refuses_to_save(self):
         path = self.dir / "profiles.json"
         with self.assertRaises(ValueError):
             hops.save(path, build(ss()), runner=lambda *a, **k: SimpleNamespace(returncode=5), restrict=True)
         self.assertFalse(path.exists())
+
+    @unittest.skipIf(sys.platform == "win32", "file modes")
+    def test_the_saved_file_is_owner_only(self):
+        path = self.dir / "profiles.json"
+        hops.save(path, build(ss()), restrict=True)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_bad_file_is_refused_not_trusted(self):
         path = self.dir / "profiles.json"
@@ -453,6 +461,7 @@ class NodeTestTests(unittest.TestCase):
         connect, _ = self.conn(fail=True)
         self.assertEqual(hoptest.node_test(hops.hop_of(ss()), connect=connect).status, "fail")
 
+    @unittest.skipUnless(sys.platform == "win32", "reads Windows ping output")
     def test_wireguard_is_pinged_and_an_honest_note_added(self):
         out = "Reply from x\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Average = 9ms\n"
         runner = lambda args, **k: SimpleNamespace(returncode=0, stdout=out, stderr="")
@@ -460,13 +469,14 @@ class NodeTestTests(unittest.TestCase):
         self.assertEqual(result.status, "ok")
         self.assertIn("handshake", result.detail.lower())
 
+    @unittest.skipUnless(sys.platform == "win32", "reads Windows ping output")
     def test_ping_is_not_trusted_while_tun_answers_it_itself(self):
         out = "Reply from x\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\n    Average = 0ms\n"
         runner = lambda args, **k: SimpleNamespace(returncode=0, stdout=out, stderr="")
         result = hoptest.node_test(hops.hop_of(wg()), runner=runner, tun_on=lambda: True)
         self.assertEqual(result.status, "skip")
         self.assertIn("TUN", result.detail)
-        home = hoptest.node_test({**hops.hop_of(wg()), "server": "192.168.1.69"}, runner=runner, tun_on=lambda: True)
+        home = hoptest.node_test({**hops.hop_of(wg()), "server": "192.168.1.10"}, runner=runner, tun_on=lambda: True)
         self.assertEqual(home.status, "ok")     # a home address never enters the tunnel, so its ping is real
 
     def test_a_node_behind_a_detour_is_not_tested_from_this_pc(self):
@@ -485,7 +495,7 @@ class CoreBuildTests(unittest.TestCase):
         from proxy_gui.core import CoreManager
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        cfg = Config(data_dir=str(tmp))
+        cfg = Config(pi_host="192.168.1.10", data_dir=str(tmp))
         routing.save(routing.setup_path(cfg), {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1",
                                                            "port": 1080}], "chains": [], "active": "PI",
                                               "direct_rules": []})
@@ -505,11 +515,11 @@ if __name__ == "__main__":
 class RelayThroughMullvadTests(unittest.TestCase):
     def test_a_relay_that_exits_through_mullvad_draws_entry_and_exit_stops_after_itself(self):
         plain = {"name": "Oracle", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 44331,
-                 "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "Melbourne, AU"}
+                 "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "Gothenburg, AU"}
         data = hops.put_hop(hops.empty(), plain, seal=lambda t: "sealed")
         self.assertEqual(hops.map_names(data, "Oracle"), ["Oracle"])
         self.assertEqual(hops.vpn_stops(data, "Oracle"),
-                         [("Mullvad entry", "entry on the relay"), ("Mullvad exit", "Melbourne, AU")])
+                         [("Mullvad entry", "entry on the relay"), ("Mullvad exit", "Gothenburg, AU")])
         self.assertNotIn('"key"', json.dumps(hops.redacted(data["hops"][0])))
 
     def test_the_labels_must_be_one_short_line(self):

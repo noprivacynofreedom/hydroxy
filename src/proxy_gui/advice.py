@@ -31,7 +31,7 @@ def lessons(nodes, links, vpn_on: bool, limit: int = 4) -> list[Lesson]:
                 "Route the Pi on through the VPN (Pi > VPN) so the end of the chain is the VPN, not Cloudflare.")
         elif k.b == "net" and k.a == "core":
             add(k.a, k.b, "Your internet provider and every site see this traffic and where it comes from.",
-                "Put it on a route (Pi or VPN), or take the program off the direct list.")
+                "Put it on a route (your server or the VPN), or take the program off the direct list.")
         elif k.b == "net" and k.a == "pc":
             add(k.a, k.b, "Nothing hides this PC: your provider and every site see all of it.",
                 "Turn on System proxy or TUN, and connect the VPN.")

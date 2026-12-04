@@ -159,7 +159,7 @@ def findings(f: Facts) -> list[Finding]:
         out.append(Finding("unknown", "Exit not checked", "Press Run full check to see whether WARP is really on."))
     if not f.direct and not f.ssh_leg and not (f.wireguard_leg and f.route_ok):
         out.append(Finding("unknown", "First leg not proven encrypted",
-                           "ssh.exe was not seen on this route's port. SOCKS5 and HTTP do not encrypt by themselves."))
+                           "ssh was not seen on this route's port. SOCKS5 and HTTP do not encrypt by themselves."))
     if not f.leaks:
         out.append(Finding("unknown", "DNS and IPv6 leaks not tested", "Run Network tests under Diagnostics."))
     if not f.block_on and not f.direct:

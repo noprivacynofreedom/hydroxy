@@ -4,6 +4,8 @@ from __future__ import annotations
 import ctypes
 import sys
 
+from . import linux
+
 _SNAPSHOT_PROCESSES = 0x2
 _QUERY_LIMITED = 0x1000
 _COMMAND_LINE = 60          # NtQueryInformationProcess: ProcessCommandLineInformation
@@ -13,7 +15,7 @@ def command_lines(names: set[str]) -> list[dict]:
     """[{"pid", "name", "cmd"}] for programs whose file name is in `names` (lower case). cmd is "" when Windows will
     not show it."""
     if sys.platform != "win32":
-        return []
+        return linux.command_lines(names)
     from ctypes import wintypes
 
     class Entry(ctypes.Structure):

@@ -77,7 +77,7 @@ class WindowBase(unittest.TestCase):
         self.addCleanup(quit_find.stop)
         self.tmp = tempfile.mkdtemp()
         try:
-            cfg = dataclasses.replace(Config(), data_dir=self.tmp)
+            cfg = dataclasses.replace(Config(pi_host="192.168.1.10"), data_dir=self.tmp)
             self.win = app.App(cfg, facts=healthy_facts(cfg))
         except tk.TclError:
             self.skipTest("no display")

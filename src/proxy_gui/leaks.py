@@ -4,6 +4,8 @@ Inputs are gathered by the caller (probes/facts), so these functions are pure.
 """
 from __future__ import annotations
 
+from .system import OS
+
 from dataclasses import asdict, dataclass
 
 
@@ -32,12 +34,16 @@ def public_ip_test(home_ip: str | None, proxy_ip: str | None) -> LeakResult:
 def dns_test(resolvers: list[str], allowed: list[str]) -> LeakResult:
     title = "DNS resolver"
     if not resolvers:
-        return LeakResult("dns", title, "not_tested", "Windows reports no DNS servers.")
+        return LeakResult("dns", title, "not_tested", f"{OS} reports no DNS servers.")
+    if not allowed:
+        return LeakResult("dns", title, "not_tested",
+                          f"This computer asks {', '.join(resolvers)} for names. List the DNS servers you trust as "
+                          '"allowed_dns" in config.json to have this checked.')
     allowed_set = set(allowed)
     bad = [r for r in resolvers if r not in allowed_set]
     if bad:
         return LeakResult("dns", title, "fail",
-                          f"Windows asks {', '.join(bad)} for names, which is not your Pi or router, so lookups may bypass your route.")
+                          f"{OS} asks {', '.join(bad)} for names, which is not your Pi or router, so lookups may bypass your route.")
     return LeakResult("dns", title, "pass", "Name lookups go only to your Pi or router.")
 
 

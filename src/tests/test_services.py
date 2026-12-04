@@ -27,7 +27,7 @@ def fns(warp=b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.7\nwarp=on\n", fail_warp=Fal
 class SnapshotTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(data_dir=self.tmp).validate()
+        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp).validate()
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

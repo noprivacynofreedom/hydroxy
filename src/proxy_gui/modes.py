@@ -5,20 +5,22 @@ The plan and the current state are pure functions, so both can be tested.
 """
 from __future__ import annotations
 
+from .system import OS
+
 MODES = {"proxy": "Proxy only", "vpn": "VPN only", "both": "Stacked", "off": "Off"}
 
 ABOUT = {
-    "proxy": "Apps that use the Windows proxy go through Doxy and your route. The VPN is off.",
-    "vpn": "The Windows proxy is off, so this PC's traffic goes through the VPN. Doxy's route is not used.",
-    "both": "Stacked: the VPN and your proxy route run together as one line, This PC > Pi > Oracle relay > Mullvad "
-            "> internet. Apps that use the Windows proxy follow that line; the PC's VPN covers everything else.",
+    "proxy": f"Apps that use the {OS} proxy go through Doxy and your route. The VPN is off.",
+    "vpn": f"The {OS} proxy is off, so this PC's traffic goes through the VPN. Doxy's route is not used.",
+    "both": "Stacked: the VPN and your proxy route run together as one line, This PC > your route > VPN "
+            f"> internet. Apps that use the {OS} proxy follow that line; the PC's VPN covers everything else.",
     "off": "Neither. This PC connects normally.",
 }
 
 STEP_WORDS = {
     "core_start": "Start Doxy's core",
-    "proxy_on": "Turn the Windows system proxy on (pointing at Doxy)",
-    "proxy_off": "Turn the Windows system proxy off",
+    "proxy_on": f"Turn the {OS} system proxy on (pointing at Doxy)",
+    "proxy_off": f"Turn the {OS} system proxy off",
     "vpn_connect": "Connect the VPN",
     "vpn_disconnect": "Disconnect the VPN",
 }

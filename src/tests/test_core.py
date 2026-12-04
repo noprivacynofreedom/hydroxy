@@ -172,7 +172,7 @@ class PortTests(unittest.TestCase):
 class StopTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(data_dir=self.tmp)
+        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
         self.others = []
 
     def tearDown(self):
@@ -209,7 +209,7 @@ class StartGuardTests(unittest.TestCase):
         self.core.write_bytes(b"MZ")
         self.profile = self.tmp / "profile.yaml"
         self.profile.write_text(PROFILE, encoding="utf-8")
-        self.cfg = Config(data_dir=str(self.tmp / "data"), core_path=str(self.core),
+        self.cfg = Config(pi_host="192.168.1.10", data_dir=str(self.tmp / "data"), core_path=str(self.core),
                           profile_path=str(self.profile), clash_mixed_port=unused_port())
 
     def tearDown(self):
@@ -229,7 +229,7 @@ class StartGuardTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_missing_profile_is_explained(self):
-        cfg = Config(data_dir=self.cfg.data_dir, core_path=str(self.core), profile_path="",
+        cfg = Config(pi_host="192.168.1.10", data_dir=self.cfg.data_dir, core_path=str(self.core), profile_path="",
                      clash_mixed_port=self.cfg.clash_mixed_port)
         mgr = CoreManager(cfg, FakeFacts(), admin_check=lambda: False)
         self.assertIn("profile_path", mgr.start())
@@ -297,7 +297,7 @@ class ForceStopTests(unittest.TestCase):
                     raise PermissionError("access denied")
                 self.killed = True
         for fail in (False, True):
-            mgr = CoreManager(Config(data_dir=tempfile.mkdtemp()), None, run=lambda args, **k: ran.append(args))
+            mgr = CoreManager(Config(pi_host="192.168.1.10", data_dir=tempfile.mkdtemp()), None, run=lambda args, **k: ran.append(args))
             mgr.proc = proc = Proc(fail)
             mgr.force_stop()
             self.assertIsNone(mgr.proc)

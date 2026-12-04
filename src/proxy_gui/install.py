@@ -1,4 +1,4 @@
-"""`Doxy.pyzw --install`: put the icon next to the app and make the Desktop shortcut."""
+"""`Doxy.pyzw --install`: put the icon next to the app and make the shortcut (Windows) or menu entry (Linux)."""
 from __future__ import annotations
 
 import hashlib
@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import linux
 from .config import APP_DIR
 from .system import CREATE_NO_WINDOW
 
@@ -73,6 +74,13 @@ def install(choice: str | None = None) -> str:
     app_file = Path(__file__).resolve().parent.parent
     if not app_file.is_file():
         return "Run this from Doxy.pyzw."
+    if sys.platform != "win32":
+        icon = icon_file(choice=choice or chosen_icon(str(APP_DIR / "data")))
+        try:
+            linux.install_entry(sys.executable, str(app_file), str(APP_DIR), str(icon or ""))
+        except OSError:
+            return "Could not create the shortcut."
+        return "Added to your applications menu."
     env = dict(os.environ, DOXY_APP=str(app_file), DOXY_DIR=str(APP_DIR), DOXY_ICON="")
     windowless = Path(sys.executable).with_name("pythonw.exe")
     env["DOXY_PYTHON"] = str(windowless if windowless.is_file() else sys.executable)

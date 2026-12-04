@@ -1,8 +1,10 @@
-"""WireGuard profiles: read a .conf file and keep its keys encrypted.
+"""WireGuard profiles: read a .conf file and keep its keys protected.
 
-Keys are encrypted with Windows data protection (DPAPI) for the signed-in user.
-That protects the saved file from other Windows users and from being copied to
-another PC. It does not protect against programs running as you.
+On Windows, keys are encrypted with data protection (DPAPI) for the signed-in user. That protects the saved file
+from other Windows users and from being copied to another PC.
+On Linux there is no such built-in service, so keys are only encoded and the files are readable by your account
+alone (the same protection as ~/.ssh or a wg-quick config).
+Neither protects against programs running as you.
 Commands in a .conf file (PostUp and friends) are never run.
 """
 from __future__ import annotations
@@ -17,9 +19,16 @@ UI_FORBIDDEN = 0x1
 IGNORED_COMMANDS = ("preup", "postup", "predown", "postdown")
 
 
+_PLAIN = b"plain:"   # Linux: marked, so a Windows-sealed key is recognised as one that cannot open here
+
+
 def _crypt(data: bytes, protecting: bool) -> bytes:
     if sys.platform != "win32":
-        raise ValueError("Key encryption needs Windows.")
+        if protecting:
+            return _PLAIN + data
+        if not data.startswith(_PLAIN):
+            raise ValueError("This key was saved on Windows and cannot be opened here. Import the profile again.")
+        return data[len(_PLAIN):]
     from ctypes import wintypes
 
     class Blob(ctypes.Structure):

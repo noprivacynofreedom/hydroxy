@@ -11,7 +11,7 @@ from dataclasses import dataclass, asdict
 from typing import Callable
 
 from .config import Config
-from .system import SystemFacts
+from .system import SSH, SystemFacts, OS
 
 
 class ProbeError(Exception):
@@ -108,7 +108,7 @@ def check_ssh_tunnel(cfg: Config, facts: SystemFacts) -> CheckResult:
     }
     socks_owner = owners.get(("127.0.0.1", cfg.socks_port), "")
     fwd_owner = owners.get(("127.0.0.1", cfg.warp_forward_port), "")
-    ok = socks_owner == "ssh.exe" and fwd_owner == "ssh.exe"
+    ok = socks_owner == SSH and fwd_owner == SSH
     detail = (
         f"127.0.0.1:{cfg.socks_port} owner={socks_owner or 'none'}; "
         f"127.0.0.1:{cfg.warp_forward_port} owner={fwd_owner or 'none'}"
@@ -175,11 +175,11 @@ def check_clash_service(cfg: Config, facts: SystemFacts) -> CheckResult:
         detail = "service not installed"
     return CheckResult(
         id="clash_service",
-        title="Clash Verge Windows service",
+        title=f"Clash Verge {OS} service",
         ok=ok,
         detail=detail,
         explanation=(
-            "The Clash Verge Windows service is not running, so Clash cannot start its core with the rights it needs."
+            f"The Clash Verge {OS} service is not running, so Clash cannot start its core with the rights it needs."
             if not ok else ""
         ),
         action=None if ok else "guide_clash_service",
@@ -213,11 +213,11 @@ def check_system_proxy(cfg: Config, facts: SystemFacts) -> CheckResult:
         detail = f"enabled={enabled}, server='{server or 'none'}'"
     return CheckResult(
         id="system_proxy",
-        title="Windows system proxy",
+        title=f"{OS} system proxy",
         ok=ok,
         detail=detail,
         explanation=(
-            "Windows is not sending web traffic to Clash, so most apps bypass the proxy."
+            f"{OS} is not sending web traffic to Clash, so most apps bypass the proxy."
             if not ok else ""
         ),
         action=None if ok else "set_system_proxy_clash",
@@ -225,9 +225,9 @@ def check_system_proxy(cfg: Config, facts: SystemFacts) -> CheckResult:
 
 
 def run_all_checks(cfg: Config, facts: SystemFacts, fetch_trace: Callable[[], bytes]) -> list[CheckResult]:
+    pi = [check_ssh_tunnel(cfg, facts), check_warp_route(cfg, fetch_trace)] if cfg.has_pi else []
     return [
-        check_ssh_tunnel(cfg, facts),
-        check_warp_route(cfg, fetch_trace),
+        *pi,
         check_clash_port(cfg, facts),
         check_clash_service(cfg, facts),
         check_clash_core(cfg, facts),

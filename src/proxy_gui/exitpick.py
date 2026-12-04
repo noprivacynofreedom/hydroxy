@@ -1,7 +1,7 @@
-"""Change which Mullvad server the Oracle relay exits from.
+"""Change which Mullvad server your relay exits from.
 
 One Mullvad device key works on every Mullvad server, so only the new server's PUBLIC key and
-address are sent. The relay's own private key stays where it is. The script runs on Oracle over
+address are sent. The relay's own private key stays where it is. The script runs on the relay over
 SSH in its own console window, where you type the password. If the new server does not answer it
 puts the old one back.
 """
@@ -12,6 +12,7 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from pathlib import Path
 from . import routing
 from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
 
-# Runs on Oracle as root: set-exit <public-key> <ip> <port>. DOXY_ROOT is only for tests.
+# Runs on the relay as root: set-exit <public-key> <ip> <port>. DOXY_ROOT is only for tests.
 SCRIPT = r'''#!/bin/bash
 set -eu
 trap '' HUP
@@ -78,12 +79,12 @@ def servers(setup: dict) -> list[dict]:
 def check_target(target: str) -> str:
     target = target.strip()
     if not _TARGET.fullmatch(target) or target.startswith("USER@"):
-        raise ValueError("Type your Oracle login as name@address, for example ubuntu@1.2.3.4")
+        raise ValueError("Type your relay login as name@address, for example admin@203.0.113.5")
     return target
 
 
 def remote_command(server: dict) -> str:
-    """What Oracle's shell runs. Every value is checked first, so none can carry another command."""
+    """What the relay's shell runs. Every value is checked first, so none can carry another command."""
     key, port = server["public-key"], int(server["port"])
     ip = str(ipaddress.IPv4Address(server["server"]))
     if not _KEY.fullmatch(key) or not 1 <= port <= 65535:
@@ -112,12 +113,23 @@ def save_target(cfg, target: str) -> None:
 
 
 def run_in_console(target: str, server: dict) -> None:
-    """A new console window for the password and the result. It stays open until Enter is pressed."""
+    """A new terminal window for the password and the result. It stays open until Enter is pressed."""
     ssh = shutil.which("ssh")
     if not ssh:
-        raise OSError("Windows' ssh was not found. Add the OpenSSH Client optional feature.")
-    python = Path(sys.executable).with_name("python.exe")
+        raise OSError("ssh was not found. Install the OpenSSH client.")
     wrapper = "import subprocess,sys; subprocess.run(sys.argv[1:]); input('\\nPress Enter to close. ')"
+    if sys.platform != "win32":
+        run = [sys.executable, "-I", "-c", wrapper, ssh, "-t", check_target(target), remote_command(server)]
+        for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"),
+                               ("xfce4-terminal", "-x"), ("lxterminal", "-e"), ("xterm", "-e")):
+            found = shutil.which(terminal)
+            if found:
+                # lxterminal and xfce4 differ in how they take words, so hand them one quoted line where needed
+                words = [shlex.join(run)] if terminal == "lxterminal" else run
+                subprocess.Popen([found, flag, *words], start_new_session=True)
+                return
+        raise OSError("No terminal program was found.")
+    python = Path(sys.executable).with_name("python.exe")
     subprocess.Popen([str(python if python.exists() else sys.executable), "-I", "-c", wrapper,
                       ssh, "-t", check_target(target), remote_command(server)],
                      creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=os.environ.get("USERPROFILE"))
@@ -137,16 +149,16 @@ def open_window(app) -> None:
         hop_data = None
 
     window = tk.Toplevel(app)
-    window.title("Oracle exit")
+    window.title("Relay exit")
     window.configure(bg=BG, padx=16, pady=14)
     window.transient(app)
     label(window, "Pick where your full chain comes out.", FG, BOLD, bg=BG).pack(anchor="w")
-    label(window, "This changes the Mullvad server on your Oracle machine. The chain drops for a few seconds.\n"
-                  "A window opens for your Oracle password. If the new server fails, the old one is put back.",
+    label(window, "This changes the Mullvad server on your relay. The chain drops for a few seconds.\n"
+                  "A window opens for your relay password. If the new server fails, the old one is put back.",
           MUTED, SMALL, bg=BG).pack(anchor="w", pady=(4, 8))
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(0, 8))
-    label(row, "Oracle login", FG, SMALL, bg=BG).pack(side="left")
+    label(row, "Relay login", FG, SMALL, bg=BG).pack(side="left")
     login = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
     login.insert(0, load_target(app.cfg, hop_data))
     login.pack(side="left", padx=10, ipady=3)

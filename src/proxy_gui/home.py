@@ -13,6 +13,7 @@ import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 
+from .system import IS_WINDOWS, OS
 from . import advice, autoroute, autoui, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
@@ -320,6 +321,9 @@ class HomeView:
         self.proto_text.pack(anchor="w")
         self._test_panel(card)
         self._exceptions_panel(card)
+        if not IS_WINDOWS:                     # exceptions are part of TUN
+            for widget in card.pack_slaves()[-3:]:
+                widget.pack_forget()
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -335,8 +339,9 @@ class HomeView:
         row.pack(fill="x", pady=(8, 0))
         label(row, "Map", FG, BOLD).pack(side="left", padx=(0, 10))
         self.view_btns = {}
-        label(row, "This PC > Doxy > Pi > Cloudflare WARP > VPN > Internet. What carries traffic is lit; the rest is "
-              "grey and says disconnected.", MUTED, SMALL).pack(side="left")
+        path = "This PC > Doxy > Pi > Cloudflare WARP" if self.app.cfg.has_pi else "This PC > Doxy > your route"
+        label(row, f"{path} > VPN > Internet. What carries traffic is lit; the rest is grey and says disconnected.",
+              MUTED, SMALL).pack(side="left")
         self.preview_note = label(card, "", WARN, SMALL)
         self.preview_note.pack(anchor="w")
 
@@ -351,9 +356,12 @@ class HomeView:
                          ("UDP / WebRTC leak test", self.test_udp), ("MTU check", self.test_mtu), ("What TUN blocks and carries", self.tun_details),
                          ("Check router exposure", self.check_router),
                          ("Accept router as normal", self.accept_router)):
+            if fn == self.test_from_pi and not self.app.cfg.has_pi:
+                continue
             button(row, text, fn).pack(side="left", padx=1)
         self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
-                              "Tests: this PC, and the Pi over SSH with read-only commands.", MUTED, SMALL)
+                              + ("Tests: this PC, and the Pi over SSH with read-only commands."
+                                 if self.app.cfg.has_pi else "Tests run from this computer only."), MUTED, SMALL)
         self.hop_text.configure(justify="left", anchor="w")
         self.hop_text.pack(anchor="w", pady=(4, 0))
 
@@ -389,7 +397,7 @@ class HomeView:
         if chosen is None:
             from tkinter import filedialog
             chosen = filedialog.askopenfilename(title="Choose the program that may skip the tunnel",
-                                                filetypes=[("Programs", "*.exe")])
+                                                filetypes=[("Programs", "*.exe")] if IS_WINDOWS else [("Programs", "*")])
         if not chosen:
             return
         items, problem = exceptions.add(self.app.exceptions, chosen)
@@ -454,10 +462,10 @@ class HomeView:
         self._busy_text("Testing from this PC...")
 
         def work():
-            out = [hoptest.ping_pc(cfg.pi_host), hoptest.tcp_pc(cfg.pi_host, 22)]
+            out = [hoptest.ping_pc(cfg.pi_host), hoptest.tcp_pc(cfg.pi_host, 22)] if cfg.has_pi else []
             if first[0] and first[2].isdigit():
                 out.append(hoptest.tcp_pc(first[0], int(first[2])))
-            out += [hoptest.dns_pc("example.com"), hoptest.trace_pc(cfg.pi_host)]
+            out += [hoptest.dns_pc("example.com"), hoptest.trace_pc(cfg.pi_host or "1.1.1.1")]
             return out
         self.app._run("hoptest-pc", work, lambda r: self._show_results("From this PC", r))
 
@@ -514,7 +522,7 @@ class HomeView:
 
     def test_mtu(self):
         """A packet that may not be split, as big as the inner tunnel allows: proves the nested tunnels fit."""
-        host = self.app.cfg.pi_host
+        host = self.app.cfg.pi_host or "1.1.1.1"
         self._busy_text("Sending a packet that may not be split...")
         self.app._run("hoptest-mtu", lambda: [hoptest.mtu_pc(host)], lambda r: self._show_results("MTU", r))
 
@@ -715,6 +723,10 @@ class HomeView:
         if wgpc.script_path() is None:         # an installed copy without the tunnel script: no switch to offer
             for widget in top.pack_slaves()[-2:]:
                 widget.pack_forget()
+        if not IS_WINDOWS:                     # TUN and Strict mode need Doxy's Windows service
+            for widget in top.pack_slaves():
+                if widget not in self.connection_btns.values() and widget is not top.pack_slaves()[0]:
+                    widget.pack_forget()
         self._strict_test = False
         self._tun: dict = {}
         if self.app.cfg.mullvad_enabled:
@@ -778,7 +790,7 @@ class HomeView:
             return
         listed = len(self.app.exceptions)
         if not messagebox.askyesno("Strict mode", "Doxy will:\n1. Remove all " + (f"{listed} " if listed else "") +
-                                   "program exceptions, so nothing skips the tunnel\n2. Turn the Windows proxy off\n"
+                                   f"program exceptions, so nothing skips the tunnel\n2. Turn the {OS} proxy off\n"
                                    "3. Turn TUN on (every program through the route; the VPN disconnects, because it "
                                    "cannot share the tunnel)\n4. Run the UDP / WebRTC leak test\n\n"
                                    "Games and anything that needs UDP will not work while this is on."):
@@ -931,7 +943,8 @@ class HomeView:
                     "through Doxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
-        button(head, "Oracle exit", lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
+        if any(h.get("protocol") == "shadowsocks" for h in self._saved_hops().get("hops", [])):   # a relay to point
+            button(head, "Relay exit", lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
         self.auto_note = label(card, "", MUTED, SMALL)
         self.auto_note.pack(anchor="w", pady=(4, 0))
         self.route_rows = tk.Frame(card, bg=CARD)
@@ -1257,10 +1270,10 @@ class HomeView:
         """(state, words) exactly as Windows has it now: "on" (Doxy), "off", or "other" (another proxy)."""
         enabled, server = self.app.proxy_state
         if self._proxy_is_ours():
-            return "on", f"Windows sends proxy-aware apps to Doxy ({self._masked(server)})"
+            return "on", f"{OS} sends proxy-aware apps to Doxy ({self._masked(server)})"
         if enabled:
-            return "other", f"Windows is set to another proxy ({self._masked(server) if server else 'address not shown'})"
-        return "off", "Windows proxy is off: apps connect on their own"
+            return "other", f"{OS} is set to another proxy ({self._masked(server) if server else 'address not shown'})"
+        return "off", f"{OS} proxy is off: apps connect on their own"
 
     def explain_tun(self):
         messagebox.showinfo("TUN mode", "TUN is not installed yet.\n\n"
@@ -1285,7 +1298,7 @@ class HomeView:
                     f"{tun['route'] or 'your route'}. While TUN is on, everything else is blocked, so if the "
                     "route is down you have no internet until TUN is off.\n\nTurning it off needs a Windows "
                     "administrator prompt." + (
-                        "\n\nThe Windows proxy will be turned off while TUN is on (TUN already covers every program, "
+                        f"\n\nThe {OS} proxy will be turned off while TUN is on (TUN already covers every program, "
                         "and apps that follow the proxy would hit Doxy's own blocked direct route). It comes back "
                         "when TUN is off." if self._proxy_is_ours() else "") + way_back):
                 return
@@ -1299,7 +1312,7 @@ class HomeView:
             if done and self._proxy_is_ours():   # TUN already captures every program; the proxy only gets in the way
                 self.app._proxy_off()
                 self._restore_proxy = True
-                text += "\nThe Windows proxy was turned off because TUN covers every program. It comes back when TUN is off."
+                text += f"\nThe {OS} proxy was turned off because TUN covers every program. It comes back when TUN is off."
         elif state in tunservice.PROBLEMS or state == "starting":
             what = tun["detail"] or tunservice.WORDS[state]
             answer = messagebox.askyesnocancel("TUN needs attention", f"{tunservice.WORDS[state]}: {what}\n\n"
@@ -1440,9 +1453,9 @@ class HomeView:
                         bg=ACCENT if running and live.mode == mode else HOVER)
         does = mode_text(live.mode, live.route) if running else "Doxy's core is stopped, so nothing goes through it."
         # second line, always shown: which apps any of this applies to
-        covers = ("Which apps: those that follow the Windows proxy. Warning: apps that ignore it, like many games, "
+        covers = (f"Which apps: those that follow the {OS} proxy. Warning: apps that ignore it, like many games, "
                   "are not covered." if ours else
-                  "Which apps: Windows proxy is not set to Doxy, so only apps you set up yourself "
+                  f"Which apps: {OS} proxy is not set to Doxy, so only apps you set up yourself "
                   f"(127.0.0.1:{app.cfg.clash_mixed_port}) use it.")
         self.mode_help.configure(text=f"{does}\n{covers}")
         meter = live.meter
@@ -1654,6 +1667,7 @@ class HomeView:
         lane = live.meter.lanes.get("proxy", (0.0, 0.0, 0)) if running else (0.0, 0.0, 0)
         tags = exposure.link_tags(self._facts())
         nodes, links = layouts.unified(
+            pi=self.app.cfg.has_pi,
             running=running, proxy_ours=self._proxy_is_ours(), tun=tun, hops=route_hops if running else [], vpn=self._vpn_shields(), route_vpn=self._route_vpn() if running else None,
             tags=tags, flow=tuple(lane), skipping=exceptions.words(self.app.exceptions),
             wireguard_first=bool(hops_list) and hops.kind_of(self._saved_hops(), hops_list[0]) == "WireGuard",
@@ -1667,8 +1681,8 @@ class HomeView:
                 checked.append(dataclasses.replace(n, value=result[0], status=result[1]) if result else n)
             nodes = checked
         self.scene.on_node = self.map_click
-        self.preview_note.configure(text="Click the Pi or Cloudflare WARP to put it on or off your route; click the VPN to connect or disconnect it."
-                                    if self.editing else "")
+        stops = "the Pi or Cloudflare WARP to put it on or off your route; click " if self.app.cfg.has_pi else ""
+        self.preview_note.configure(text=f"Click {stops}the VPN to connect or disconnect it." if self.editing else "")
         self._show_scene(nodes, links)
         self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()) or bool(self._route_vpn()))))
         self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))

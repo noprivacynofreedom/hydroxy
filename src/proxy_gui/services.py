@@ -23,6 +23,7 @@ from .leaks import run_leak_tests
 from .perapp import classify_apps
 from .probes import direct_exit_ip, ipv6_connects, socks_exit_ip
 from .routes import build_route, parse_mullvad_status
+from .system import SSH
 
 
 @dataclass
@@ -47,17 +48,20 @@ class NetFns:
 
 def local_checks(cfg: Config, facts) -> list[CheckResult]:
     """Checks that read this PC only. WARP is network, so it is listed as not checked."""
-    results = [
-        check_ssh_tunnel(cfg, facts),
+    results = [check_ssh_tunnel(cfg, facts)] if cfg.has_pi else []
+    service = check_clash_service(cfg, facts)
+    results += [
         check_clash_port(cfg, facts),
-        check_clash_service(cfg, facts),
+        # Doxy runs its own core, so a PC without the Clash Verge service has nothing to fix.
+        *([] if service.detail == "service not installed" else [service]),
         check_clash_core(cfg, facts),
         check_system_proxy(cfg, facts),
     ]
-    results.append(CheckResult(
-        id="warp_route", title="Pi Cloudflare WARP route", ok=None,
-        detail="Not checked. Press Network tests to check it.",
-    ))
+    if cfg.has_pi:
+        results.append(CheckResult(
+            id="warp_route", title="Pi Cloudflare WARP route", ok=None,
+            detail="Not checked. Press Network tests to check it.",
+        ))
     return results
 
 
@@ -72,7 +76,7 @@ def network_snapshot(cfg: Config, facts, fns: NetFns) -> dict:
     with ThreadPoolExecutor(max_workers=7) as pool:
         f_direct = pool.submit(safe, fns.direct_ip)
         f_socks = pool.submit(safe, fns.socks_ip, cfg.socks_port)
-        f_warp = pool.submit(fns.warp_trace)          # may raise; re-raised by .result() below
+        f_warp = pool.submit(fns.warp_trace) if cfg.has_pi else None   # may raise; re-raised by .result() below
         f_clash = pool.submit(safe, fns.clash_ip)
         f_ipv6 = pool.submit(safe, fns.ipv6)
         f_dns = pool.submit(facts.dns_servers)
@@ -85,11 +89,11 @@ def network_snapshot(cfg: Config, facts, fns: NetFns) -> dict:
             fetch_warp_trace=lambda: f_warp.result(),
             mullvad_text=f_mull.result() if f_mull else None,
         )
-        warp = check_warp_route(cfg, lambda: f_warp.result())
+        warp = check_warp_route(cfg, lambda: f_warp.result()).to_dict() if f_warp else None
         leaks = run_leak_tests(
             f_direct.result(), f_clash.result(), f_dns.result(), cfg.allowed_dns, f_ipv6.result(),
         )
-    return {"route": route, "warp": warp.to_dict(), "leaks": leaks}
+    return {"route": route, "warp": warp, "leaks": leaks}
 
 
 def _lan_setting(facts) -> str | None:
@@ -115,7 +119,7 @@ def local_snapshot(cfg: Config, facts) -> dict:
         "history": history.read_recent(cfg.data_dir, 200),
         # local ports that ssh.exe itself is listening on: the evidence for "this leg is SSH"
         "ssh_ports": sorted({l.port for l in facts.listeners()
-                             if l.proto == "TCP" and l.process.lower() == "ssh.exe"}),
+                             if l.proto == "TCP" and l.process.lower() == SSH}),
     }
 
 

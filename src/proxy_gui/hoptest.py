@@ -60,6 +60,13 @@ def _run(args: list[str], timeout: float, runner=subprocess.run) -> tuple[int, s
 def ping_pc(target: str, runner=subprocess.run) -> Result:
     if not valid_target(target):
         return Result("This PC", "Ping", "skip", "not a valid address")
+    if os.name != "nt":
+        code, out = _run(["ping", "-n", "-c", "4", "-W", "2", target], 12, runner)
+        average, loss = re.search(r"= [\d.]+/([\d.]+)/", out), re.search(r"(\d+)% packet loss", out)
+        if code == 0 and average:
+            return Result("This PC", f"Ping {target}", "ok",
+                          f"{float(average[1]):.0f} ms, {loss[1] if loss else '?'}% lost")
+        return Result("This PC", f"Ping {target}", "fail", "no reply (a firewall can also block ping)")
     code, out = _run(["ping.exe", "-n", "4", "-w", "1500", target], 12, runner)
     lost = re.search(r"Lost = (\d+)", out)
     average = re.search(r"Average = (\d+)\s*ms", out)
@@ -138,10 +145,14 @@ def mtu_pc(target: str, runner=subprocess.run, payload: int = MTU_PAYLOAD) -> Re
     title = f"MTU {payload + 28} to {target}"
     if not valid_target(target):
         return Result("This PC", "MTU", "skip", "not a valid address")
-    _, out = _run(["ping.exe", "-n", "2", "-w", "1500", "-f", "-l", str(payload), target], 12, runner)
-    if "needs to be fragmented" in out.lower():
+    if os.name == "nt":
+        args = ["ping.exe", "-n", "2", "-w", "1500", "-f", "-l", str(payload), target]
+    else:
+        args = ["ping", "-n", "-c", "2", "-W", "2", "-M", "do", "-s", str(payload), target]
+    _, out = _run(args, 12, runner)
+    if re.search(r"needs to be fragmented|message too long|frag needed", out, re.IGNORECASE):
         return Result("This PC", title, "fail", f"{payload}-byte packets do not fit: lower the MTU of the tunnel or the packets will split")
-    if re.search(r"Reply from", out) and "TTL=" in out.upper():
+    if re.search(r"Reply from|bytes from", out) and "TTL=" in out.upper():
         return Result("This PC", title, "ok", f"a {payload}-byte packet that may not be split went through whole")
     return Result("This PC", title, "info", "no reply (a firewall can also block ping); this proves nothing either way")
 
@@ -149,14 +160,21 @@ def mtu_pc(target: str, runner=subprocess.run, payload: int = MTU_PAYLOAD) -> Re
 def trace_pc(target: str, runner=subprocess.run) -> Result:
     if not valid_target(target):
         return Result("This PC", "Trace", "skip", "not a valid address")
-    _, out = _run(["tracert.exe", "-d", "-h", "12", "-w", "800", target], 40, runner)
+    if os.name == "nt":
+        _, out = _run(["tracert.exe", "-d", "-h", "12", "-w", "800", target], 40, runner)
+    else:
+        code, out = _run(["traceroute", "-n", "-m", "12", "-w", "1", "-q", "1", target], 40, runner)
+        if code == -1:
+            code, out = _run(["tracepath", "-n", "-m", "12", target], 40, runner)
+        if code == -1:
+            return Result("This PC", f"Trace to {target}", "skip", "install traceroute to use this test")
     return Result("This PC", f"Trace to {target}", "info", _hops(out))
 
 
 def _hops(out: str) -> str:
     steps = []
     for line in out.splitlines():
-        match = re.match(r"\s*(\d+)\s+(.*)", line)
+        match = re.match(r"\s*(\d+):?\s+(.*)", line)
         if not match:
             continue
         found = re.findall(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", match.group(2))
@@ -192,7 +210,7 @@ def pi_target(user: str, host: str) -> str | None:
 def pi_run(login: str, argv: list[str], runner=subprocess.run) -> tuple[int, str]:
     """One fixed command on the Pi. Key login only, the Pi's known key only, a hard time limit."""
     remote = " ".join(shlex.quote(a) for a in argv)
-    return _run(["ssh.exe", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "StrictHostKeyChecking=yes",
+    return _run(["ssh.exe" if os.name == "nt" else "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "StrictHostKeyChecking=yes",
                  login, remote], 30, runner)
 
 

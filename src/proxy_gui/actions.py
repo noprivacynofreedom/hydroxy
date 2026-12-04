@@ -13,9 +13,9 @@ import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import history, killswitch
+from . import history, killswitch, linux
 from .config import Config
-from .system import CREATE_NO_WINDOW, IS_WINDOWS
+from .system import CREATE_NO_WINDOW, IS_WINDOWS, OS
 
 DETACHED_PROCESS = 0x00000008
 
@@ -42,7 +42,7 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
         id="start_ssh_tunnel",
         title="Start SSH tunnel",
         kind="run",
-        tooltip="Asks Windows to run your tunnel task, which opens ports 1080 and 1082 and reconnects by itself.",
+        tooltip="Asks Windows to run your tunnel task (tunnel_task in config.json), which opens the SSH tunnel.",
         confirm_text="Start the SSH tunnel to your Pi by running your Windows tunnel task. It runs in the background and keeps running after you exit Doxy.",
     ),
     Action(
@@ -54,17 +54,17 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
     ),
     Action(
         id="set_system_proxy_clash",
-        title="Point Windows proxy at Clash",
+        title=f"Point {OS} proxy at Clash",
         kind="run",
-        tooltip="Sets the Windows system proxy to 127.0.0.1:<Clash mixed port> for the current user.",
-        confirm_text="Set the Windows system proxy to 127.0.0.1 on the Clash port. Apps that use the system proxy will send traffic to Clash. Only do this if Clash is running.",
+        tooltip=f"Sets the {OS} system proxy to 127.0.0.1:<Clash mixed port> for the current user.",
+        confirm_text=f"Set the {OS} system proxy to 127.0.0.1 on the Clash port. Apps that use the system proxy will send traffic to Clash. Only do this if Clash is running.",
     ),
     Action(
         id="clear_system_proxy",
-        title="Turn Windows proxy off",
+        title=f"Turn {OS} proxy off",
         kind="run",
-        tooltip="Turns the Windows system proxy off for the current user.",
-        confirm_text="Turn the Windows system proxy off. Apps that use it will connect directly, without the proxy.",
+        tooltip=f"Turns the {OS} system proxy off for the current user.",
+        confirm_text=f"Turn the {OS} system proxy off. Apps that use it will connect directly, without the proxy.",
     ),
     Action(
         id="guide_pi_warp",
@@ -85,9 +85,10 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
         tooltip="Shows admin steps to start the Clash Verge service. The app does not elevate.",
         confirm_text="",
         steps=(
-            "Open PowerShell as Administrator (Start menu, right-click, Run as administrator).",
-            "Run: sc start clash_verge_service",
-            "If the service name is different, run: sc query state= all  and look for Clash.",
+            *(("Open a terminal as Administrator.", "Run: sc start clash_verge_service",
+               "If the service name is different, run: sc query state= all  and look for Clash.") if IS_WINDOWS else
+              ("Open a terminal.", "Run: sudo systemctl start clash-verge-service",
+               "If the service name is different, run: systemctl list-units | grep -i clash")),
             "Then click Re-check in this app.",
         ),
     ),
@@ -148,7 +149,7 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
         steps=(
             "Open the router admin page (use the button) and sign in yourself. The app does not store your password.",
             "Find the DHCP or DNS setting. Set the primary DNS to your Pi.",
-            "Save, then reconnect this PC (or run: ipconfig /renew in PowerShell).",
+            "Save, then reconnect this computer.",
             "Click Re-check in this app. The DNS leak test should now pass.",
         ),
     ),
@@ -167,7 +168,7 @@ def _start_tunnel(cfg: Config) -> dict:
                             text=True, timeout=30, shell=False, creationflags=CREATE_NO_WINDOW)
     if result.returncode != 0:
         return {"ok": False, "message": f"Windows would not run the task '{cfg.tunnel_task}' "
-                                        f"(exit code {result.returncode}). Run your Pi-WARP script instead."}
+                                        f"(exit code {result.returncode}). Start your tunnel script instead."}
     return {"ok": True, "message": "Windows accepted the request. The header shows 'Tunnel: on' once it connects."}
 
 
@@ -175,14 +176,17 @@ def _launch_gui(cfg: Config):
     path = Path(cfg.clash_gui_path)
     if not path.is_file():
         raise FileNotFoundError("Clash Verge path in config.json does not exist")
-    return subprocess.Popen([str(path)], shell=False, creationflags=DETACHED_PROCESS)
+    if IS_WINDOWS:
+        return subprocess.Popen([str(path)], shell=False, creationflags=DETACHED_PROCESS)
+    return subprocess.Popen([str(path)], shell=False, start_new_session=True)
 
 
 def _set_system_proxy(cfg: Config) -> str:
+    if not IS_WINDOWS:
+        linux.set_proxy(cfg.clash_mixed_port)
+        return f"System proxy set to 127.0.0.1:{cfg.clash_mixed_port}"
     import winreg  # Windows only
 
-    if not IS_WINDOWS:
-        raise RuntimeError("system proxy can only be set on Windows")
     key_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, "ProxyServer", 0, winreg.REG_SZ, f"127.0.0.1:{cfg.clash_mixed_port}")
@@ -190,12 +194,13 @@ def _set_system_proxy(cfg: Config) -> str:
     # Tell WinINet the settings changed (INTERNET_OPTION_SETTINGS_CHANGED, REFRESH).
     ctypes.windll.wininet.InternetSetOptionW(0, 39, 0, 0)
     ctypes.windll.wininet.InternetSetOptionW(0, 37, 0, 0)
-    return f"Windows proxy set to 127.0.0.1:{cfg.clash_mixed_port}"
+    return f"{OS} proxy set to 127.0.0.1:{cfg.clash_mixed_port}"
 
 
 def _clear_system_proxy() -> str:
     if not IS_WINDOWS:
-        raise RuntimeError("system proxy can only be set on Windows")
+        linux.clear_proxy()
+        return "System proxy turned off."
     import winreg  # Windows only
 
     key_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
@@ -203,7 +208,7 @@ def _clear_system_proxy() -> str:
         winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 0)
     ctypes.windll.wininet.InternetSetOptionW(0, 39, 0, 0)
     ctypes.windll.wininet.InternetSetOptionW(0, 37, 0, 0)
-    return "Windows proxy turned off."
+    return f"{OS} proxy turned off."
 
 
 def _mullvad(verb: str) -> dict:
@@ -254,5 +259,6 @@ def _execute(action_id: str, confirm_text: str, cfg: Config) -> dict:
             webbrowser.open(f"http://{cfg.router_ip}/")
             return {"ok": True, "message": "Router admin page opened in your browser."}
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        return {"ok": False, "message": f"Action failed: {type(exc).__name__}"}
+        said = f" ({exc})" if isinstance(exc, RuntimeError) else ""   # our own words: no secrets in them
+        return {"ok": False, "message": f"Action failed: {type(exc).__name__}{said}"}
     return {"ok": False, "message": "Unknown action."}

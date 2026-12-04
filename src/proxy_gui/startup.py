@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import procs
 
+PYTHONS = ("python.exe", "pythonw.exe", "python3")
 _APP = re.compile(r'(\s-m\s+proxy_gui|[\\/ "](droxy|doxy)\.pyzw"?)(\s|$)', re.IGNORECASE)   # both names: an old copy may still be open
 
 
@@ -37,7 +38,7 @@ def find_leftovers(procs: list[dict], own_pids: set[int], core_name: str, cfg_fi
         name, cmd = p["name"].lower(), p["cmd"]
         if p["pid"] in own_pids:
             continue
-        if name in ("python.exe", "pythonw.exe") and _APP.search(cmd):
+        if name in PYTHONS and _APP.search(cmd):
             apps.append(p["pid"])
         elif name == core_name.lower() and wanted in cmd.lower().replace('"', ""):
             cores.append(p["pid"])
@@ -51,7 +52,7 @@ def _kill(pid: int) -> None:
 def clean_up(core_name: str, cfg_file: Path, own_pids: set[int] | None = None,
              lister=list_processes, kill=_kill) -> Cleanup:
     own = own_pids if own_pids is not None else {os.getpid(), os.getppid()}
-    procs = lister({"python.exe", "pythonw.exe", core_name.lower()})
+    procs = lister({*PYTHONS, core_name.lower()})
     apps, cores = find_leftovers(procs, own, core_name, cfg_file)
     stopped, failed = [], []
     # Window first: an older window would restart its core if the core went first.

@@ -20,25 +20,25 @@ class TunnelActionTests(unittest.TestCase):
             return actions.run_action("start_ssh_tunnel", "start_ssh_tunnel", cfg), run
 
     def test_it_runs_only_the_named_task_with_fixed_arguments(self):
-        result, run = self.run_start(Config(), return_value=done(0))
+        result, run = self.run_start(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel"), return_value=done(0))
         self.assertTrue(result["ok"])
-        self.assertEqual(run.call_args.args[0], ["schtasks.exe", "/Run", "/TN", "Pi-WARP-Proxy-Tunnel"])
+        self.assertEqual(run.call_args.args[0], ["schtasks.exe", "/Run", "/TN", "My-Tunnel"])
         self.assertFalse(run.call_args.kwargs["shell"])
 
     def test_a_refusal_from_windows_is_reported(self):
-        result, _ = self.run_start(Config(), return_value=done(1))
+        result, _ = self.run_start(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel"), return_value=done(1))
         self.assertFalse(result["ok"])
         self.assertIn("exit code 1", result["message"])
 
     def test_nothing_runs_without_the_confirmation(self):
         with mock.patch.object(actions.subprocess, "run") as run, mock.patch.object(actions.history, "record"):
-            self.assertFalse(actions.run_action("start_ssh_tunnel", "", Config())["ok"])
+            self.assertFalse(actions.run_action("start_ssh_tunnel", "", Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel"))["ok"])
         run.assert_not_called()
 
     def test_a_task_name_cannot_smuggle_in_options_or_paths(self):
-        for bad in ("", "/Delete", "a\\b", 'a" /F', "x\ny"):
+        for bad in ("/Delete", "a\\b", 'a" /F', "x\ny"):
             with self.assertRaises(ValueError, msg=repr(bad)):
-                dataclasses.replace(Config(), tunnel_task=bad).validate()
+                dataclasses.replace(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel"), tunnel_task=bad).validate()
 
 
 class TunnelButtonTests(test_startup.WindowBase):

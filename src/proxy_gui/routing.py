@@ -124,11 +124,13 @@ def save(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(temp, 0o600)   # it can hold keys
     os.replace(temp, path)
 
 
 def first_setup(cfg: Config) -> dict:
-    """Starting point: the two local ports of the SSH tunnel, plus any existing direct rules."""
+    """Starting point: any existing direct rules, plus (with pi_host set) the two local ports of the SSH tunnel."""
     rules: list[str] = []
     if cfg.rules_path and Path(cfg.rules_path).is_file():
         from .core import extract_prepend_rules
@@ -137,6 +139,8 @@ def first_setup(cfg: Config) -> dict:
             if (len(parts) >= 3 and parts[2] == "DIRECT" and parts[0] in RULE_KINDS
                     and parts[1] != "127.0.0.0/8"):  # always added by build_core_config
                 rules.append(f"{parts[0]},{parts[1]}")
+    if not cfg.has_pi:
+        return validate({"servers": [], "chains": [], "active": "DIRECT", "direct_rules": rules})
     servers = [
         {"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": cfg.socks_port},
         {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": cfg.warp_forward_port},

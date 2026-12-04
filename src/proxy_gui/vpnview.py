@@ -7,6 +7,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from .system import IS_WINDOWS
 from . import modes, vpn
 from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
 
@@ -62,7 +63,8 @@ def view(app) -> None:
     _status_card(app, state)
     _route_card(app, state)
     _protection_card(app, state)
-    _split_card(app, state)
+    if IS_WINDOWS:
+        _split_card(app, state)
 
 
 HIDDEN = "••••••••"

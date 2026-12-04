@@ -9,6 +9,7 @@ import ctypes
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -25,6 +26,8 @@ MEMORY = "pi_tunnel.json"
 
 def script_path(app_dir: Path = APP_DIR) -> Path | None:
     # beside Doxy.pyzw, or one level up when running from src/
+    if sys.platform != "win32":
+        return None
     for base in (app_dir, app_dir.parent):
         path = base / "tools" / "pc" / "doxy-wg.ps1"
         if path.is_file():
