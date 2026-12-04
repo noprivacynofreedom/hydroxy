@@ -519,7 +519,8 @@ class RelayThroughMullvadTests(unittest.TestCase):
         data = hops.put_hop(hops.empty(), plain, seal=lambda t: "sealed")
         self.assertEqual(hops.map_names(data, "Oracle"), ["Oracle"])
         self.assertEqual(hops.vpn_stops(data, "Oracle"),
-                         [("Mullvad entry", "entry on the relay"), ("Mullvad exit", "Gothenburg, AU")])
+                         [("Mullvad entry", "entry on the relay\ntyped label, not verified"),
+                          ("Mullvad exit", "Gothenburg, AU\ntyped label, not verified")])
         self.assertNotIn('"key"', json.dumps(hops.redacted(data["hops"][0])))
 
     def test_the_labels_must_be_one_short_line(self):

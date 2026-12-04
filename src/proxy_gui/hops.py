@@ -348,7 +348,7 @@ def exit_words(hop: dict) -> str:
     """One plain line for the hop card: what the map shows after this hop, from its labels. No keys."""
     if hop.get("mullvad_exit"):
         return (f"then Mullvad (on the relay):  entry {hop.get('mullvad_entry') or 'on the relay'}"
-                f"   >   exit {hop['mullvad_exit']}")
+                f"   >   exit {hop['mullvad_exit']}   (typed label, not verified)")
     if hop.get("vpn"):
         return f"drawn as a VPN:  entry {hop['server']}   >   exit {hop.get('location') or 'location not set'}"
     return ""
@@ -397,7 +397,8 @@ def vpn_stops(data: dict, final: str) -> list[tuple[str, str]]:
         if h is None:
             continue
         if h.get("mullvad_exit"):
-            out += [("Mullvad entry", h.get("mullvad_entry") or "entry on the relay"), ("Mullvad exit", h["mullvad_exit"])]
+            out += [("Mullvad entry", (h.get("mullvad_entry") or "entry on the relay") + "\ntyped label, not verified"),
+                    ("Mullvad exit", h["mullvad_exit"] + "\ntyped label, not verified")]
         if h.get("vpn"):
             out += [(f"{name} entry", f"Entry\n{h['server']}"), (f"{name} exit", h.get("location") or "location not set")]
     return out

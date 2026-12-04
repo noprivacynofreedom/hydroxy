@@ -57,6 +57,7 @@ class Config:
     router_ip: str = "192.168.1.1"
     allowed_dns: list[str] = field(default_factory=list)   # DNS servers the leak test accepts
     mullvad_enabled: bool = False   # set true if you use Mullvad as an optional last hop
+    oracle_relay_hop: str = ""      # name of the hop in profiles.json that is your Oracle relay; empty = not set up
     direct_apps: list[str] = field(
         default_factory=lambda: (["steam.exe", "steamwebhelper.exe", "steamservice.exe", "gameoverlayui.exe"]
                                  if WINDOWS else ["steam", "steamwebhelper"])
