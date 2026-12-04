@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import autoroute, hops, hoptest
+from . import autoroute, hops, hoptest, v2ray
 from .ui import BG, CARD, FG, MUTED, OK, BAD, SMALL, WARN, Switch, button, label
 
 
@@ -35,7 +35,10 @@ def card(app) -> None:
     label(box, "Each node can be reached through another (Chain through). Keys and passwords are saved for "
                "your account only and are never shown. Switch a node ON, then press Apply and restart core.",
           MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 4))
-    button(box, "Import WireGuard file", lambda: _import(app, data)).pack(anchor="w", pady=(0, 4))
+    imports = tk.Frame(box, bg=CARD)
+    imports.pack(anchor="w", pady=(0, 4))
+    button(imports, "Import WireGuard file", lambda: _import(app, data)).pack(side="left")
+    button(imports, "Paste V2Ray link", lambda: _link_dialog(app, data)).pack(side="left", padx=6)
     _presets(app, box, data)
     if not data["hops"]:
         label(box, "No hops yet.", MUTED, SMALL).pack(anchor="w")
@@ -127,6 +130,28 @@ def _import(app, data: dict) -> None:
                                         "text: delete it yourself when you are done.")
 
 
+def _link_dialog(app, data: dict) -> None:
+    from . import editor
+    win, body = editor._dialog(app, "Paste V2Ray link")
+    link = editor._entry(body)
+    link.configure(show="•")        # the link holds the ID: keep it off the screen
+    editor._field(body, 0, "vmess:// or vless:// link", link)
+
+    def add() -> dict:
+        form = v2ray.parse_link(link.get())
+        taken, name, n = {h["name"] for h in data["hops"]}, form["name"], 2
+        while form["name"] in taken:        # there is no name box here: number a repeated name
+            form["name"], n = f"{name[:28].strip()} {n}", n + 1
+        return hops.put_hop(data, form)
+
+    def save():
+        if _commit(app, add):
+            win.destroy()
+
+    editor._buttons(win, body, 1, save)
+    link.focus_set()
+
+
 def use_route(app, name: str) -> bool:
     """Make a hop the route in use. Saved in profiles.json; the core uses it after Apply."""
     try:
@@ -213,6 +238,31 @@ def dialog(app, data: dict, old: dict | None = None) -> None:
             editor._field(extra, 4, "Mullvad entry label (map, optional)", fields["mullvad_entry"])
             fields["mullvad_exit"] = editor._entry(extra, old.get("mullvad_exit", "") if same else "")
             editor._field(extra, 5, "Mullvad exit label (map, optional)", fields["mullvad_exit"])
+        elif p in hops.V2RAY:
+            fields["uuid"] = secret_entry(0, "ID (UUID)")
+
+            def choice(row: int, text: str, key: str, values: tuple, default: str):
+                box = ttk.Combobox(extra, values=values, state="readonly", width=31)
+                box.set(old.get(key, default) if same else default)
+                editor._field(extra, row, text, box)
+                fields[key] = box
+
+            def text_row(row: int, text: str, key: str):
+                fields[key] = editor._entry(extra, old.get(key, "") if same else "")
+                editor._field(extra, row, text, fields[key])
+
+            if p == "vmess":
+                choice(2, "Cipher", "cipher", hops.VMESS_CIPHERS, "auto")
+            else:
+                choice(2, "Flow (usually empty)", "flow", hops.FLOWS, "")
+            choice(3, "Transport", "transport", hops.TRANSPORTS, "tcp")
+            fields["tls"] = switch_row(4, "TLS", old.get("tls", True) if same else True)
+            text_row(5, "Server name / SNI (optional)", "sni")
+            text_row(6, "WebSocket host (optional)", "host")
+            text_row(7, "WebSocket path or gRPC name", "path")
+            if p == "vless":
+                text_row(8, "REALITY public key (optional)", "reality_key")
+                text_row(9, "REALITY short ID (optional)", "short_id")
         elif p == "wireguard":
             fields.update(private_key=secret_entry(0, "Private key"))
             fields["public_key"] = editor._entry(extra, old.get("public_key", "") if same else "")

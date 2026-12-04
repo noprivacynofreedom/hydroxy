@@ -124,6 +124,8 @@ def node_test(hop: dict, connect=socket.create_connection, runner=subprocess.run
             took = int((time.monotonic() - start) * 1000)
             if protocol == "shadowsocks":
                 return Result("This PC", title, "ok", f"TCP port open in {took} ms (UDP relay is not tested here)")
+            if protocol in ("vmess", "vless"):
+                return Result("This PC", title, "ok", f"TCP port open in {took} ms (the ID is proven only when the route is on)")
             sock.settimeout(4)
             if protocol == "socks5":
                 sock.sendall(b"\x05\x01\x00")

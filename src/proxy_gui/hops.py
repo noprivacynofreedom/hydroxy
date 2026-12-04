@@ -1,6 +1,6 @@
 """The hop chain manager's data: hops saved in profiles.json and compiled into core proxies.
 
-A hop is one node (Shadowsocks, WireGuard, SOCKS5 or SSH). "detour" names the hop this one is reached through, so one
+A hop is one node (Shadowsocks, WireGuard, SOCKS5, SSH, or V2Ray VMess/VLESS). "detour" names the hop this one is reached through, so one
 tunnel nests inside another: PC > detour > hop. Keys and passwords are sealed with Windows data protection before they
 are stored. Nothing here puts a secret in an error message, in describe() or in redacted().
 """
@@ -10,24 +10,34 @@ import copy
 import ipaddress
 import json
 import os
+import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 from . import routing, wireguard
 from .config import Config
 
-PROTOCOLS = ("shadowsocks", "wireguard", "socks5", "ssh")
-LABELS = {"shadowsocks": "Shadowsocks", "wireguard": "WireGuard", "socks5": "SOCKS5", "ssh": "SSH"}
+PROTOCOLS = ("shadowsocks", "vmess", "vless", "wireguard", "socks5", "ssh")
+LABELS = {"shadowsocks": "Shadowsocks", "wireguard": "WireGuard", "socks5": "SOCKS5", "ssh": "SSH",
+          "vmess": "V2Ray (VMess)", "vless": "V2Ray (VLESS)"}
 CIPHERS = ("2022-blake3-aes-256-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
+VMESS_CIPHERS = ("auto", "aes-128-gcm", "chacha20-poly1305", "none")
+TRANSPORTS = ("tcp", "ws", "grpc")
+FLOWS = ("", "xtls-rprx-vision")
+V2RAY = ("vmess", "vless")
 DEFAULT_MTU = 1280
-SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password"}
+SECRET_FIELD = {"shadowsocks": "key", "wireguard": "private_key", "socks5": "password", "ssh": "password",
+                "vmess": "uuid", "vless": "uuid"}
 COMMON = {"name", "protocol", "server", "port", "mtu", "enabled", "detour"}
 EXTRA = {"shadowsocks": {"cipher", "key", "udp", "mullvad_entry", "mullvad_exit"},
          "wireguard": {"private_key", "public_key", "preshared_key", "ip", "dns", "vpn", "location",
                        "mullvad_entry", "mullvad_exit"},
          "socks5": {"username", "password", "remote_dns"},
-         "ssh": {"username", "password"}}
+         "ssh": {"username", "password"},
+         "vmess": {"uuid", "cipher", "transport", "tls", "sni", "host", "path"},
+         "vless": {"uuid", "transport", "tls", "sni", "host", "path", "flow", "reality_key", "short_id"}}
 NO_WINDOW = 0x08000000
 GAMING = "Gaming: Direct"      # built in: every hop off, traffic goes straight out
 
@@ -84,6 +94,8 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
         hop.update(cipher=plain["cipher"], udp=bool(plain.get("udp", True)))
         if not secret and not (old and old.get(stored)):
             raise ValueError("Shadowsocks needs a key.")
+    elif protocol in V2RAY:
+        _v2ray(plain, hop, secret, bool(old and old.get(stored)))
     elif protocol == "wireguard":
         wireguard._key(plain.get("public_key", ""), "peer public key")
         hop["public_key"] = plain["public_key"]
@@ -121,6 +133,49 @@ def hop_of(plain: dict, seal=None, old: dict | None = None) -> dict:
     elif old and old.get(stored):
         hop[stored] = old[stored]
     return hop
+
+
+def _v2ray(plain: dict, hop: dict, secret: str, saved: bool) -> None:
+    """Fill in a VMess or VLESS hop. Certificates are always checked: there is no switch to turn that off."""
+    protocol = hop["protocol"]
+    if secret:
+        try:
+            uuid.UUID(secret)
+        except ValueError:
+            raise ValueError("The ID (UUID) looks like 12345678-1234-1234-1234-123456789abc.") from None
+    elif not saved:
+        raise ValueError(f"{LABELS[protocol]} needs the ID (UUID).")
+    transport, tls = plain.get("transport", "tcp"), bool(plain.get("tls", True))
+    if transport not in TRANSPORTS:
+        raise ValueError(f"Transport must be one of: {', '.join(TRANSPORTS)}.")
+    text = {key: plain.get(key, "") or "" for key in ("sni", "host", "path")}
+    for key in ("sni", "host"):
+        if text[key]:
+            routing._check_host(text[key])
+    path = text["path"]
+    if not isinstance(path, str) or len(path) > 200 or any(ord(c) < 32 for c in path):
+        raise ValueError("The path must be short text on one line.")
+    hop.update(transport=transport, tls=tls, **text)
+    if protocol == "vmess":
+        cipher = plain.get("cipher", "auto")
+        if cipher not in VMESS_CIPHERS:
+            raise ValueError(f"Cipher must be one of: {', '.join(VMESS_CIPHERS)}.")
+        if cipher == "none" and not tls:
+            raise ValueError("Cipher none without TLS would send everything unencrypted.")
+        hop["cipher"] = cipher
+        return
+    if not tls:
+        raise ValueError("VLESS does not encrypt by itself: switch TLS on.")
+    flow, key, short = plain.get("flow", "") or "", plain.get("reality_key", "") or "", plain.get("short_id", "") or ""
+    if flow not in FLOWS:
+        raise ValueError("Flow must be empty or xtls-rprx-vision.")
+    if flow and transport != "tcp":
+        raise ValueError("The xtls-rprx-vision flow only works with the tcp transport.")
+    if key and not re.fullmatch(r"[A-Za-z0-9_-]{43}", key):
+        raise ValueError("The REALITY public key should be 43 letters, numbers, - or _.")
+    if short and (not key or len(short) % 2 or not re.fullmatch(r"[0-9a-fA-F]{2,16}", short)):
+        raise ValueError("The REALITY short ID is up to 16 hex characters and needs the public key.")
+    hop.update(flow=flow, reality_key=key, short_id=short)
 
 
 def validate(data: dict) -> dict:
@@ -399,6 +454,8 @@ def compile_proxies(data: dict, unseal=None) -> list[dict]:
             if secret:
                 proxy["password"] = secret
             proxy["udp"] = True
+        elif h["protocol"] in V2RAY:
+            proxy = _v2ray_proxy(base, h, secret)
         else:
             proxy = {**base, "type": "ssh", "username": h["username"]}
             if secret:
@@ -407,6 +464,27 @@ def compile_proxies(data: dict, unseal=None) -> list[dict]:
             proxy["dialer-proxy"] = h["detour"]
         out.append(proxy)
     return out
+
+
+def _v2ray_proxy(base: dict, h: dict, secret: str) -> dict:
+    proxy = {**base, "type": h["protocol"], "uuid": secret, "udp": True, "tls": h["tls"], "network": h["transport"]}
+    if h["protocol"] == "vmess":
+        proxy.update(alterId=0, cipher=h["cipher"])
+    elif h["flow"]:
+        proxy["flow"] = h["flow"]
+    if h["tls"]:
+        proxy["skip-cert-verify"] = False
+        name = h["sni"] or h["host"]
+        if name:
+            proxy["servername"] = name
+    if h.get("reality_key"):
+        proxy["reality-opts"] = {"public-key": h["reality_key"], "short-id": h["short_id"]}
+        proxy["client-fingerprint"] = "chrome"
+    if h["transport"] == "ws":
+        proxy["ws-opts"] = {"path": h["path"] or "/", **({"headers": {"Host": h["host"]}} if h["host"] else {})}
+    elif h["transport"] == "grpc":
+        proxy["grpc-opts"] = {"grpc-service-name": h["path"]}
+    return proxy
 
 
 def load(path: Path) -> dict:

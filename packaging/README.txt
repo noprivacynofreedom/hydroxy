@@ -33,8 +33,9 @@ Linux:   unpack, open a terminal in the folder, run:  sh install.sh
 First start
 -----------
 1. Open Doxy. Go to the Route tab and press "Create my setup".
-2. Add your server, or import a WireGuard .conf file.
-3. Pick it as the route, apply, then turn the system proxy on from the Overview screen.
+2. In the Hop chain card: press "Paste V2Ray link" (vmess:// or vless://), "Import WireGuard file",
+   or "Add hop" (Shadowsocks, SOCKS5, SSH).
+3. Press "Use" on your server, then "Apply and restart core". Turn the system proxy on from the Overview screen.
 4. Press "Run full check" and look at the leak tests under Diagnostics.
 
 Until you pick a server the route is DIRECT: nothing is hidden.

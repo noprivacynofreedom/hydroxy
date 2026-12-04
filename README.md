@@ -5,9 +5,30 @@ proxy core with servers you add yourself, and shows what your connection is real
 
 Written in Python with tkinter. No Python packages to install.
 
+## Quick start
+
+You need a server of your own, or a link or WireGuard file that someone gave you. Doxy does not come with one.
+
+1. **Install Python 3.12 or newer**, with tkinter.
+   - Windows: [python.org](https://www.python.org/downloads/), with "tcl/tk" ticked.
+   - Debian, Ubuntu, Raspberry Pi OS: `sudo apt install python3 python3-tk`
+2. **Install [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev).** Doxy uses the mihomo core inside it.
+3. **Unpack the Doxy download and install it.**
+   - Windows: double-click `Install.cmd`
+   - Linux: `sh install.sh`
+4. **Open Doxy**, go to the **Route** tab, press **Create my setup**.
+5. **Add your server**, in the **Hop chain** card:
+   - V2Ray: **Paste V2Ray link** (`vmess://` or `vless://`)
+   - WireGuard: **Import WireGuard file**
+   - Shadowsocks, SOCKS5, SSH: **Add hop**
+6. Press **Use** on your server, then **Apply and restart core**.
+7. Turn **System proxy** on, then press **Run full check** on the **Overview** tab.
+
+Until you pick a server the route is DIRECT, which hides nothing.
+
 ## What it does
 
-- **Routes:** add servers (Shadowsocks, WireGuard, SOCKS5, SSH), chain one through another, pick which one is in use.
+- **Routes:** add servers (Shadowsocks, V2Ray VMess and VLESS, WireGuard, SOCKS5, SSH), paste a `vmess://` or `vless://` share link, chain one through another, pick which one is in use.
 - **A live map** of the path your traffic takes. A step is only shown as safe when it has been checked.
 - **Leak tests:** exit address, DNS, IPv6 and a UDP / WebRTC test.
 - **System proxy switch**, route rules, direct rules and open-connection list.
@@ -23,26 +44,11 @@ Written in Python with tkinter. No Python packages to install.
 | Saved keys | encrypted for your Windows account (DPAPI) | protected by file permissions only |
 | TUN mode (captures every program) | needs the separate service, built from `tun/` (not in the download) | no |
 
-## Install
+## Without Clash Verge Rev
 
-1. Get **Python 3.12 or newer** with tkinter.
-   - Windows: [python.org](https://www.python.org/downloads/), with "tcl/tk" ticked.
-   - Debian, Ubuntu, Raspberry Pi OS: `sudo apt install python3 python3-tk`
-2. Get the **mihomo core**: install [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev), or take
-   [mihomo](https://github.com/MetaCubeX/mihomo/releases) and rename it to `mihomo.exe` (Windows) or `mihomo` (Linux).
-3. Unpack the download and run the installer:
-   - Windows: double-click `Install.cmd`
-   - Linux: `sh install.sh`
-4. If you downloaded mihomo yourself, put it in Doxy's folder: `%LOCALAPPDATA%\Programs\Doxy` on Windows,
-   `~/.local/share/doxy` on Linux (and `chmod +x` it).
-
-## First start
-
-1. Open Doxy, go to the Route tab, press **Create my setup**.
-2. Add your server or import a WireGuard `.conf`, pick it as the route, press Apply.
-3. Turn the system proxy on, press **Run full check**.
-
-Until you pick a server the route is DIRECT, which hides nothing.
+Take [mihomo](https://github.com/MetaCubeX/mihomo/releases), rename it to `mihomo.exe` (Windows) or `mihomo` (Linux)
+and put it in Doxy's folder after installing: `%LOCALAPPDATA%\Programs\Doxy` on Windows, `~/.local/share/doxy` on
+Linux (then `chmod +x` it).
 
 ## Limits
 
