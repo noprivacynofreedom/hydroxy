@@ -1,5 +1,6 @@
 """The map follows Doxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
 what its state proves."""
+import sys
 import unittest
 
 from proxy_gui import layouts, exposure
@@ -82,6 +83,7 @@ def with_addresses(state, hops=("PI-WARP",)):
     return addresses.apply(nodes, found), links
 
 
+@unittest.skipUnless(sys.platform == "win32", "TUN mode is Windows only")
 class TunFitsTests(test_map_layout.LayoutTests):
     scenes = {f"tun {state}": (lambda s=state: scene(s)) for state in STATES}
     scenes["tun chain"] = lambda: scene("on", ("PI-DIRECT", "PI-WARP"))

@@ -2,6 +2,7 @@
 import unittest
 
 from proxy_gui import exposure, home, scene, vpn, vpnview
+from proxy_gui.system import OS
 from tests import test_startup
 
 PROXIES = {"ROUTE": {"type": "Selector", "now": "PI-WARP", "all": ["PI-WARP"]}}
@@ -44,7 +45,7 @@ class VpnShapeTests(unittest.TestCase):
         nodes, links = state(pc_path="normal", vpn=True)
         self.assertEqual((nodes["vpn"].kind, nodes["vpn"].title, nodes["vpn"].value), ("vpn", "VPN", "connected"))
         self.assertNotIn(("pc", "net"), links)
-        self.assertEqual(links[("pc", "vpn")].tag, "YOUR PC IS USING THE VPN\nWindows proxy is off")
+        self.assertEqual(links[("pc", "vpn")].tag, f"YOUR PC IS USING THE VPN\n{OS} proxy is off")
         self.assertEqual(links[("vpn", "net")].tag, "VPN TUNNEL\nsites see the VPN's address")
         self.assertEqual({links[("pc", "vpn")].status, links[("vpn", "net")].status}, {"vpn"})   # never "tested" green
 

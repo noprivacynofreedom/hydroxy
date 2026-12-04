@@ -11,6 +11,7 @@ from unittest import mock
 from proxy_gui import procs, shutdown
 from proxy_gui.audit import Listener
 from proxy_gui.config import Config
+from proxy_gui.system import SSH
 from tests import test_startup
 
 
@@ -38,7 +39,7 @@ def answers(task_status="Ready", service="1  STOPPED"):
 
 
 def ssh_on(port):
-    return Listener("TCP", "127.0.0.1", port, 7, "ssh.exe")
+    return Listener("TCP", "127.0.0.1", port, 7, SSH)
 
 
 class FindTests(unittest.TestCase):
