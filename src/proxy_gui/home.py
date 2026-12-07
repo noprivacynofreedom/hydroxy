@@ -14,7 +14,7 @@ from collections import deque
 from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
-from . import advice, autoroute, autoui, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
+from . import advice, allowpc, autoroute, autoui, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -1314,14 +1314,19 @@ class HomeView:
                 self._restore_proxy = True
                 text += f"\nThe {OS} proxy was turned off because TUN covers every program. It comes back when TUN is off."
         elif state in tunservice.PROBLEMS or state == "starting":
-            what = tun["detail"] or tunservice.WORDS[state]
-            answer = messagebox.askyesnocancel("TUN needs attention", f"{tunservice.WORDS[state]}: {what}\n\n"
-                    "Yes: turn TUN off (Windows asks for administrator rights).\nNo: try starting it again.\n"
-                    "Cancel: do nothing." + way_back)
-            if answer is None:
+            choice = allowpc.choose(self.app, tun["route"])     # red warning: what each choice does
+            if choice is None:
                 return
-            target = "off" if answer else "on"
-            done, text = tunservice.stop_elevated(hwnd=self._hwnd()) if answer else tunservice.start()
+            if choice == "allow":
+                target = "off"
+                done, text = allowpc.allow_this_pc_only(self.app.cfg.data_dir, self.app, tun["route"], True,
+                                                        hwnd=self._hwnd())
+            elif choice == "off":
+                target = "off"
+                done, text = tunservice.stop_elevated(hwnd=self._hwnd())
+            else:
+                target = "on"
+                done, text = tunservice.start()
         else:
             if not messagebox.askyesno("Turn TUN off?", "This asks Windows for administrator rights, removes the "
                     "blocking rules and stops the tunnel. Traffic goes back to how it was before." + way_back):

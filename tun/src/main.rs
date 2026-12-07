@@ -4,6 +4,7 @@
 //!   droxy-tun install --owner-sid S --core PATH --settings FILE
 //!   droxy-tun apply --file FILE             check, show the difference, and save new settings
 //!   droxy-tun stop | uninstall | unblock    TUN off | remove everything | remove only the blocking rules
+//!   droxy-tun allow-pc                      allow this PC only: stop the service, remove the blocking rules, keep the settings
 //!   droxy-tun status                        print the snapshot
 //!   droxy-tun hash                          print this program's SHA-256 (no rights needed)
 
@@ -18,7 +19,7 @@ mod wfp;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str).unwrap_or("");
-    let interactive = matches!(command, "install" | "apply" | "stop" | "uninstall" | "unblock");
+    let interactive = matches!(command, "install" | "apply" | "stop" | "uninstall" | "unblock" | "allow-pc");
     let result = match command {
         "service" => service::dispatch(),
         "install" => admin::install(&args[1..]),
@@ -26,10 +27,11 @@ fn main() {
         "stop" => admin::stop(),
         "uninstall" => admin::uninstall(),
         "unblock" => admin::unblock(),
+        "allow-pc" => admin::allow_pc(),
         "status" => admin::status(),
         "hash" => std::env::current_exe().map_err(|e| e.to_string())
             .and_then(|p| common::sha256_file(&p.to_string_lossy())).map(|h| println!("{h}")),
-        _ => Err("usage: droxy-tun service | install | apply | stop | uninstall | unblock | status | hash".into()),
+        _ => Err("usage: droxy-tun service | install | apply | stop | uninstall | unblock | allow-pc | status | hash".into()),
     };
     if let Err(error) = &result { eprintln!("droxy-tun: {error}"); }
     if interactive && std::io::IsTerminal::is_terminal(&std::io::stdin()) { admin::pause(); }

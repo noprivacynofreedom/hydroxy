@@ -75,7 +75,7 @@ node hardening). Below is that blueprint matched to this setup. It is a plan; no
 
 ### Control plane (measure and decide)
 - [Built] **Auto** backup route: fallback between ticked routes, 30 s health check, never DIRECT.
-- [To do] Rolling round-trip time and loss per route (probe every 5 s, shown in the route list).
+- [To do] Round-trip time and loss per route, passive by default (from local counters only). Active probes run only on demand, behind a red warning (design: `superpowers/specs/2026-12-05-live-chain-and-core-lockdown-design.md`, section E). The 5 s auto ping is to be removed.
 - [To do] Switch on speed only with damping: another route must be more than 15 ms better for 30 s. Never switch to a
   route with a worse safety rating just because it is faster.
 - [Not planned] BIRD/FRR BGP, BFD, eBPF/XDP: they choose between several of your own relay paths. Today there is one
@@ -115,5 +115,4 @@ Obfuscation beyond Shadowsocks waits until something is actually blocked.
    redirects; the owner ran it on 4 December (checked: off). The Pi reports under-voltage (power supply). Its own DNS
    (Pi-hole to unbound) looks up from the home address.
 3. Packet size: home line 1500, Oracle to Mullvad server 1500, inside Mullvad 1280, PC to Pi 1280. No change needed.
-4. Delay and loss per route: **built** (auto ping every 5 s; the route list shows the middle delay and share lost).
-   WireGuard routes and DIRECT are only probed while in use. Speed-based switching: not built.
+4. Delay and loss per route: **built as an auto ping every 5 s. Conflicts with the 2026-12-07 decision: passive by default.** The 5 s auto ping is to be removed; probes become on-demand with red warnings (design, section E). Speed-based switching: not built.

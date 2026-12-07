@@ -143,6 +143,35 @@ pub fn stop() -> Result<(), String> {
     Ok(())
 }
 
+/// Process id of the service, from `sc queryex`. None when it has no process (stopped).
+fn service_pid() -> Option<u32> {
+    let out = std::process::Command::new("sc.exe").args(["queryex", SERVICE_NAME]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().find_map(|line| {
+        let line = line.trim();
+        line.strip_prefix("PID").and_then(|rest| rest.split(':').nth(1)).and_then(|v| v.trim().parse::<u32>().ok())
+    }).filter(|pid| *pid != 0)
+}
+
+/// Allow this PC only: Doxy's blocking rules are removed and the tunnel settings are kept. The service is stopped
+/// first, and if it does not stop in time its process is ended, because a running service puts the rules back
+/// within 5 seconds (runner.rs). Needs the administrator prompt.
+pub fn allow_pc() -> Result<(), String> {
+    need_admin()?;
+    if let Err(error) = control_stop() {
+        println!("the service did not stop cleanly ({error}); ending its process");
+        if let Some(pid) = service_pid() {
+            let pid_text = pid.to_string();
+            let done = std::process::Command::new("taskkill").args(["/F", "/PID", pid_text.as_str()]).status()
+                .map_err(|e| format!("taskkill: {e}"))?;
+            if !done.success() { return Err(format!("could not end the service process {pid}; blocking is still on")); }
+        }
+    }
+    let engine = wfp::Engine::open(false)?;
+    println!("removed {} filters", wfp::clear(&engine)?);
+    println!("Doxy's blocking rules are removed. This PC can reach the internet directly. TUN stays installed.");
+    Ok(())
+}
+
 pub fn uninstall() -> Result<(), String> {
     need_admin()?;
     println!("This stops TUN, removes the service, Droxy's blocking rules and {INSTALL_DIR} and {DATA_DIR}.");
