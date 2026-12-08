@@ -2,8 +2,8 @@ import unittest
 
 from proxy_gui import chainproof
 
-ORACLE = "137.23.3.135"
-HOME = "118.148.172.191"
+ORACLE = "198.51.100.7"
+HOME = "192.0.2.44"
 
 
 class OracleStepTests(unittest.TestCase):

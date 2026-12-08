@@ -15,6 +15,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo."; exit 1; }
+# This script rewrites the whole firewall and the relay key. Run again over the Mullvad stage, it removes the kill switch.
+if [ -e /etc/systemd/system/doxy-mv-fw.service ]; then
+  echo "The Mullvad exit is set up on this server. Running this again would remove its kill switch. Nothing was changed."
+  echo "To start over: sudo bash mullvad-exit.sh --remove, then run this again, then mullvad-exit.sh again."
+  exit 1
+fi
 [[ "$HOME_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || { echo "Give your home public IP: --home-ip A.B.C.D (find it at https://ifconfig.me from the PC)"; exit 1; }
 [ -n "$SS_PORT" ] || SS_PORT=$(shuf -i 20000-60000 -n 1)
 ADMIN=${SUDO_USER:-ubuntu}

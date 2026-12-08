@@ -242,14 +242,18 @@ def put_hop(data: dict, plain: dict, old_name: str = "", seal=None) -> dict:
     return validate(out)
 
 
+def _keep_the_route(data: dict, name: str) -> None:
+    if data["active"] == name:     # without this, traffic would quietly move to another route
+        raise ValueError(f"{name} is the route in use. Pick another route first.")
+
+
 def remove_hop(data: dict, name: str) -> dict:
+    _keep_the_route(data, name)
     used = _dependents(data, name)
     if used:
         raise ValueError(f"{', '.join(used)} chains through {name}. Change its detour first.")
     out = copy.deepcopy(data)
     out["hops"] = [h for h in out["hops"] if h["name"] != name]
-    if out["active"] == name:
-        out["active"] = ""
     for preset in out["presets"]:
         preset["enabled"] = [n for n in preset["enabled"] if n != name]
         if preset["active"] == name:
@@ -268,6 +272,7 @@ def move_hop(data: dict, name: str, step: int) -> dict:
 
 def set_enabled(data: dict, name: str, on: bool) -> dict:
     if not on:
+        _keep_the_route(data, name)
         used = _dependents(data, name, enabled_only=True)
         if used:
             raise ValueError(f"{', '.join(used)} chains through {name}. Turn that off first.")

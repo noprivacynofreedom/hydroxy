@@ -251,8 +251,9 @@ class PresetTests(unittest.TestCase):
     def test_save_current_then_apply_restores_switches_and_route(self):
         data = hops.set_active(self.data, "Mullvad")
         data = hops.save_preset(data, "Full chain")
+        data = hops.set_active(data, "Pi")
         data = hops.set_enabled(hops.set_enabled(data, "Mullvad", False), "Oracle", False)
-        data = hops.apply_preset(hops.set_active(data, "Pi"), "Full chain")
+        data = hops.apply_preset(data, "Full chain")
         self.assertEqual([h["enabled"] for h in data["hops"]], [True, True, True])
         self.assertEqual(data["active"], "Mullvad")
 

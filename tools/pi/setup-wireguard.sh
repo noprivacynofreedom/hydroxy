@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Doxy: WireGuard server on the Raspberry Pi (PC -> Pi, UDP + DNS inside one encrypted tunnel).
-#   sudo bash setup-wireguard.sh                     set up (safe to run twice; keys are kept)
+#   sudo bash setup-wireguard.sh                     set up (keys are kept; refuses once the Oracle relay is set up)
 #   sudo bash setup-wireguard.sh --upstream IFACE    force the interface traffic leaves through
 #   sudo bash setup-wireguard.sh --remove            take everything back out
 # Needs: Raspberry Pi OS / Debian / Ubuntu, python3, internet for apt. Touches nothing outside the files named below.
@@ -36,6 +36,13 @@ if [ "$MODE" = remove ]; then
   command -v ufw >/dev/null && ufw delete allow "$PORT"/udp >/dev/null 2>&1 || true
   echo "Removed. (Packages left installed; 'sudo apt remove wireguard' if you want them gone.)"
   exit 0
+fi
+
+# Run again over the relay stage, this would point the firewall back at the home line.
+if [ -e /etc/systemd/system/doxy-sslocal.service ]; then
+  echo "The relay to Oracle is set up on this Pi. Running this again would send traffic out your home line. Nothing was changed."
+  echo "To start over: sudo bash setup-ss-exit.sh --remove, then run this again, then setup-ss-exit.sh again."
+  exit 1
 fi
 
 DEFAULT_IF=$(ip -4 route show default | awk '{print $5; exit}')

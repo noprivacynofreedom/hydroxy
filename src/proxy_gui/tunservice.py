@@ -109,9 +109,19 @@ def stop_elevated(shell=None, hwnd=None) -> tuple[bool, str]:
     return False, "Windows did not open the administrator prompt."
 
 
+def knows_allow_pc(exe: Path | None = None) -> bool:
+    """An older service prints its usage line and closes, which would leave the PC blocked."""
+    try:
+        return b"allow-pc" in (exe or EXE).read_bytes()
+    except OSError:
+        return False
+
+
 def allow_pc_elevated(shell=None, hwnd=None) -> tuple[bool, str]:
     """Allow this PC only: the installed program stops the service and removes Doxy's blocking rules, through the
     Windows administrator prompt. The tunnel settings are kept. Nothing else is run."""
+    if not knows_allow_pc():
+        return stop_elevated(shell, hwnd)
     shell = shell or ctypes.windll.shell32.ShellExecuteW
     _foreground(hwnd)
     result = shell(hwnd, "runas", str(EXE), "allow-pc", None, 1)
