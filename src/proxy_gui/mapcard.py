@@ -28,12 +28,22 @@ def side(link) -> str:
     return f"{words}" + (f" ({tag})" if tag else "")
 
 
-def seal(node, inbound, outbound) -> tuple[str, str]:
-    """("ok" | "warn" | "bad", words) for whether this step keeps the traffic sealed."""
+def seal(node, inbound, outbound, exit_step: bool = False) -> tuple[str, str]:
+    """("ok" | "warn" | "bad", words) for whether this step keeps the traffic sealed.
+    exit_step: the way out of this step goes to the internet. Every chain ends in plain internet somewhere, so an
+    open link there is the normal exit, not a hole."""
     if node.kind == "net":
         return "warn", "exit: past here only the site's own HTTPS protects you"
     if node.kind in ("pc", "core"):
         return "ok", "your own computer"
+    if exit_step:
+        if inbound is not None and inbound.lock in ("open", "plain"):
+            return "bad", "HOLE: traffic arrives here readable"
+        if inbound is not None and inbound.lock == "locked":
+            if node.kind == "hop":
+                return "warn", "sealed to here. This is the exit: this server sees which sites you visit"
+            return "ok", "sealed all the way to here. This is the exit: sites see this server, not you"
+        return "warn", "this is the exit, but the way in is not proven"
     locks = [link.lock for link in (inbound, outbound) if link is not None]
     if "plain" in locks:
         return "bad", "HOLE: unencrypted traffic passes this step"
@@ -56,7 +66,9 @@ def rows(key: str, nodes: list, links: list) -> tuple[str, str, list[tuple[str, 
         return (main or found or [None])[0]
     inbound = pick([k for k in links if k.b == key])
     outbound = pick([k for k in links if k.a == key])
-    level, sealed = seal(node, inbound, outbound)
+    kinds = {n.key: n.kind for n in nodes}
+    exit_step = outbound is not None and kinds.get(outbound.b) == "net"
+    level, sealed = seal(node, inbound, outbound, exit_step)
     index = [n.key for n in nodes].index(key) + 1
     header = f"{index:02d} // {'LEAK' if level == 'bad' else 'HEALTH'}"
     traffic = "-"
@@ -66,7 +78,8 @@ def rows(key: str, nodes: list, links: list) -> tuple[str, str, list[tuple[str, 
         ("role", ROLE.get(node.kind, node.kind), False, ""),
         ("e2e", sealed, False, level),
         ("entry", side(inbound), False, "bad" if inbound and inbound.lock in ("open", "plain") else ""),
-        ("exit", side(outbound), False, "bad" if outbound and outbound.lock in ("open", "plain") else ""),
+        ("exit", side(outbound) + (" = the normal exit to the internet" if exit_step else ""), False,
+         "bad" if outbound and outbound.lock in ("open", "plain") and not exit_step else ""),
         ("status", node.status, False, "bad" if node.status == "bad" else ""),
         ("traffic", traffic, False, ""),
         ("name", node.title, node.kind in ("hop", "vpn"), ""),
@@ -168,6 +181,8 @@ def sealed_chain(nodes: list, links: list) -> bool:
     route = [k for k in links if k.lane == "proxy" and k.status != "off"]
     if len(route) < 2 or any(k.status == "bad" for k in route):
         return False
-    if any(k.lock not in ("locked", "local") for k in route):
+    net = {n.key for n in nodes if n.kind == "net"}
+    # the last link out to the internet is plain by nature (every chain ends there); only the steps before it count
+    if any(k.lock not in ("locked", "local") for k in route if k.b not in net):
         return False
     return not leak_nodes(nodes, links)

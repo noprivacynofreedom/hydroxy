@@ -21,13 +21,24 @@ class CardTests(unittest.TestCase):
         self.assertIn("opens one layer", dict((r[0], r[1]) for r in rows)["e2e"])
 
     def test_open_or_plain_side_is_a_hole(self):
-        _, level, rows = mapcard.rows("hop1", NODES, links())
+        _, level, rows = mapcard.rows("hop0", NODES, links(second="open"))
         self.assertEqual(level, "bad")
         values = dict((r[0], r[1]) for r in rows)
         self.assertIn("HOLE", values["e2e"])
         self.assertIn("CAN BE SEEN", values["exit"])
-        _, level, rows = mapcard.rows("hop1", NODES, links(third="plain"))
+        _, level, rows = mapcard.rows("hop0", NODES, links(second="plain"))
         self.assertIn("unencrypted", dict((r[0], r[1]) for r in rows)["e2e"])
+
+    def test_the_exit_to_the_internet_is_not_a_leak(self):
+        vpn_nodes = NODES[:2] + [Node("hop1", "vpn", "VPN", "", "ok")] + NODES[3:]
+        _, level, rows = mapcard.rows("hop1", vpn_nodes, links())
+        self.assertEqual(level, "ok")
+        self.assertIn("normal exit", dict((r[0], r[1]) for r in rows)["exit"])
+        self.assertEqual(mapcard.leak_nodes(vpn_nodes, links()), [])
+        _, level, _ = mapcard.rows("hop1", NODES, links())      # a proxy exit sees the sites: a warning, not a leak
+        self.assertEqual(level, "warn")
+        _, level, _ = mapcard.rows("hop1", vpn_nodes, links(second="open"))   # readable on the way in: a hole
+        self.assertEqual(level, "bad")
 
     def test_server_names_and_values_are_hidden_until_revealed(self):
         _, _, rows = mapcard.rows("hop0", NODES, links())
@@ -39,7 +50,8 @@ class CardTests(unittest.TestCase):
         self.assertFalse(entry[2])          # how it is protected is never hidden
 
     def test_locked_down_only_when_every_step_is_encrypted(self):
-        self.assertFalse(mapcard.sealed_chain(NODES, links()))
+        self.assertFalse(mapcard.sealed_chain(NODES, links(second="open")))
+        self.assertTrue(mapcard.sealed_chain(NODES, links()))       # the plain last link out to the internet is normal
         self.assertTrue(mapcard.sealed_chain(NODES, links(third="locked")))
         self.assertFalse(mapcard.sealed_chain(NODES, links(second="unknown", third="locked")))
 
