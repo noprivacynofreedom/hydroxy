@@ -21,7 +21,6 @@ DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
 GRID = "#292929"
 BIG = ("Segoe UI Semibold", 17)
-HERO = ("Segoe UI Semibold", 14)
 SLOW_MS = 800
 AUTO_PING_S = 5
 
@@ -193,7 +192,6 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
 
 
 ACTIVITY_ROWS = 4
-DIRECT_STAYS_S = 6   # the straight-out line stays this long after use, so it does not blink
 
 
 class HomeView:
@@ -551,14 +549,6 @@ class HomeView:
         self._busy_text("Sending a UDP request the way a browser's WebRTC does...")
         self.app._run("hoptest-udp", lambda: [hoptest.udp_leak(exit_ip)],
                       lambda r: self._show_results("UDP / WebRTC", r))
-
-    def _pick_view(self, key: str):
-        self.app.map_view = key
-        self.app.render()
-
-    def _now_layout(self) -> str:
-        vpn = self.app.data.get("mullvad") == "connected"
-        return layouts.current(self._proxy_is_ours(), vpn, getattr(self, "_tun", {}).get("state", ""))
 
     def _draw_key(self, c):
         """The legend is drawn with the same marks the map uses."""
@@ -1736,30 +1726,6 @@ class HomeView:
         self.chain_steps.configure(text=steps)
         self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"
                                  else "Start the core to bring the map to life.")
-
-    def _pc_path(self, running: bool) -> str:
-        """Where Windows is really sending this PC's apps, from the proxy setting as last read."""
-        enabled, _ = self.app.proxy_state
-        if self._proxy_is_ours():
-            return "droxy" if running else "broken"
-        if enabled:
-            return "other"
-        return "normal"
-
-    def _tunnel_down(self) -> bool:
-        """True only when the route's first step is one of the SSH tunnel's ports and ssh.exe, as last
-        checked, is not listening on it."""
-        hops = self._hops()
-        ports = self.app.data.get("ssh_ports")
-        if not hops or ports is None:
-            return False
-        known = {"PI-DIRECT": self.app.cfg.socks_port, "PI-WARP": self.app.cfg.warp_forward_port}
-        host, port = ("127.0.0.1", known[hops[0]]) if hops[0] in known else ("", 0)
-        for server in (self._saved_setup() or {}).get("servers", []):
-            if server["name"] == hops[0]:
-                host, port = server["server"], server["port"]
-        return host == "127.0.0.1" and port in (self.app.cfg.socks_port, self.app.cfg.warp_forward_port) \
-            and port not in ports
 
     def _route_vpn(self) -> list:
         """The route's own VPN stops (entry and exit) from the hop list. Locations stay hidden until the eye is clicked."""

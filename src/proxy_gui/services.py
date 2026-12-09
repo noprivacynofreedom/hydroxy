@@ -15,7 +15,7 @@ from typing import Callable
 
 from . import history, killswitch
 from .checks import (
-    CheckResult, ProbeError, check_clash_core, check_clash_port, check_clash_service,
+    CheckResult, ProbeError, check_clash_core, check_clash_port,
     check_ssh_tunnel, check_system_proxy, check_warp_route, default_trace_fetcher,
 )
 from . import chainproof
@@ -50,11 +50,8 @@ class NetFns:
 def local_checks(cfg: Config, facts) -> list[CheckResult]:
     """Checks that read this PC only. WARP is network, so it is listed as not checked."""
     results = [check_ssh_tunnel(cfg, facts)] if cfg.has_pi else []
-    service = check_clash_service(cfg, facts)
     results += [
         check_clash_port(cfg, facts),
-        # Doxy runs its own core, so a PC without the Clash Verge service has nothing to fix.
-        *([] if service.detail == "service not installed" else [service]),
         check_clash_core(cfg, facts),
         check_system_proxy(cfg, facts),
     ]

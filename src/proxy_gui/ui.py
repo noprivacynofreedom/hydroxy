@@ -51,21 +51,6 @@ def _picture(width: int, height: int, colour_at) -> tk.PhotoImage:
     return image
 
 
-def _pill(w: int, h: int, on: bool, colour: str, knob: str, bg: str) -> tk.PhotoImage:
-    """A smooth on/off switch drawn pixel by pixel with soft edges, at the size the screen needs."""
-    r, gap = h / 2, max(2.0, h * 0.125)
-    kr = r - gap
-    kx = w - r if on else r
-
-    def at(x: float, y: float) -> str:
-        dx = max(r - x, 0.0, x - (w - r))
-        body = _edge(math.hypot(dx, y - r) - r)
-        out = _mix(colour, bg, body)
-        k = _edge(math.hypot(x - kx, y - r) - kr)
-        return _mix(knob, out, k) if k else out
-    return _picture(w, h, at)
-
-
 def _ring(size: int, start: int, colour: str, bg: str) -> tk.PhotoImage:
     """Two soft arcs turning round: the 'working on it' circle."""
     c, r, thick = size / 2, size / 2 - size * 0.12, max(2.0, size * 0.14)
