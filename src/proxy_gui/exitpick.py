@@ -29,6 +29,7 @@ trap '' HUP
 KEY=$1 IP=$2 PORT=$3
 CONF=${DOXY_ROOT:-}/etc/wireguard/mullvad.conf
 [ -f "$CONF" ] || { echo "No Mullvad setup here. Run mullvad-exit.sh first."; exit 1; }
+[ "$(cat ${DOXY_ROOT:-}/etc/doxy-chain-mode 2>/dev/null)" = nested ] && { echo "Nested chain mode is on: the exit is the Pi's Mullvad server. Switch Chain mode to separate first."; exit 1; }
 # the kill switch file the boot service loads
 NFT=${DOXY_ROOT:-}$(sed -n 's/^ExecStart=.*nft -f //p' ${DOXY_ROOT:-}/etc/systemd/system/doxy-mv-fw.service | head -n 1)
 [ -f "$NFT" ] || { echo "Could not find the kill switch file. Nothing changed."; exit 1; }

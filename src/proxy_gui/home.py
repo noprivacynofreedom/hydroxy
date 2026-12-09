@@ -14,7 +14,7 @@ from collections import deque
 from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
-from . import advice, allowpc, autoroute, autoui, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
+from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -945,6 +945,7 @@ class HomeView:
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
         if any(h.get("protocol") == "shadowsocks" for h in self._saved_hops().get("hops", [])):   # a relay to point
             button(head, "Relay exit", lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
+            button(head, "Chain mode", lambda: chainmode.open_window(self.app)).pack(side="right", padx=(0, 8))
         self.auto_note = label(card, "", MUTED, SMALL)
         self.auto_note.pack(anchor="w", pady=(4, 0))
         self.route_rows = tk.Frame(card, bg=CARD)
