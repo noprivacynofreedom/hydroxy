@@ -3,7 +3,7 @@ import math
 import tkinter as tk
 
 BG = "#0D0D0D"
-CARD = "#121212"
+CARD = "#141118"     # Nyx card body
 HOVER = "#1A1A1A"
 FG = "#EEEEEE"
 MUTED = "#AAAAAA"
@@ -18,10 +18,26 @@ TITLE = ("Segoe UI Semibold", 15)
 WARN = "#E0A552"
 LINE = "#292929"
 STAGE = "#07070B"
+# Nyx HUD card look (square card, header strip "NN // NAME" with a badge, purple outline)
+NYX_BODY = "#141118"
+NYX_HEAD = "#181220"
+NYX_LINE = "#3A1F4F"
+NYX_ACCENT = "#A855F7"
+MONO = ("Consolas", 10)
+MONO_BOLD = ("Consolas", 10, "bold")
 
 
 def label(parent, text="", fg=FG, font=FONT, bg=CARD, **kw):
     return tk.Label(parent, text=text, fg=fg, bg=bg, font=font, anchor="w", justify="left", **kw)
+
+
+def card_title(parent, title: str, badge: str = "", bg=CARD):
+    """The Nyx card name: "NN // NAME" in mono, and an optional [BADGE] (for example LIVE)."""
+    row = tk.Frame(parent, bg=bg)
+    tk.Label(row, text=title, fg=NYX_ACCENT, bg=bg, font=MONO_BOLD).pack(side="left")
+    if badge:
+        tk.Label(row, text=f"[{badge}]", fg=OK if badge == "LIVE" else MUTED, bg=bg, font=MONO).pack(side="left", padx=(8, 0))
+    return row
 
 
 def button(parent, text, command, primary=False, bg=None):

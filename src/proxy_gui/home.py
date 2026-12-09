@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
 from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, mapcard, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MUTED, OK, SMALL, WAIT, WARN, Switch, button, card_title, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
@@ -205,7 +205,8 @@ class HomeView:
         self._failed: dict = {}       # switch name -> (words, until, target): a change that did not arrive
         self._restore_vpn = False     # TUN disconnected the VPN, so TUN off connects it again
         self._droxy_seen = float("-inf")
-        self._routes(app.inner)           # the proxy in use comes first
+        self._status_core(app.inner)      # the 3 answers: am I safe, where do I come out, what next
+        self._routes(app.inner)           # the proxy in use comes next
         self._path()
         left, right = self._columns()
         self._traffic(left)
@@ -214,6 +215,55 @@ class HomeView:
         self._ip(right)
         self._exposure()
         self.refresh()
+
+    # ----- 00 // STATUS_CORE: the first thing to read -----
+    def _status_core(self, parent):
+        card = self.app._card(parent)
+        head = tk.Frame(card, bg=CARD)
+        head.pack(fill="x")
+        card_title(head, "00 // STATUS_CORE", "LIVE").pack(side="left")
+        rows = tk.Frame(card, bg=CARD)
+        rows.pack(fill="x", pady=(8, 0))
+        self.core_rows = {}
+        for key, name in (("safe", "Safe end to end?"), ("exit", "Comes out at"), ("next", "Do next")):
+            line = tk.Frame(rows, bg=CARD)
+            line.pack(fill="x", pady=2)
+            tk.Label(line, text="> ", fg=OK, bg=CARD, font=MONO).pack(side="left")
+            label(line, name, MUTED, SMALL, width=16).pack(side="left")
+            value = label(line, "-", FG, BOLD, wraplength=900)
+            value.pack(side="left", fill="x")
+            self.core_rows[key] = (line, value)
+        self.next_btn = button(self.core_rows["next"][0], "", lambda: None, primary=True)
+        self._status_core_refresh()
+
+    def _status_core_refresh(self):
+        """Real data only: until the live chain has reported, the answer is "not known yet", never "safe"."""
+        if not hasattr(self, "core_rows"):
+            return
+        # Only a chain check that is already running is read: opening the Overview starts no connection.
+        mon = getattr(self.app, "_live_chain_monitor", None)
+        if mon is None:
+            level, text = "warn", "not known yet: the chain has not been checked since Doxy started"
+        else:
+            level, text = livechain.verdict(mon)
+        colour = {"ok": OK, "warn": WARN, "bad": BAD}[level]
+        self.core_rows["safe"][1].configure(text=text, fg=colour)
+        self.core_rows["exit"][1].configure(text=chainmode.exit_label(self.app.cfg).replace("ROUTE EXIT : ", ""))
+        if mon is None:
+            words, action = "Check the chain now", self._start_chain_check
+        elif mon.tunnel != "on":
+            words, action = "Turn the Pi tunnel on", self.toggle_pi
+        elif mon is not None and mon.mode == "separate":
+            words, action = "Switch to Nested (Chain mode)", lambda: chainmode.open_window(self.app)
+        else:
+            words, action = "Run full check", self.app.run_full_check
+        self.core_rows["next"][1].configure(text="")
+        self.next_btn.configure(text=words, command=action)
+        self.next_btn.pack(side="left")
+
+    def _start_chain_check(self):
+        livechain.shared_monitor(self.app)     # the same read-only check the Live chain view uses
+        self.app.after(1500, self._status_core_refresh)
 
     # ----- layout -----
     def _columns(self):
@@ -234,7 +284,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Delay over time", FG, BOLD).pack(side="left")
+        card_title(head, "04 // DELAY", "").pack(side="left")
         self.auto_btn = Switch(head, self.toggle_auto_ping, label_w=210)
         self.auto_btn.pack(side="right")
         label(card, "One bar per ping (new connection and first reply). Taller is slower; ✕ is a failure.",
@@ -295,7 +345,7 @@ class HomeView:
         card = self.app._card()
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Live map", FG, BOLD).pack(side="left")
+        card_title(head, "02 // CHAIN_MAP", "LIVE").pack(side="left")
         self.motion_btn = Switch(head, self.toggle_motion, label_w=130)
         self.motion_btn.pack(side="right")
         self.grey_sw = Switch(head, self.toggle_grey, label_w=170)
@@ -612,7 +662,7 @@ class HomeView:
 
     def _exposure(self):
         card = self.app._card()
-        label(card, "Who can see what", FG, BOLD).pack(anchor="w")
+        card_title(card, "07 // WHO_CAN_SEE").pack(anchor="w")
         label(card, "For traffic going through Doxy on this route. ✓ hidden   ▲ can see   ✕ can read   ? not proven",
               MUTED, SMALL).pack(anchor="w", pady=(2, 6))
         self.grid_canvas = tk.Canvas(card, height=30, bg=CARD, highlightthickness=0)
@@ -909,7 +959,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Live traffic", FG, BOLD).pack(side="left")
+        card_title(head, "03 // LIVE_TRAFFIC", "LIVE").pack(side="left")
         self.pulse = label(head, "", MUTED, SMALL)
         self.pulse.pack(side="right")
         tiles = tk.Frame(card, bg=CARD)
@@ -939,7 +989,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Current proxy", FG, BOLD).pack(side="left")
+        card_title(head, "01 // CURRENT_PROXY", "").pack(side="left")
         button(head, "Ping all", self.ping_all).pack(side="right")
         button(head, "Compare (5 pings each)", self.compare_all).pack(side="right", padx=(8, 0))
         button(head, "Measure delay", self.measure_delay, primary=True).pack(side="right", padx=(8, 0))
@@ -967,7 +1017,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "Website tests (through Doxy's port)", FG, BOLD).pack(side="left")
+        card_title(head, "05 // SITE_CHECKS", "").pack(side="left")
         button(head, "Test all", self.test_sites).pack(side="right")
         grid = tk.Frame(card, bg=CARD)
         grid.pack(fill="x", pady=(6, 0))
@@ -992,7 +1042,7 @@ class HomeView:
         card = self.app._card(parent)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        label(head, "IP information", FG, BOLD).pack(side="left")
+        card_title(head, "06 // IP_INFO", "").pack(side="left")
         button(head, "Check", self.check_ip).pack(side="right")
         self.reveal_btn = button(head, "Reveal", self.toggle_ip)
         self.reveal_btn.pack(side="right", padx=8)
@@ -1432,6 +1482,7 @@ class HomeView:
         app, live = self.app, self.app.live
         running = app.core.running
         app.update_header()
+        self._status_core_refresh()
         tun = self._tun = tunservice.read()
         self._drive("strict", self.strict_sw, "on" if self._is_strict() else "off")
         if self._strict_test and tun["state"] == "on":       # strict is up: prove it, once
