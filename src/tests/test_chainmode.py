@@ -32,6 +32,21 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             chainmode.remote(chainmode.PI_SCRIPT, "nested; reboot")
 
+    def test_route_exit_label_follows_the_mode(self):
+        class Cfg:
+            data_dir = tempfile.mkdtemp()
+        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : Mullvad via Oracle")
+        chainmode.save_settings(Cfg, {"mode": "nested"})
+        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : Mullvad via the Pi (nested)")
+        shutil.rmtree(Cfg.data_dir)
+
+    def test_separate_warns_that_oracle_sees_sites_and_nested_does_not(self):
+        sep = " ".join(t for t, level in chainmode.chain_text("separate") if level == "warn")
+        nest = dict((t.split(":")[0], level) for t, level in chainmode.chain_text("nested"))
+        self.assertIn("Oracle: SEES YOUR SITES", sep)
+        self.assertEqual(nest["Oracle"], "ok")
+        self.assertTrue(any("kill switch" in t for t, _ in chainmode.chain_text("nested")))
+
     def test_relay_ip_is_kept_for_the_leak_test(self):
         self.assertEqual(chainmode.plan("separate", "a@b", "ubuntu@203.0.113.5", None)["relay_ip"], "203.0.113.5")
 

@@ -150,7 +150,7 @@ def open_window(app) -> None:
         hop_data = None
 
     window = tk.Toplevel(app)
-    window.title("Relay exit")
+    window.title("Route exit")
     window.configure(bg=BG, padx=16, pady=14)
     window.transient(app)
     label(window, "Pick where your full chain comes out.", FG, BOLD, bg=BG).pack(anchor="w")
@@ -164,6 +164,9 @@ def open_window(app) -> None:
     login.insert(0, load_target(app.cfg, hop_data))
     login.pack(side="left", padx=10, ipady=3)
 
+    label(window, "Sites see this Mullvad server's address, not yours or Oracle's. In separate chain mode Oracle\n"
+                  "still sees your sites before they enter Mullvad: use Chain mode > Nested to stop that.",
+          WARN, SMALL, bg=BG).pack(anchor="w", pady=(0, 8))
     picked = tk.StringVar(window, value="none")   # "" would draw every dot as half chosen
     for server in found:
         tk.Radiobutton(window, text=server["name"], value=server["name"], variable=picked, bg=BG, fg=FG,

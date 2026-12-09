@@ -7,7 +7,7 @@ Nested: the Pi runs its own Mullvad WireGuard tunnel (mv0) and sends those packe
 Oracle. Oracle only forwards Mullvad ciphertext to one Mullvad server and drops everything else, so it cannot see the
 sites. The PC's DNS is forced to Mullvad's DNS inside mv0. If mv0 or the relay stops, the PC's traffic is blocked.
 
-The work runs on the Pi and the relay over SSH, in a console window where you type the sudo passwords, like Relay exit.
+The work runs on the Pi and the relay over SSH, in a console window where you type the sudo passwords, like Route exit.
 The scripts below are the only source; they are sent base64-encoded, so no value can carry another command.
 """
 from __future__ import annotations
@@ -400,6 +400,43 @@ def save_settings(cfg, data: dict) -> None:
     path.write_text(json.dumps(data) + "\n", encoding="utf-8")
 
 
+# Who can see what, per mode. Each hop: (name, what it sees, "ok" = sees no sites | "warn" = sees sites or your IP).
+CHAIN = {
+    "separate": [
+        ("This PC > Pi", "WireGuard on your LAN: encrypted. Only if the Pi tunnel is on; other Doxy routes may not be.", "ok"),
+        ("Pi", "your home IP, timing, size. Shadowsocks is added here.", "ok"),
+        ("Oracle", "SEES YOUR SITES: it opens the Shadowsocks layer before its own Mullvad tunnel. Also your home IP.", "warn"),
+        ("Mullvad exit", "sites and content, but only Oracle's address, not yours.", "warn"),
+    ],
+    "nested": [
+        ("This PC > Pi", "WireGuard on your LAN: encrypted. Only if the Pi tunnel is on; other Doxy routes may not be.", "ok"),
+        ("Pi", "your home IP, timing, size, and that you use Mullvad. Not your sites.", "ok"),
+        ("Oracle", "your home IP, timing, size, which Mullvad server. Not your sites: Mullvad ciphertext only.", "ok"),
+        ("Mullvad exit", "sites and content, but only Oracle's address, not yours.", "warn"),
+    ],
+}
+WARNINGS = {
+    "separate": ["If Oracle is hacked or logs, your browsing is exposed. Pick Nested to close this.",
+                 "Oracle's DNS settings decide where your lookups go."],
+    "nested": ["Nested has a kill switch: if Mullvad on the Pi or the relay drops, you have no internet (no leak).",
+               "Routes in Doxy that go to Oracle directly (not through the Pi tunnel) stop working in this mode."],
+}
+COMMON = ["If the Pi tunnel is off, this chain does not protect this PC at all: check the switch.",
+          "HTTPS still hides page content from every hop except the site. Plain HTTP is readable at the exit."]
+
+
+def chain_text(mode: str) -> list[tuple[str, str]]:
+    """Lines for the window: (text, "ok" | "warn")."""
+    lines = [(f"{name}: {sees}", level) for name, sees, level in CHAIN[mode]]
+    return lines + [("! " + w, "warn") for w in WARNINGS[mode] + COMMON]
+
+
+def exit_label(cfg) -> str:
+    """The Route exit button text: where the chain comes out, by the last mode set from this PC."""
+    where = "Mullvad via the Pi (nested)" if load_settings(cfg).get("mode") == "nested" else "Mullvad via Oracle"
+    return f"ROUTE EXIT : {where}"
+
+
 def run_in_console(steps: dict) -> None:
     python = Path(sys.executable).with_name("python.exe")
     argv = [str(python if python.exists() else sys.executable), "-I", "-c", RUNNER, json.dumps(steps)]
@@ -446,6 +483,19 @@ def open_window(app) -> None:
     for value in MODES:
         tk.Radiobutton(window, text=texts[value], value=value, variable=picked, bg=BG, fg=FG, justify="left",
                        selectcolor=HOVER, activebackground=BG, activeforeground=ACCENT, anchor="w").pack(fill="x", pady=2)
+
+    label(window, "Who can see what", FG, BOLD, bg=BG).pack(anchor="w", pady=(8, 0))
+    board = tk.Frame(window, bg=CARD, padx=8, pady=6)
+    board.pack(fill="x", pady=(2, 0))
+
+    def draw(*_):
+        for child in board.winfo_children():
+            child.destroy()
+        for text, level in chain_text(picked.get()):
+            label(board, text, WARN if level == "warn" else MUTED, SMALL, bg=CARD, justify="left",
+                  wraplength=560, anchor="w").pack(fill="x", anchor="w")
+    picked.trace_add("write", draw)
+    draw()
 
     fields = {}
     for key, title, value in (("pi", "Pi login", pi_default), ("relay", "Relay login", relay_default)):

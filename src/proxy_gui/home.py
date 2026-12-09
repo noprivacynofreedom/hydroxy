@@ -944,7 +944,7 @@ class HomeView:
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
         if any(h.get("protocol") == "shadowsocks" for h in self._saved_hops().get("hops", [])):   # a relay to point
-            button(head, "Relay exit", lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
+            button(head, chainmode.exit_label(self.app.cfg), lambda: exitpick.open_window(self.app)).pack(side="right", padx=(0, 8))
             button(head, "Chain mode", lambda: chainmode.open_window(self.app)).pack(side="right", padx=(0, 8))
         self.auto_note = label(card, "", MUTED, SMALL)
         self.auto_note.pack(anchor="w", pady=(4, 0))
