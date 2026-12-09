@@ -204,6 +204,8 @@ MODE_FILE=$R/etc/doxy-chain-mode
 SEP_NFT=$R$(sed -n 's/^ExecStart=.*nft -f //p' "$R/etc/systemd/system/doxy-mv-fw.service" 2>/dev/null | head -n 1)
 
 mode() { cat "$MODE_FILE" 2>/dev/null || echo separate; }
+# the relay link in use (Shadowsocks or VLESS + Reality, see linktype.py); both run as the user ss on the same port
+relay() { if [ "$(cat "$R/etc/doxy-link" 2>/dev/null)" = vless ]; then echo doxy-xray; else echo doxy-ss; fi; }
 
 case "${1:-}" in
 nested)
@@ -245,8 +247,8 @@ PY
   chown root:ss "$SS"; chmod 640 "$SS"
   echo nested > "$MODE_FILE"
   systemctl daemon-reload
-  systemctl restart doxy-ss
-  echo -n "Relay: nested mode on. relay service: "; systemctl is-active doxy-ss
+  systemctl restart "$(relay)"
+  echo -n "Relay: nested mode on. relay service: "; systemctl is-active "$(relay)"
   ;;
 separate)
   if [ "$(mode)" = nested ] || [ -f "$DROPIN" ]; then
@@ -254,10 +256,10 @@ separate)
     rm -f "$DROPIN"
     systemctl daemon-reload
     if [ -f "$SEP_NFT" ]; then nft -f "$SEP_NFT"; fi
-    systemctl restart doxy-ss
+    systemctl restart "$(relay)"
   fi
   echo separate > "$MODE_FILE"
-  echo -n "Relay: separate mode on. relay service: "; systemctl is-active doxy-ss
+  echo -n "Relay: separate mode on. relay service: "; systemctl is-active "$(relay)"
   ;;
 status)
   echo "mode: $(mode)"
@@ -272,6 +274,7 @@ import json, re, subprocess, sys, urllib.request
 plan = json.loads(sys.argv[1])
 ok = True
 endpoint = None
+link = None
 for step in plan["steps"]:
     print("\n== " + step["title"] + " ==", flush=True)
     argv = [a.replace("{ENDPOINT}", endpoint or "") for a in step["argv"]]
@@ -282,6 +285,20 @@ for step in plan["steps"]:
             print("Could not read the Pi's Mullvad server: " + (r.stdout + r.stderr).strip()[:200]); ok = False; break
         endpoint = m.group(1) + " " + m.group(2)
         print("Pi's Mullvad server: " + endpoint)
+        continue
+    if step.get("capture_link"):
+        # the relay's VLESS client keys: checked by a strict pattern, kept in memory, never printed
+        r = subprocess.run(argv, capture_output=True, text=True)
+        m = re.search(r"^DOXYVLESS [0-9a-f-]{36} [A-Za-z0-9_-]{43} [0-9a-f]{2,16} [A-Za-z0-9.-]{1,80}\s*$", r.stdout, re.M)
+        if not m:
+            print("Could not read the relay's client keys."); ok = False; break
+        link = m.group(0).strip()
+        print("Read (not shown).")
+        continue
+    if step.get("stdin_link"):
+        code = subprocess.run(argv, input=(link or "") + "\n", text=True).returncode
+        if code != 0:
+            print("This step failed (code %d)." % code); ok = False; break
         continue
     if step.get("pc_check"):
         try:
@@ -343,12 +360,15 @@ def relay_ip(login: str) -> str | None:
         return None
 
 
-def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh", scp: str = "scp") -> dict:
-    """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the Pi first."""
+def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh", scp: str = "scp",
+         link: str | None = None, sni: str = "") -> dict:
+    """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the Pi first.
+    With link set, the Pi > relay link is changed first (see linktype.py)."""
+    from . import linktype
     if mode not in MODES:
         raise ValueError("Pick Separate or Nested.")
     pi, relay = check_login(pi, "Pi"), check_login(relay, "relay")
-    steps = []
+    steps = linktype.plan(link, pi, relay, sni, ssh) if link else []
     if mode == "nested":
         if key_file:
             if not Path(key_file).is_file():
@@ -425,10 +445,11 @@ COMMON = ["If the Pi tunnel is off, this chain does not protect this PC at all: 
           "HTTPS still hides page content from every hop except the site. Plain HTTP is readable at the exit."]
 
 
-def chain_text(mode: str) -> list[tuple[str, str]]:
+def chain_text(mode: str, link: str = "ss") -> list[tuple[str, str]]:
     """Lines for the window: (text, "ok" | "warn")."""
-    lines = [(f"{name}: {sees}", level) for name, sees, level in CHAIN[mode]]
-    return lines + [("! " + w, "warn") for w in WARNINGS[mode] + COMMON]
+    from .linktype import words
+    lines = [(words(f"{name}: {sees}", link), level) for name, sees, level in CHAIN[mode]]
+    return lines + [("! " + words(w, link), "warn") for w in WARNINGS[mode] + COMMON]
 
 
 def exit_label(cfg) -> str:
@@ -455,6 +476,8 @@ def open_window(app) -> None:
     import tkinter as tk
     from tkinter import filedialog
     from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
+
+    from . import linktype
 
     cfg = app.cfg
     saved = load_settings(cfg)
@@ -484,6 +507,17 @@ def open_window(app) -> None:
         tk.Radiobutton(window, text=texts[value], value=value, variable=picked, bg=BG, fg=FG, justify="left",
                        selectcolor=HOVER, activebackground=BG, activeforeground=ACCENT, anchor="w").pack(fill="x", pady=2)
 
+    label(window, "Link from the Pi to Oracle", FG, BOLD, bg=BG).pack(anchor="w", pady=(8, 0))
+    link = tk.StringVar(window, value=saved.get("link", "ss"))
+    link_texts = {
+        "ss": "Shadowsocks-2022 (default): fast, light, encrypted. Looks like random bytes to your ISP.",
+        "vless": "VLESS + Reality (Xray): encrypted, and looks like a normal HTTPS visit to a big site.\n"
+                 "Same port and kill switches. Xray is installed on the relay and the Pi (free, checksum checked).",
+    }
+    for value in linktype.LINKS:
+        tk.Radiobutton(window, text=link_texts[value], value=value, variable=link, bg=BG, fg=FG, justify="left",
+                       selectcolor=HOVER, activebackground=BG, activeforeground=ACCENT, anchor="w").pack(fill="x", pady=2)
+
     label(window, "Who can see what", FG, BOLD, bg=BG).pack(anchor="w", pady=(8, 0))
     board = tk.Frame(window, bg=CARD, padx=8, pady=6)
     board.pack(fill="x", pady=(2, 0))
@@ -491,17 +525,19 @@ def open_window(app) -> None:
     def draw(*_):
         for child in board.winfo_children():
             child.destroy()
-        for text, level in chain_text(picked.get()):
-            label(board, text, WARN if level == "warn" else MUTED, SMALL, bg=CARD, justify="left",
-                  wraplength=560, anchor="w").pack(fill="x", anchor="w")
+        for text, level in chain_text(picked.get(), link.get()):
+            label(board, text, WARN if level == "warn" else MUTED, SMALL, bg=CARD,
+                  wraplength=560).pack(fill="x", anchor="w")
     picked.trace_add("write", draw)
+    link.trace_add("write", draw)
     draw()
 
     fields = {}
-    for key, title, value in (("pi", "Pi login", pi_default), ("relay", "Relay login", relay_default)):
+    for key, title, value in (("pi", "Pi login", pi_default), ("relay", "Relay login", relay_default),
+                              ("sni", "Reality name", saved.get("sni", "www.microsoft.com"))):
         row = tk.Frame(window, bg=BG)
         row.pack(fill="x", pady=(6, 0))
-        label(row, title, FG, SMALL, bg=BG, width=12, anchor="w").pack(side="left")
+        label(row, title, FG, SMALL, bg=BG, width=12).pack(side="left")
         entry = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
         entry.insert(0, value)
         entry.pack(side="left", padx=10, ipady=3)
@@ -510,7 +546,7 @@ def open_window(app) -> None:
     key_file = tk.StringVar(window, value="")
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(6, 0))
-    label(row, "Pi Mullvad file", FG, SMALL, bg=BG, width=12, anchor="w").pack(side="left")
+    label(row, "Pi Mullvad file", FG, SMALL, bg=BG, width=12).pack(side="left")
     shown = label(row, "only the first time (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
 
     def browse():
@@ -530,10 +566,13 @@ def open_window(app) -> None:
 
     def switch():
         try:
+            changed = link.get() if link.get() != saved.get("link", "ss") else None
             steps = plan(picked.get(), fields["pi"].get(), fields["relay"].get(), key_file.get() or None,
-                         shutil.which("ssh") or "ssh", shutil.which("scp") or "scp")
-            save_settings(cfg, {"mode": picked.get(), "pi": fields["pi"].get().strip(),
-                                "relay": fields["relay"].get().strip()})
+                         shutil.which("ssh") or "ssh", shutil.which("scp") or "scp",
+                         link=changed, sni=fields["sni"].get())
+            save_settings(cfg, {**saved, "mode": picked.get(), "pi": fields["pi"].get().strip(),
+                                "relay": fields["relay"].get().strip(), "link": link.get(),
+                                "sni": linktype.check_sni(fields["sni"].get())})
             run_in_console(steps)
         except (OSError, ValueError) as exc:
             message.configure(text=str(exc))

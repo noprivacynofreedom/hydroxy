@@ -21,3 +21,18 @@ First switch to nested: in your Mullvad account make one more WireGuard config (
 as "Pi Mullvad file". Doxy copies it to the Pi, stores it, and shreds the copy.
 Each switch ends with a leak test: Pi checks (handshake, Mullvad exit, kill switch, DNS rule, MTU) and PC checks
 (am.i.mullvad.net, the resolver Google sees).
+
+## Link type: Shadowsocks-2022 or VLESS + Reality
+
+Chain mode > **Link from the Pi to Oracle**. Code: `src/proxy_gui/linktype.py`. Shadowsocks stays the default.
+
+- VLESS + Reality (Xray, free): to your ISP the Pi > Oracle link looks like a normal HTTPS visit to the "Reality name"
+  site (default www.microsoft.com). Shadowsocks looks like random bytes. Both are encrypted end to end between Pi and Oracle.
+- Same tunnel on the Pi (ss0, table 100), same port and user (ss) on Oracle: separate and nested mode, both kill switches
+  and the live chain work the same. No Oracle console or firewall change.
+- Reality's handshake target is a local decoy on Oracle (127.0.0.1:8443), so the relay never connects out by itself and
+  the kill switch stays closed. Only your home IP can reach the port, so nobody else can probe it.
+- Xray is downloaded from its GitHub release and checked against the release's SHA-256 digest before install.
+- The client keys go relay > this PC (memory only, never shown) > Pi (stdin), and the Pi shreds its copy after use.
+- Switching back to Shadowsocks keeps Xray installed but stopped.
+- If you ever re-run tools/oracle/mullvad-exit.sh, run the VLESS switch again afterwards (that script restarts Shadowsocks).

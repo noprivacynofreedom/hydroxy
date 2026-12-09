@@ -25,7 +25,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 
-from . import chainmode
+from . import chainmode, linktype
 
 HISTORY_S = 90
 CHECK_EVERY_S = 30          # exit check
@@ -94,6 +94,7 @@ while :; do
     if [ -d $d ]; then echo "IF $i $(cat $d/statistics/rx_bytes) $(cat $d/statistics/tx_bytes)"; else echo "IF $i - -"; fi
   done
   echo "MODE $(cat /etc/doxy-chain-mode 2>/dev/null || echo separate)"
+  echo "LINK $(cat /etc/doxy-link 2>/dev/null || echo ss)"
   if [ $((n % 5)) = 0 ] && [ -d /sys/class/net/mv0 ]; then
     r=$(ping -c1 -W2 -I mv0 10.64.0.1 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p')
     echo "MVRTT ${r:--}"
@@ -153,6 +154,7 @@ class Monitor:
         self.hops["pi"].address = pi_host
         self.hops["oracle"].address = relay_host
         self.mode = chainmode.MODES[0]
+        self.link = "ss"            # Pi > Oracle link: ss or vless (linktype.py)
         self.events: deque = deque(maxlen=200)
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -199,6 +201,10 @@ class Monitor:
             if parts[1] != self.mode:
                 self.event(f"Chain mode is {parts[1]}")
             self.mode = parts[1]
+        elif parts[0] == "LINK" and len(parts) == 2 and parts[1] in linktype.LINKS:
+            if parts[1] != self.link:
+                self.event(f"Link to Oracle is {linktype.NAMES[parts[1]]}")
+            self.link = parts[1]
         elif parts[0] == "MVRTT" and len(parts) == 2:
             try:
                 self.hops["mullvad"].latency_ms = float(parts[1])
@@ -409,7 +415,7 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
     if key == "mullvad" and mon.mode == "nested":
         rows[2] = ("Latency", (f"{hop.latency_ms:.0f} ms" if hop.latency_ms is not None else "-")
                    + " (Pi > Oracle > Mullvad DNS)")
-    return rows
+    return [(name, linktype.words(value, mon.link)) for name, value in rows]
 
 
 # Card look shared with Nyx's HUD cards: square, dark body, header strip "NN // NAME" with a badge, accent outline
