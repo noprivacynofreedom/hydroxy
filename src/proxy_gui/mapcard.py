@@ -112,3 +112,62 @@ def cracks(key: str, size: float = 95.0) -> list[list[tuple[float, float]]]:
             path.append((round(x, 1), round(y, 1)))
         out.append(path)
     return out
+
+
+def bolt(seed: int, length: float = 95.0, forks: int = 2) -> list[list[tuple[float, float]]]:
+    """One red lightning strike leaking out of a step: a jagged main bolt plus short forks, as offsets from the
+    step's centre. A new seed each frame makes it flicker like an animated lightning effect."""
+    import math
+    rnd = _Rand(seed)
+    angle = rnd.next() * 6.283
+
+    def jag(x0, y0, x1, y1, rough, depth):
+        if depth == 0:
+            return [(x0, y0), (x1, y1)]
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        nx, ny = -(y1 - y0), x1 - x0
+        off = (rnd.next() - 0.5) * rough
+        mx, my = mx + nx * off, my + ny * off
+        return jag(x0, y0, mx, my, rough, depth - 1)[:-1] + jag(mx, my, x1, y1, rough, depth - 1)
+
+    end = (math.cos(angle) * length, math.sin(angle) * length * 0.7)
+    main = jag(0.0, 0.0, end[0], end[1], 0.45, 4)
+    out = [main]
+    for _ in range(forks):
+        start = main[2 + int(rnd.next() * (len(main) - 4))]
+        turn = angle + (rnd.next() - 0.5) * 1.6
+        size = length * (0.25 + rnd.next() * 0.3)
+        out.append(jag(start[0], start[1], start[0] + math.cos(turn) * size,
+                       start[1] + math.sin(turn) * size * 0.7, 0.5, 3))
+    return [[(round(x, 1), round(y, 1)) for x, y in line] for line in out]
+
+
+class _Rand:
+    def __init__(self, seed: int):
+        self.state = (seed * 2654435761 + 1) & 0x7FFFFFFF or 1
+
+    def next(self) -> float:
+        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF
+        return self.state / 0x7FFFFFFF
+
+
+# Colour of the sealed-chain lightning on each kind of link, so the kinds can be told apart.
+FLOW_COLOURS = (("WIREGUARD", "#A855F7"), ("SHADOWSOCKS", "#C084FC"), ("VLESS", "#7C3AED"), ("REALITY", "#7C3AED"),
+                ("VMESS", "#8B5CF6"), ("MULLVAD", "#D8B4FE"), ("VPN", "#D8B4FE"))
+
+
+def flow_colour(link) -> str:
+    if link.lock == "local":
+        return "#6FB6FF"
+    tag = (link.tag or "").upper()
+    return next((colour for word, colour in FLOW_COLOURS if word in tag), "#B794F6")
+
+
+def sealed_chain(nodes: list, links: list) -> bool:
+    """LOCKED DOWN: every step of the route is encrypted and proven, and no step has a hole."""
+    route = [k for k in links if k.lane == "proxy" and k.status != "off"]
+    if len(route) < 2 or any(k.status == "bad" for k in route):
+        return False
+    if any(k.lock not in ("locked", "local") for k in route):
+        return False
+    return not leak_nodes(nodes, links)

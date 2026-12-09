@@ -38,6 +38,19 @@ class CardTests(unittest.TestCase):
         entry = next(r for r in rows if r[0] == "entry")
         self.assertFalse(entry[2])          # how it is protected is never hidden
 
+    def test_locked_down_only_when_every_step_is_encrypted(self):
+        self.assertFalse(mapcard.sealed_chain(NODES, links()))
+        self.assertTrue(mapcard.sealed_chain(NODES, links(third="locked")))
+        self.assertFalse(mapcard.sealed_chain(NODES, links(second="unknown", third="locked")))
+
+    def test_each_link_kind_has_its_own_colour(self):
+        wg, ss, _ = links(third="locked")
+        self.assertNotEqual(mapcard.flow_colour(wg), mapcard.flow_colour(ss))
+
+    def test_lightning_changes_each_frame_but_repeats_for_a_seed(self):
+        self.assertEqual(mapcard.bolt(3), mapcard.bolt(3))
+        self.assertNotEqual(mapcard.bolt(3), mapcard.bolt(4))
+
     def test_unknown_key_gives_nothing(self):
         self.assertEqual(mapcard.rows("nope", NODES, links())[2], [])
 

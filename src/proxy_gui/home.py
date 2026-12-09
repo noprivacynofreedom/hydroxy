@@ -14,7 +14,7 @@ from collections import deque
 from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
-from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
+from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, mapcard, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, Switch, button, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
@@ -1728,7 +1728,12 @@ class HomeView:
         self.preview_note.configure(text=f"Click {stops}the VPN to connect or disconnect it." if self.editing else "")
         self._show_scene(nodes, links)
         self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()) or bool(self._route_vpn()))))
-        self.chain_steps.configure(text="\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags))
+        steps = "\n".join(tags[k][0].replace("\n", " - ") for k in ("first", "exit") if k in tags)
+        if mapcard.sealed_chain(nodes, links):
+            steps = "LOCKED DOWN: every step is encrypted, sealed end to end.\n" + steps
+        elif mapcard.leak_nodes(nodes, links):
+            steps = "LEAK: the red lightning marks where the tunnel opens. Click it, then its i icon.\n" + steps
+        self.chain_steps.configure(text=steps)
         self.lane_text.configure(text=self.scene.summary() if running or tun.get("state") == "on"
                                  else "Start the core to bring the map to life.")
 

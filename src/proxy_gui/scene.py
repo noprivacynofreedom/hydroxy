@@ -576,23 +576,85 @@ class SceneView(tk.Canvas):
         return x, y, width, height
 
     def _draw_leaks(self) -> None:
-        """A red wire through each leaking step, with cracks that branch off it to nowhere."""
+        """A red wire through each leaking step; the lightning around it is drawn by _flash."""
         self.delete("leak")
-        if not self.nodes:
-            return
-        for key in mapcard.leak_nodes(self.nodes, self.links):
+        self._leak_keys = mapcard.leak_nodes(self.nodes, self.links) if self.nodes else []
+        for key in self._leak_keys:
             spot = self._node_point(key)
             if spot is None:
                 continue
             x, y = spot[0], spot[1]
-            self.create_line(x - 70, y, x + 70, y, fill=MAP_BAD, width=3, tags=("leak", f"leak-{key}"))
-            for path in mapcard.cracks(key):
-                flat = [v for px, py in path for v in (x + px, y + py)]
-                self.create_line(*flat, fill="#B4232A", width=2, tags=("leak", f"leak-{key}"))
-                ex, ey = flat[-2], flat[-1]
-                self.create_oval(ex - 2, ey - 2, ex + 2, ey + 2, fill=STAGE, outline="#B4232A", tags=("leak", f"leak-{key}"))
-            self.create_text(x, y - 58, text="LEAK  click", fill=MAP_BAD, font=VALUE, tags=("leak", f"leak-{key}"))
+            self.create_line(x - 70, y, x + 70, y, fill="#5A0E12", width=6, tags=("leak",))
+            self.create_line(x - 70, y, x + 70, y, fill=MAP_BAD, width=2, tags=("leak",))
+        self._flash(force=True)
+        self._flow(force=True)
+
+    def _flash(self, force: bool = False) -> None:
+        """Red lightning leaking out of each hole. New bolts every 90 ms while the map moves; one still frame
+        when motion is off."""
+        keys = getattr(self, "_leak_keys", [])
+        now = time.perf_counter()
+        if not keys:
+            self.delete("bolt")
+            return
+        if not force and (not self.moving or now - getattr(self, "_bolt_at", 0.0) < 0.22):
+            return
+        self._bolt_at = now
+        self.delete("bolt")
+        tick = int(now * 4.5) if self.moving else 7
+        for n, key in enumerate(keys):
+            spot = self._node_point(key)
+            if spot is None:
+                continue
+            x, y = spot[0], spot[1]
+            for strike in range(2):
+                for k, line in enumerate(mapcard.bolt(tick * 7 + n * 31 + strike * 13, length=58.0, forks=1)):
+                    flat = [v for px, py in line for v in (x + px, y + py)]
+                    glow, core = ("#5A0E12", 5) if k == 0 else ("#3A0A0D", 3)
+                    self.create_line(*flat, fill=glow, width=core, tags=("bolt", "leak"))
+                    self.create_line(*flat, fill="#FF5A5A" if k == 0 else "#D9363E", width=1.5 if k == 0 else 1,
+                                     tags=("bolt", "leak"))
         self.tag_raise("leak")
+        if self.picked:
+            self.tag_raise("mapcard")
+
+    def _flow(self, force: bool = False) -> None:
+        """LOCKED DOWN: purple lightning runs along the whole chain, end to end, one colour per link kind."""
+        if not mapcard.sealed_chain(self.nodes, self.links) or not getattr(self, "_paths", None):
+            if getattr(self, "_flowing", False):
+                self.delete("flow")
+                self._flowing = False
+            return
+        now = time.perf_counter()
+        if not force and (not self.moving or now - getattr(self, "_flow_at", 0.0) < 0.06):
+            return
+        self._flow_at, self._flowing = now, True
+        self.delete("flow")
+        rnd = mapcard._Rand(int(now * 17))
+        for index, link in enumerate(k for k in self.links if k.lane == "proxy" and k.status != "off"):
+            route = self._paths.get((link.a, link.b, link.lane), [])
+            if len(route) < 2:
+                continue
+            colour = mapcard.flow_colour(link)
+            flat = [v for x, y in route for v in (x, y)]
+            self.create_line(*flat, fill=_shade(colour, 0.35), width=5, tags=("flow",))
+            length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:]))
+            if length < 10:
+                continue
+            bolt = []                  # lightning along the whole wire, new shape every frame
+            for i in range(13):
+                x, y = at_distance(route, length * i / 12)
+                wobble = 0 if i in (0, 12) else (rnd.next() - 0.5) * 10
+                bolt += [x + (rnd.next() - 0.5) * 2, y + wobble]
+            self.create_line(*bolt, fill=_shade(colour, 0.55), width=4, tags=("flow",))
+            self.create_line(*bolt, fill=colour, width=2, tags=("flow",))
+            head = ((now * 160.0) + index * 53) % length      # a bright spark runs from this PC outwards
+            hx, hy = at_distance(route, head)
+            self.create_oval(hx - 3, hy - 3, hx + 3, hy + 3, fill="#F3E8FF", outline=colour, tags=("flow",))
+        self.tag_raise("flow")
+        self.tag_raise("on-top")
+        if self.picked:
+            self.tag_raise("mapcard")
 
     def _draw_card(self) -> None:
         self._draw_leaks()
@@ -665,7 +727,9 @@ class SceneView(tk.Canvas):
             self._request_redraw()
         else:
             self._rebuild()
-        self._draw_card()
+        if getattr(self, "_card_due", None):          # wait for the size to settle; the map itself moves now
+            self.after_cancel(self._card_due)
+        self._card_due = self.after(200, self._draw_card)
 
     def show(self, nodes: list[Node], links: list[Link]) -> None:
         structure = (tuple((n.key, n.kind) for n in nodes), tuple((k.a, k.b, k.lane) for k in links))
@@ -1164,6 +1228,10 @@ class SceneView(tk.Canvas):
         running = flying or self._had_flights or any(n.key == "core" and n.status == "ok" for n in self.nodes)
         self._had_flights = flying
         resting = time.perf_counter() < self.hold_until
+        if getattr(self, "_leak_keys", None) and self._on_screen():
+            self._flash()
+        if self._on_screen():
+            self._flow()
         if resting or not (self.moving and running and self._on_screen()):
             self._timer.set(False)
             self._last_frame = None
