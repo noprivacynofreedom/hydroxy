@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from . import exitpick
@@ -163,10 +164,14 @@ check)
   [ "$(mode)" = nested ] || { echo "Nested mode is off: nothing to check on the Pi."; exit 0; }
   SRC=$(sed -n 's/^Address *= *\([0-9.]*\).*/\1/p' "$MV" | head -n 1)
   fail=0
-  hs=$(wg show mv0 latest-handshakes 2>/dev/null | awk '{print $2}')
+  # traffic first: a fresh mv0 only shakes hands when something is sent, so checking first gave a false FAIL
+  out=$(curl -4 -s -m 12 --interface "$SRC" https://am.i.mullvad.net/json || true)
+  for i in 1 2 3 4 5; do
+    hs=$(wg show mv0 latest-handshakes 2>/dev/null | awk '{print $2}')
+    [ "${hs:-0}" -gt 0 ] && break; sleep 1
+  done
   age=$(( $(date +%s) - ${hs:-0} ))
   if [ "${hs:-0}" -gt 0 ] && [ "$age" -lt 200 ]; then echo "PASS mv0 handshake ${age}s ago"; else echo "FAIL mv0 has no recent handshake"; fail=1; fi
-  out=$(curl -4 -s -m 12 --interface "$SRC" https://am.i.mullvad.net/json || true)
   if echo "$out" | grep -q '"mullvad_exit_ip": *true'; then
     echo "PASS Pi exit through mv0 is Mullvad: $(echo "$out" | sed -n 's/.*"ip": *"\([^"]*\)".*/\1/p')"
   else echo "FAIL Pi exit through mv0 is not Mullvad"; fail=1; fi
@@ -278,7 +283,11 @@ with open(sys.argv[1], encoding="utf-8") as f:
 os.remove(sys.argv[1])
 ok = True
 endpoint = None
-link = None
+secrets = {}
+SECRET_PATTERNS = {
+    "vless": r"^DOXYVLESS [0-9a-f-]{36} [A-Za-z0-9_-]{43} [0-9a-f]{2,16} [A-Za-z0-9.-]{1,80}\s*$",
+    "ss": r"^DOXYSS [0-9]{1,5} [a-z0-9-]{3,40} [A-Za-z0-9+/=]{16,100}\s*$",
+}
 for step in plan["steps"]:
     print("\n== " + step["title"] + " ==", flush=True)
     argv = [a.replace("{ENDPOINT}", endpoint or "") for a in step["argv"]]
@@ -290,17 +299,18 @@ for step in plan["steps"]:
         endpoint = m.group(1) + " " + m.group(2)
         print("Pi's Mullvad server: " + endpoint)
         continue
-    if step.get("capture_link"):
-        # the relay's VLESS client keys: checked by a strict pattern, kept in memory, never printed
+    if step.get("capture_secret"):
+        # relay client keys: checked by a strict pattern, kept in memory only, never printed
+        name = step["capture_secret"]
         r = subprocess.run(argv, capture_output=True, text=True)
-        m = re.search(r"^DOXYVLESS [0-9a-f-]{36} [A-Za-z0-9_-]{43} [0-9a-f]{2,16} [A-Za-z0-9.-]{1,80}\s*$", r.stdout, re.M)
+        m = re.search(SECRET_PATTERNS[name], r.stdout, re.M)
         if not m:
             print("Could not read the relay's client keys."); ok = False; break
-        link = m.group(0).strip()
+        secrets[name] = m.group(0).strip()
         print("Read (not shown).")
         continue
-    if step.get("stdin_link"):
-        code = subprocess.run(argv, input=(link or "") + "\n", text=True).returncode
+    if step.get("stdin_secret"):
+        code = subprocess.run(argv, input=secrets.get(step["stdin_secret"], "") + "\n", text=True).returncode
         if code != 0:
             print("This step failed (code %d)." % code); ok = False; break
         continue
@@ -365,14 +375,15 @@ def relay_ip(login: str) -> str | None:
 
 
 def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh", scp: str = "scp",
-         link: str | None = None, sni: str = "") -> dict:
+         link: str | None = None, sni: str = "", new_relay: bool = False) -> dict:
     """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the Pi first.
-    With link set, the Pi > relay link is changed first (see linktype.py)."""
+    new_relay first moves the Pi's link to this relay (HOP 2 switch); with link set, the link type is changed next."""
     from . import linktype
     if mode not in MODES:
         raise ValueError("Pick Separate or Nested.")
     pi, relay = check_login(pi, "Pi"), check_login(relay, "relay")
-    steps = linktype.plan(link, pi, relay, sni, ssh) if link else []
+    steps = linktype.relay_plan(pi, relay, ssh) if new_relay else []
+    steps += linktype.plan(link, pi, relay, sni, ssh) if link else []
     if mode == "nested":
         if key_file:
             if not Path(key_file).is_file():
@@ -404,6 +415,33 @@ def _relay_nested_line() -> str:
     packed = base64.b64encode(ORACLE_SCRIPT.encode()).decode()
     # {ENDPOINT} is "IP PORT", filled by RUNNER only from a strict IPv4 + port match
     return f'f=$(mktemp) && echo {packed} | base64 -d > "$f" && sudo bash "$f" nested {{ENDPOINT}}; c=$?; rm -f "$f"; exit $c'
+
+
+def fastest_relay(logins: list[str], connect=None, timeout: float = 2.0) -> tuple[str | None, dict]:
+    """HOP 2 auto pick: time a TCP connect to each relay's SSH port, all at once. Returns (fastest login, {login: ms})."""
+    import socket
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    def timed(login: str):
+        host = login.split("@", 1)[-1]
+        start = time.monotonic()
+        try:
+            if connect:
+                connect(host)
+            else:
+                socket.create_connection((host, 22), timeout=timeout).close()
+        except OSError:
+            return None
+        return (time.monotonic() - start) * 1000
+
+    logins = [lg for lg in dict.fromkeys(logins) if lg and "@" in lg]
+    if not logins:
+        return None, {}
+    with ThreadPoolExecutor(max_workers=min(8, len(logins))) as pool:
+        times = dict(zip(logins, pool.map(timed, logins)))
+    up = {lg: ms for lg, ms in times.items() if ms is not None}
+    return (min(up, key=up.get) if up else None), times
 
 
 def settings_path(cfg) -> Path:
@@ -481,7 +519,7 @@ def run_in_console(steps: dict) -> None:
 
 def open_window(app) -> None:
     import tkinter as tk
-    from tkinter import filedialog
+    from tkinter import filedialog, ttk
     from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, SMALL, WARN, button, label
 
     from . import linktype
@@ -540,21 +578,43 @@ def open_window(app) -> None:
     draw()
 
     fields = {}
-    for key, title, value in (("pi", "HOP 1  Pi (SSH user@ip)", pi_default), ("relay", "HOP 2  Oracle relay (SSH user@ip)", relay_default),
+    for key, title, value in (("pi", "HOP 1  Pi (SSH user@ip)", pi_default), ("relay", "HOP 2  Relay VPS (SSH user@ip)", relay_default),
                               ("sni", "VLESS disguise site", saved.get("sni", "www.microsoft.com"))):
         row = tk.Frame(window, bg=BG)
         row.pack(fill="x", pady=(6, 0))
         label(row, title, FG, SMALL, bg=BG, width=30).pack(side="left")
-        entry = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
+        if key == "relay":     # HOP 2: pick one of the relays used before, or type a new one
+            entry = ttk.Combobox(row, width=32, values=saved.get("relays") or [value])
+        else:
+            entry = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
         entry.insert(0, value)
         entry.pack(side="left", padx=10, ipady=3)
         fields[key] = entry
+        if key == "relay":
+            picked_note = label(row, "", MUTED, SMALL, bg=BG)
+
+            def auto_pick(box=entry, note=picked_note):
+                note.configure(text="timing relays...")
+                logins = [box.get().strip(), *box.cget("values")]
+
+                def work():
+                    best, times = fastest_relay(list(logins))
+                    def show():
+                        if best:
+                            box.set(best)
+                            note.configure(text=f"fastest: {times[best]:.0f} ms ({sum(t is not None for t in times.values())}/{len(times)} up)")
+                        else:
+                            note.configure(text="none answered: turn the Pi tunnel off (relays take SSH from home only)")
+                    window.after(0, show)
+                threading.Thread(target=work, daemon=True).start()
+            button(row, "Auto pick", auto_pick).pack(side="left")
+            picked_note.pack(side="left", padx=8)
 
     key_file = tk.StringVar(window, value="")
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(6, 0))
     label(row, "HOP 3  Pi Mullvad .conf", FG, SMALL, bg=BG, width=30).pack(side="left")
-    shown = label(row, "only the first time (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
+    shown = label(row, "sets your exit server (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
 
     def browse():
         chosen = filedialog.askopenfilename(title="Mullvad WireGuard file for the Pi", parent=window,
@@ -573,12 +633,16 @@ def open_window(app) -> None:
 
     def switch():
         try:
-            changed = link.get() if link.get() != saved.get("link", "ss") else None
-            steps = plan(picked.get(), fields["pi"].get(), fields["relay"].get(), key_file.get() or None,
+            relay = fields["relay"].get().strip()
+            new_relay = bool(saved.get("relay")) and relay != saved["relay"]
+            # VLESS keys belong to one relay, so a new relay with VLESS sets the keys up again
+            changed = link.get() if link.get() != saved.get("link", "ss") or (new_relay and link.get() == "vless") else None
+            steps = plan(picked.get(), fields["pi"].get(), relay, key_file.get() or None,
                          shutil.which("ssh") or "ssh", shutil.which("scp") or "scp",
-                         link=changed, sni=fields["sni"].get())
+                         link=changed, sni=fields["sni"].get(), new_relay=new_relay)
+            relays = [relay] + [r for r in saved.get("relays", [saved.get("relay")]) if r and r != relay]
             save_settings(cfg, {**saved, "mode": picked.get(), "pi": fields["pi"].get().strip(),
-                                "relay": fields["relay"].get().strip(), "link": link.get(),
+                                "relay": relay, "relays": relays[:10], "link": link.get(),
                                 "sni": linktype.check_sni(fields["sni"].get())})
             run_in_console(steps)
         except (OSError, ValueError) as exc:

@@ -20,8 +20,8 @@ class PlanTests(unittest.TestCase):
         steps = linktype.plan("vless", "swr@192.168.1.69", "ubuntu@203.0.113.5", "www.microsoft.com")
         titles = [s["title"] for s in steps]
         self.assertTrue(titles[0].startswith("Relay: install"))
-        self.assertTrue(steps[2]["capture_link"])
-        self.assertTrue(steps[3]["stdin_link"])
+        self.assertEqual(steps[2]["capture_secret"], "vless")
+        self.assertEqual(steps[3]["stdin_secret"], "vless")
         self.assertTrue(titles[-1].startswith("Pi:"))
         # the keys never go on a command line
         self.assertNotIn("DOXYVLESS", " ".join(" ".join(s["argv"]) for s in steps))
@@ -40,13 +40,38 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(p["steps"][0]["title"].startswith("Relay: install"))
         self.assertIn("Pi: start Mullvad", " ".join(s["title"] for s in p["steps"]))
         plain = chainmode.plan("nested", "swr@192.168.1.69", "ubuntu@203.0.113.5", None)
-        self.assertFalse(any(s.get("capture_link") for s in plain["steps"]))
+        self.assertFalse(any(s.get("capture_secret") for s in plain["steps"]))
 
     def test_runner_pattern_reads_only_a_good_line(self):
-        pattern = re.search(r'm = re\.search\(r"(\^DOXYVLESS.*?)", r\.stdout', chainmode.RUNNER).group(1)
+        pattern = re.search(r'"vless": r"(\^DOXYVLESS.*?)",', chainmode.RUNNER).group(1)
         self.assertTrue(re.search(pattern, LINE + "\n", re.M))
         self.assertFalse(re.search(pattern, LINE.replace(UUID, "x; reboot"), re.M))
         self.assertRegex(LINE, linktype.CLIENT_RE)
+
+    def test_hop2_switch_moves_the_pi_then_sets_vless_keys_again(self):
+        p = chainmode.plan("separate", "swr@192.168.1.69", "ubuntu@198.51.100.7", None, link="vless", new_relay=True)
+        titles = [s["title"] for s in p["steps"]]
+        self.assertTrue(titles[0].startswith("New relay"))
+        self.assertEqual(p["steps"][1]["capture_secret"], "ss")
+        self.assertTrue(titles[3].startswith("Pi: point the link"))
+        self.assertTrue(titles[4].startswith("Relay: install"))
+        self.assertNotIn("DOXYSS", " ".join(" ".join(s["argv"]) for s in p["steps"]))
+        with self.assertRaises(ValueError):
+            linktype.relay_plan("swr@192.168.1.69", "ubuntu@relay.example.com")
+
+    def test_auto_pick_takes_the_fastest_relay_that_answers(self):
+        import time
+        delay = {"1.1.1.1": 0.05, "2.2.2.2": 0.0, "3.3.3.3": None}
+
+        def connect(host):
+            if delay[host] is None:
+                raise OSError("down")
+            time.sleep(delay[host])
+        best, times = chainmode.fastest_relay(["a@1.1.1.1", "b@2.2.2.2", "c@3.3.3.3", "b@2.2.2.2"], connect)
+        self.assertEqual(best, "b@2.2.2.2")
+        self.assertIsNone(times["c@3.3.3.3"])
+        self.assertEqual(len(times), 3)
+        self.assertEqual(chainmode.fastest_relay(["c@3.3.3.3"], connect)[0], None)
 
     def test_words_follow_the_link(self):
         self.assertEqual(linktype.words("Shadowsocks-2022 out (AES-256-GCM)", "ss"), "Shadowsocks-2022 out (AES-256-GCM)")
@@ -135,6 +160,26 @@ class ScriptTests(unittest.TestCase):
         subprocess.run([str(self.root / "usr/local/sbin/doxy-xray-sync")], env=self.env, check=True)
         c = json.loads((self.root / "etc/doxy-xray/config.json").read_text())
         self.assertNotIn("sendThrough", c["outbounds"][0])
+
+    def test_relay_export_then_pi_moves_to_it(self):
+        self.relay_setup()
+        (self.root / "etc/shadowsocks/config.json").write_text(json.dumps(
+            {"server": "::", "server_port": 40999, "method": "2022-blake3-aes-256-gcm", "password": "Q" * 43 + "="}))
+        r = self.run_script(linktype.ORACLE_LINK_SCRIPT, "export")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        line = (self.root / "home/u/.doxy-ss-client").read_text()
+        self.assertTrue(re.match(re.search(r'"ss": r"(\^DOXYSS.*?)",', chainmode.RUNNER).group(1), line))
+        pi_conf = self.root / "etc/doxy-ss/config.json"
+        pi_conf.write_text(json.dumps({"server": "203.0.113.5", "server_port": 1, "method": "x", "password": "y",
+                                       "locals": [{"protocol": "tun"}]}))
+        r = self.run_script(linktype.PI_LINK_SCRIPT, "relay", "198.51.100.7")
+        c = json.loads(pi_conf.read_text())
+        self.assertEqual((c["server"], c["server_port"]), ("198.51.100.7", 40999))
+        self.assertEqual(c["locals"], [{"protocol": "tun"}])
+        self.assertFalse((self.root / "home/u/.doxy-ss-client").exists())
+        self.assertIn("restart doxy-sslocal", self.log.read_text())
+        r = self.run_script(linktype.PI_LINK_SCRIPT, "relay", "198.51.100.7;reboot")
+        self.assertNotEqual(r.returncode, 0)
 
     def test_pi_takes_the_keys_once_and_builds_the_same_tunnel(self):
         (self.root / "etc/doxy-ss/config.json").write_text(json.dumps({"server": "203.0.113.5", "server_port": 40123}))
