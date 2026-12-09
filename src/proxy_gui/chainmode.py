@@ -540,11 +540,11 @@ def open_window(app) -> None:
     draw()
 
     fields = {}
-    for key, title, value in (("pi", "Pi login", pi_default), ("relay", "RELAY (1) login", relay_default),
-                              ("sni", "Reality name", saved.get("sni", "www.microsoft.com"))):
+    for key, title, value in (("pi", "HOP 1  Pi (SSH user@ip)", pi_default), ("relay", "HOP 2  Oracle relay (SSH user@ip)", relay_default),
+                              ("sni", "VLESS disguise site", saved.get("sni", "www.microsoft.com"))):
         row = tk.Frame(window, bg=BG)
         row.pack(fill="x", pady=(6, 0))
-        label(row, title, FG, SMALL, bg=BG, width=15).pack(side="left")
+        label(row, title, FG, SMALL, bg=BG, width=30).pack(side="left")
         entry = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
         entry.insert(0, value)
         entry.pack(side="left", padx=10, ipady=3)
@@ -553,7 +553,7 @@ def open_window(app) -> None:
     key_file = tk.StringVar(window, value="")
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(6, 0))
-    label(row, "Pi Mullvad file", FG, SMALL, bg=BG, width=15).pack(side="left")
+    label(row, "HOP 3  Pi Mullvad .conf", FG, SMALL, bg=BG, width=30).pack(side="left")
     shown = label(row, "only the first time (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
 
     def browse():
