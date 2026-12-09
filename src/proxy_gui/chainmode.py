@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import exitpick
@@ -268,10 +269,13 @@ status)
 esac
 '''
 
-# Runs on this PC in its own console window. argv[1] is the plan as JSON: a list of steps.
+# Runs on this PC in its own console window. argv[1] is a JSON file with the plan (a list of steps); it is deleted on read.
 RUNNER = r'''
-import json, re, subprocess, sys, urllib.request
-plan = json.loads(sys.argv[1])
+import json, os, re, subprocess, sys, urllib.request
+# argv[1] is a file with the plan: the plan is too long for a Windows command line
+with open(sys.argv[1], encoding="utf-8") as f:
+    plan = json.load(f)
+os.remove(sys.argv[1])
 ok = True
 endpoint = None
 link = None
@@ -460,7 +464,10 @@ def exit_label(cfg) -> str:
 
 def run_in_console(steps: dict) -> None:
     python = Path(sys.executable).with_name("python.exe")
-    argv = [str(python if python.exists() else sys.executable), "-I", "-c", RUNNER, json.dumps(steps)]
+    fd, plan_file = tempfile.mkstemp(prefix="doxy-chain-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(steps, f)
+    argv = [str(python if python.exists() else sys.executable), "-I", "-c", RUNNER, plan_file]
     if sys.platform == "win32":
         subprocess.Popen(argv, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=os.environ.get("USERPROFILE"))
         return
@@ -533,11 +540,11 @@ def open_window(app) -> None:
     draw()
 
     fields = {}
-    for key, title, value in (("pi", "Pi login", pi_default), ("relay", "Relay login", relay_default),
+    for key, title, value in (("pi", "Pi login", pi_default), ("relay", "RELAY (1) login", relay_default),
                               ("sni", "Reality name", saved.get("sni", "www.microsoft.com"))):
         row = tk.Frame(window, bg=BG)
         row.pack(fill="x", pady=(6, 0))
-        label(row, title, FG, SMALL, bg=BG, width=12).pack(side="left")
+        label(row, title, FG, SMALL, bg=BG, width=15).pack(side="left")
         entry = tk.Entry(row, width=34, bg=CARD, fg=FG, insertbackground=FG, relief="flat")
         entry.insert(0, value)
         entry.pack(side="left", padx=10, ipady=3)
@@ -546,7 +553,7 @@ def open_window(app) -> None:
     key_file = tk.StringVar(window, value="")
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(6, 0))
-    label(row, "Pi Mullvad file", FG, SMALL, bg=BG, width=12).pack(side="left")
+    label(row, "Pi Mullvad file", FG, SMALL, bg=BG, width=15).pack(side="left")
     shown = label(row, "only the first time (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
 
     def browse():
