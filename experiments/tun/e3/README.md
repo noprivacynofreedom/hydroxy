@@ -18,7 +18,7 @@ ssh-keygen -t ed25519 -C droxy-test -f "$env:USERPROFILE\.ssh\droxy_test"
 This first keeps a copy of the Pi's key list, then adds one line. It does not remove any key.
 
 ```powershell
-$pub = (Get-Content "$env:USERPROFILE\.ssh\droxy_test.pub" -Raw).Trim(); ssh swr@192.168.1.69 "cp -p ~/.ssh/authorized_keys ~/.ssh/authorized_keys.before-droxy-test && printf '\n%s\n' 'restrict,port-forwarding $pub' >> ~/.ssh/authorized_keys && tail -n 1 ~/.ssh/authorized_keys | cut -c1-45"
+$pub = (Get-Content "$env:USERPROFILE\.ssh\droxy_test.pub" -Raw).Trim(); ssh pi@192.168.1.10 "cp -p ~/.ssh/authorized_keys ~/.ssh/authorized_keys.before-droxy-test && printf '\n%s\n' 'restrict,port-forwarding $pub' >> ~/.ssh/authorized_keys && tail -n 1 ~/.ssh/authorized_keys | cut -c1-45"
 ```
 
 It should print a line starting `restrict,port-forwarding ssh-ed25519`.
@@ -26,7 +26,7 @@ It should print a line starting `restrict,port-forwarding ssh-ed25519`.
 ## 3. Check your normal tunnel still signs in
 
 ```powershell
-ssh -o BatchMode=yes swr@192.168.1.69 "echo normal sign-in works"
+ssh -o BatchMode=yes pi@192.168.1.10 "echo normal sign-in works"
 ```
 
 ## 4. Run the test
@@ -42,7 +42,7 @@ python -B REDACTED\experiments\tun\e3\ssh_probe.py
 Removes only lines ending in `droxy-test`.
 
 ```powershell
-ssh swr@192.168.1.69 "sed -i '/ droxy-test$/d' ~/.ssh/authorized_keys && ! grep -q 'droxy-test$' ~/.ssh/authorized_keys && echo test key removed"
+ssh pi@192.168.1.10 "sed -i '/ droxy-test$/d' ~/.ssh/authorized_keys && ! grep -q 'droxy-test$' ~/.ssh/authorized_keys && echo test key removed"
 ```
 
 ```powershell

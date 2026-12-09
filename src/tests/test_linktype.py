@@ -17,7 +17,7 @@ LINE = f"DOXYVLESS {UUID} {PUB} 0123abcd www.microsoft.com"
 
 class PlanTests(unittest.TestCase):
     def test_vless_installs_on_the_relay_then_hands_keys_to_the_pi(self):
-        steps = linktype.plan("vless", "swr@192.168.1.69", "ubuntu@203.0.113.5", "www.microsoft.com")
+        steps = linktype.plan("vless", "pi@192.168.1.10", "ubuntu@203.0.113.5", "www.microsoft.com")
         titles = [s["title"] for s in steps]
         self.assertTrue(titles[0].startswith("Relay: install"))
         self.assertEqual(steps[2]["capture_secret"], "vless")
@@ -27,19 +27,19 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("DOXYVLESS", " ".join(" ".join(s["argv"]) for s in steps))
 
     def test_back_to_shadowsocks_and_refusals(self):
-        steps = linktype.plan("ss", "swr@192.168.1.69", "ubuntu@203.0.113.5")
+        steps = linktype.plan("ss", "pi@192.168.1.10", "ubuntu@203.0.113.5")
         self.assertEqual(len(steps), 2)
         with self.assertRaises(ValueError):
-            linktype.plan("wireguard", "swr@192.168.1.69", "ubuntu@203.0.113.5")
+            linktype.plan("wireguard", "pi@192.168.1.10", "ubuntu@203.0.113.5")
         with self.assertRaises(ValueError):
             linktype.check_sni("bad name;reboot")
         self.assertEqual(linktype.check_sni(""), "www.microsoft.com")
 
     def test_chain_plan_changes_the_link_first(self):
-        p = chainmode.plan("nested", "swr@192.168.1.69", "ubuntu@203.0.113.5", None, link="vless")
+        p = chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None, link="vless")
         self.assertTrue(p["steps"][0]["title"].startswith("Relay: install"))
         self.assertIn("Pi: start Mullvad", " ".join(s["title"] for s in p["steps"]))
-        plain = chainmode.plan("nested", "swr@192.168.1.69", "ubuntu@203.0.113.5", None)
+        plain = chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None)
         self.assertFalse(any(s.get("capture_secret") for s in plain["steps"]))
 
     def test_runner_pattern_reads_only_a_good_line(self):
@@ -49,7 +49,7 @@ class PlanTests(unittest.TestCase):
         self.assertRegex(LINE, linktype.CLIENT_RE)
 
     def test_hop2_switch_moves_the_pi_then_sets_vless_keys_again(self):
-        p = chainmode.plan("separate", "swr@192.168.1.69", "ubuntu@198.51.100.7", None, link="vless", new_relay=True)
+        p = chainmode.plan("separate", "pi@192.168.1.10", "ubuntu@198.51.100.7", None, link="vless", new_relay=True)
         titles = [s["title"] for s in p["steps"]]
         self.assertTrue(titles[0].startswith("New relay"))
         self.assertEqual(p["steps"][1]["capture_secret"], "ss")
@@ -57,7 +57,7 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(titles[4].startswith("Relay: install"))
         self.assertNotIn("DOXYSS", " ".join(" ".join(s["argv"]) for s in p["steps"]))
         with self.assertRaises(ValueError):
-            linktype.relay_plan("swr@192.168.1.69", "ubuntu@relay.example.com")
+            linktype.relay_plan("pi@192.168.1.10", "ubuntu@relay.example.com")
 
     def test_auto_pick_takes_the_fastest_relay_that_answers(self):
         import time

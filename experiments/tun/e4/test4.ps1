@@ -1,7 +1,7 @@
 # TUN test 4: can Droxy block everything outside the allowed paths, and always get you back online?
 # Runs elevated, only from C:\Program Files\DroxyTest\ (run-tests.ps1 puts it there).
 # THE WAY BACK, in order:  1. run Unblock.exe in that folder as administrator   2. restart Windows
-param([switch]$Restart, [switch]$AfterRestart, [string]$Pi = '192.168.1.69')
+param([switch]$Restart, [switch]$AfterRestart, [string]$Pi = '192.168.1.10')
 $ErrorActionPreference = 'Stop'
 
 $home4 = $PSScriptRoot

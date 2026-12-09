@@ -60,8 +60,9 @@ wg show wg0 latest-handshakes | awk '{print $1, $2}' | sed "s/$TPUB/TEST-CLIENT/
 
 echo
 echo "== what could block the real PC =="
-echo "ban list entries for the PC (192.168.1.65):"
-if command -v cscli >/dev/null; then cscli decisions list 2>/dev/null | grep -E "192\.168\.1\.65|No active" || echo "none"; else echo "(crowdsec not installed)"; fi
+PC_IP=${PC_IP:-$(echo "${SSH_CLIENT:-}" | cut -d" " -f1)}
+echo "ban list entries for the PC (${PC_IP:-unknown}):"
+if command -v cscli >/dev/null; then cscli decisions list 2>/dev/null | grep -E "${PC_IP:-No active}|No active" || echo "none"; else echo "(crowdsec not installed)"; fi
 echo "kernel messages about wireguard:"
 dmesg 2>/dev/null | grep -i wireguard | tail -5 || true
 echo "rules mentioning the tunnel port:"

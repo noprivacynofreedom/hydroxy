@@ -12,7 +12,7 @@ Onion design (draft, not built): [superpowers/specs/2026-12-04-onion-chain-desig
 ## 1. Decouple transport from Windows
 - Windows keeps only: the Layer 3 TUN (`198.18.0.1`), the firewall, and the leak monitor.
 - Retire the TCP-only SSH `-D` tunnel (drops UDP, lets Windows DNS fall back). Replace PC to Pi with a UDP-capable
-  transport: Shadowsocks with UDP relay, or local WireGuard, to the Pi at `192.168.1.69`.
+  transport: Shadowsocks with UDP relay, or local WireGuard, to the Pi at `192.168.1.10`.
 - State today: SSH `-D` is still the PC to Pi transport (PI-DIRECT, PI-WARP). **Not started.** Needs Pi-side work (sudo).
 
 ## 2. Fix DNS and UDP leaks at the TUN layer

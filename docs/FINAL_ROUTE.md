@@ -4,7 +4,7 @@ Saved from the owner's diagram: [FINAL_ROUTE.svg](FINAL_ROUTE.svg), saved on 2 D
 
 ```
 PC TUN (198.18.0.1)                  inner Mullvad WireGuard encryption, end to end to Mullvad
-  > Local proxy / Pi (192.168.1.69)  local LAN forwarding
+  > Local proxy / Pi (192.168.1.10)  local LAN forwarding
   > OpenWrt router (Shadowsocks)     wraps everything in AEAD Shadowsocks before leaving the house
   > Oracle VPS (middle relay)        strips Shadowsocks; sees only encrypted Mullvad WireGuard packets
   > Mullvad VPN (exit node)          decrypts the inner tunnel; exits to the Internet (sees only Oracle's address)

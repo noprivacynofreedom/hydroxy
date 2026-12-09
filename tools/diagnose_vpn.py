@@ -15,7 +15,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST, PATH = "www.gstatic.com", "/generate_204"
-PI = ("192.168.1.69", 22)
+def _pi_host() -> str:
+    """The Pi's address from config.json (pi_host), so no address is written in this file."""
+    try:
+        import json
+        return json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("pi_host") or "192.168.1.10"
+    except (OSError, ValueError):
+        return "192.168.1.10"
+
+
+PI = (_pi_host(), 22)
 lines = []
 
 

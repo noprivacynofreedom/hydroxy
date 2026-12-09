@@ -19,15 +19,15 @@ def monitor(state="on", answer=None, clock=None):
         if "dnsleak" in url:
             return [{"ip": "185.65.1.1", "mullvad_dns": True}]
         return answer if answer is not None else {"ip": "185.65.135.9", "mullvad_exit_ip": True, "city": "Sydney", "country": "Australia"}
-    mon = livechain.Monitor("swr@192.168.1.69", "137.23.3.135", "192.168.1.69", clock=clock or Clock(),
+    mon = livechain.Monitor("pi@192.168.1.10", "203.0.113.5", "192.168.1.10", clock=clock or Clock(),
                             tunnel_state=lambda: state, fetch=fetch, ping=lambda host: 3.0)
     return mon, calls
 
 
 class MaskTests(unittest.TestCase):
     def test_masks_every_address_unless_shown(self):
-        self.assertEqual(livechain.mask("relay 137.23.3.135 > 185.65.135.9"), "relay 137.•.•.• > 185.•.•.•")
-        self.assertEqual(livechain.mask("137.23.3.135", show=True), "137.23.3.135")
+        self.assertEqual(livechain.mask("relay 203.0.113.5 > 185.65.135.9"), "relay 203.•.•.• > 185.•.•.•")
+        self.assertEqual(livechain.mask("203.0.113.5", show=True), "203.0.113.5")
 
 
 class ProbeTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("185.65.135.9", livechain.mask(logged))
 
     def test_exit_on_the_relay_or_not_mullvad_is_a_leak(self):
-        mon, _ = monitor(answer={"ip": "137.23.3.135", "mullvad_exit_ip": False})
+        mon, _ = monitor(answer={"ip": "203.0.113.5", "mullvad_exit_ip": False})
         mon.probe_once(1000.0, {})
         self.assertEqual(mon.hops["internet"].status, "down")
         self.assertIn("LEAK", mon.hops["internet"].note)
@@ -85,9 +85,9 @@ class StreamTests(unittest.TestCase):
     def test_card_rows_are_masked_by_default(self):
         mon, _ = monitor()
         rows = dict(livechain.details(mon, "oracle", show=False))
-        self.assertEqual(rows["Address"], "137.•.•.•")
+        self.assertEqual(rows["Address"], "203.•.•.•")
         self.assertIn("SEES YOUR SITES", rows["Can see"])
-        self.assertEqual(dict(livechain.details(mon, "oracle", show=True))["Address"], "137.23.3.135")
+        self.assertEqual(dict(livechain.details(mon, "oracle", show=True))["Address"], "203.0.113.5")
 
 
 if __name__ == "__main__":

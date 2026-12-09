@@ -105,7 +105,7 @@ done
 
 
 def mask(text: str, show: bool = False) -> str:
-    """137.23.3.135 > 137.•.•.•  (enough to tell hops apart, not enough to find them)."""
+    """203.0.113.5 > 203.•.•.•  (enough to tell hops apart, not enough to find them)."""
     return text if show else IP_RE.sub(lambda m: f"{m.group(1)}.•.•.•", text)
 
 

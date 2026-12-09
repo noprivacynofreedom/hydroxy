@@ -15,10 +15,10 @@ KEY = "A" * 43 + "="
 
 class PlanTests(unittest.TestCase):
     def test_nested_sets_relay_before_pi_and_separate_sets_pi_first(self):
-        nested = [s["title"] for s in chainmode.plan("nested", "swr@192.168.1.69", "ubuntu@203.0.113.5", None)["steps"]]
+        nested = [s["title"] for s in chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None)["steps"]]
         self.assertLess(next(i for i, t in enumerate(nested) if t.startswith("Relay")),
                         next(i for i, t in enumerate(nested) if t.startswith("Pi: start")))
-        separate = [s["title"] for s in chainmode.plan("separate", "swr@192.168.1.69", "ubuntu@203.0.113.5", None)["steps"]]
+        separate = [s["title"] for s in chainmode.plan("separate", "pi@192.168.1.10", "ubuntu@203.0.113.5", None)["steps"]]
         self.assertTrue(separate[0].startswith("Pi"))
         self.assertTrue(separate[1].startswith("Relay"))
         self.assertEqual(separate[-1], "Leak test from this PC")

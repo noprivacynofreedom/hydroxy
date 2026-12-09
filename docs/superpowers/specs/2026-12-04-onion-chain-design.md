@@ -6,8 +6,8 @@ Status: draft. Nothing on the owner's PC or servers has changed. Not committed.
 Every internet-crossing link is a WireGuard tunnel to its next hop, carried inside a Shadowsocks (or VMess/VLESS) proxy. The app must prove each step, not show labels.
 
 ## Current state (verified from repo and config)
-- Active route: `DIRECT` in `data/routing.json` (this PC straight to the internet). Active hop: `P1 wireguard` (WireGuard to the Pi, 192.168.1.69), no detour.
-- `ORC_RELAY` (Shadowsocks to Oracle, 137.23.3.135): **disabled**, detours through `P1 wireguard`.
+- Active route: `DIRECT` in `data/routing.json` (this PC straight to the internet). Active hop: `P1 wireguard` (WireGuard to the Pi, 192.168.1.10), no detour.
+- `ORC_RELAY` (Shadowsocks to Oracle, 203.0.113.5): **disabled**, detours through `P1 wireguard`.
 - Oracle relay: `ssserver` in `tcp_and_udp` mode (`tools/oracle/harden-oracle.sh`).
 - Oracle → Mullvad: plain WireGuard on Oracle, interface `mullvad`, policy routing so only the relay's outgoing traffic uses it, fail-closed kill switch (`tools/oracle/mullvad-exit.sh`). No obfuscation.
 - Map labels `Mullvad entry/exit` on `P1 wireguard` are typed text (`profiles.json`), not tested.
@@ -49,7 +49,7 @@ Controls: separate keys and accounts per hop; rotate keys on compromise; run onl
 | E. Obfuscate Oracle → Mullvad | Hides WireGuard from ISPs on that link | ~2 h | depends on Mullvad's endpoint support; not in config today |
 
 ## Recommendation for today
-**Option A.** It is modular (new check in `hoptest.py`, a state change in `layouts.py`), changes no traffic, and gives proof. Pass criteria for the Oracle → Mullvad step: the exit IP through the chain is not `137.23.3.135` and belongs to Mullvad. Next after A: B, then C, then D after a Mullvad feasibility test.
+**Option A.** It is modular (new check in `hoptest.py`, a state change in `layouts.py`), changes no traffic, and gives proof. Pass criteria for the Oracle → Mullvad step: the exit IP through the chain is not `203.0.113.5` and belongs to Mullvad. Next after A: B, then C, then D after a Mullvad feasibility test.
 
 ## Open questions and unknowns
 - Whether Mullvad accepts a nested WireGuard tunnel (D). Must test before building.

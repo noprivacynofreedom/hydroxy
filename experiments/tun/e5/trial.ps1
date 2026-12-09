@@ -2,7 +2,7 @@
 # Runs elevated, only from C:\Program Files\DroxyTest\ (tunnel-trial.ps1 puts it there).
 # THE WAY BACK, in order:  1. close this window   2. run Unblock.exe in that folder as administrator
 #                          3. restart Windows
-param([string]$Pi = '192.168.1.69')
+param([string]$Pi = '192.168.1.10')
 $ErrorActionPreference = 'Stop'
 
 $base = $PSScriptRoot

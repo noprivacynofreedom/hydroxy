@@ -7,7 +7,7 @@ Route being built: `PC (Doxy TUN) --WireGuard--> Pi --(WARP or home line)--> Int
 1. Copy `tools/pi/setup-wireguard.sh` to the Pi and run `sudo bash setup-wireguard.sh`.
    It picks the WARP interface if there is one (else the home line, and says so), sets MTU 1280, adds a kill switch
    (the PC's traffic can only leave through that one interface, never into your LAN), and limits the tunnel port to the LAN.
-2. It writes `doxy-pc.conf` in the Pi user's home. On the PC: `scp swr@192.168.1.69:doxy-pc.conf .`, then on the Pi
+2. It writes `doxy-pc.conf` in the Pi user's home. On the PC: `scp pi@192.168.1.10:doxy-pc.conf .`, then on the Pi
    `shred -u doxy-pc.conf`. The file holds keys: never paste it into chat, a screenshot or the log.
 3. Undo everything: `sudo bash setup-wireguard.sh --remove`.
 
@@ -17,7 +17,7 @@ Doxy's core (mihomo) has a WireGuard outbound. From `doxy-pc.conf`:
 proxies:
   - name: PI-WG
     type: wireguard
-    server: 192.168.1.69
+    server: 192.168.1.10
     port: 51820
     ip: 10.10.0.2
     private-key: <PrivateKey from the file>
@@ -28,7 +28,7 @@ proxies:
     remote-dns-resolve: true
     dns: [1.1.1.1]
 ```
-Rules: `192.168.1.69` must stay DIRECT (not through TUN) or the tunnel would try to carry itself.
+Rules: `192.168.1.10` must stay DIRECT (not through TUN) or the tunnel would try to carry itself.
 Strict mode should treat this node as the only exit. The hop chain manager session owns the Route-tab editor for this.
 
 ## C. Oracle account and VM (you, in the browser)

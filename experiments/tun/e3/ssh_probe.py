@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CORE = Path(r"C:\Program Files\Clash Verge\verge-mihomo.exe")
-PI, USER = "192.168.1.69", "swr"
+PI, USER = "192.168.1.10", "pi"
 NO_WINDOW = 0x08000000
 ROUTES = {"PI-DIRECT": (1080, "off"), "PI-WARP": (1082, "on")}  # name: (today's port, expected warp)
 TIMING = ("www.gstatic.com", "/generate_204")

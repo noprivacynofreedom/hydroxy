@@ -16,7 +16,7 @@
     </g>
     <g class="m-node shape inner" id="ma29bb8__node__n1" data-role="step">
       <rect x="15" y="81" width="276.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
-      <text x="153.25" y="91" class="m-label t-label label-text" text-anchor="middle">Local Proxy / Pi (192.168.1.69)</text>
+      <text x="153.25" y="91" class="m-label t-label label-text" text-anchor="middle">Local Proxy / Pi (192.168.1.10)</text>
     </g>
     <g class="m-node shape inner" id="ma29bb8__node__n2" data-role="step">
       <rect x="15" y="147" width="251" height="20" rx="3" ry="3" class="m-shape rect-pill"/>

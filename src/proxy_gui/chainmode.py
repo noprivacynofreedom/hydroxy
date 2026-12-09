@@ -353,7 +353,7 @@ _LOGIN = exitpick._TARGET
 def check_login(text: str, what: str) -> str:
     text = text.strip()
     if not _LOGIN.fullmatch(text) or text.startswith("USER@"):
-        raise ValueError(f"Type the {what} login as name@address, for example admin@192.168.1.69")
+        raise ValueError(f"Type the {what} login as name@address, for example admin@192.168.1.10")
     return text
 
 

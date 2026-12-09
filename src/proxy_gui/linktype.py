@@ -359,7 +359,7 @@ def relay_plan(pi: str, relay: str, ssh: str = "ssh") -> list[dict]:
     pi, relay = chainmode.check_login(pi, "Pi"), chainmode.check_login(relay, "relay")
     ip = chainmode.relay_ip(relay)
     if not ip or ":" in ip:
-        raise ValueError("HOP 2 must be user@IPv4 address, for example ubuntu@137.23.3.135")
+        raise ValueError("HOP 2 must be user@IPv4 address, for example ubuntu@203.0.113.5")
     remote = chainmode.remote
     return [
         {"title": "New relay: get its link details ready (sudo on the relay)",
