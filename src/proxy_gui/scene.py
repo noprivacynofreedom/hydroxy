@@ -21,7 +21,7 @@ import tkinter as tk
 from dataclasses import dataclass, replace
 
 from .system import OS
-from . import pacing
+from . import mapcard, pacing
 from .api import human_bytes
 from .ui import MUTED, STAGE
 
@@ -41,7 +41,7 @@ REST_MS = 250          # nothing to animate: just look again now and then
 PITCH = math.radians(24)
 CAMERA = 17.0
 SIZE_FOR = 290         # shapes are sized as for a map this tall, whatever the map's real height
-HEIGHT = 266           # the map itself: only as tall as what is drawn on it
+HEIGHT = 300           # the map itself: only as tall as what is drawn on it
 ORIGIN_Y = 136         # where the middle of the row sits, in pixels from the top
 VPN_EXTRA = 94         # the map grows downwards only while the VPN is connected
 VPN_Y = -1.85
@@ -521,7 +521,12 @@ class SceneView(tk.Canvas):
         self._redraw_due = False
         self.on_eye = lambda: None          # the eye beside the VPN addresses was clicked
         self.on_node = lambda key: None     # a machine on the map was clicked (used while the route is being edited)
-        self.bind("<Button-1>", lambda e: self.on_node(self.node_at(e.x, e.y)), add="+")
+        self.is_editing = lambda: False     # while the route is edited, a click picks a route, not a card
+        self.picked: str | None = None      # the machine whose "i" icon shows
+        self.card_open = False
+        self.revealed = False               # names and values on the card: hidden until [REVEAL]
+        self._consumed = False
+        self.bind("<Button-1>", self._clicked, add="+")
         self.flights = lambda: []           # Doxy's own requests on their way: (direction, 0..1)
         self._envelopes: list = []
         self._had_flights = False
@@ -544,12 +549,123 @@ class SceneView(tk.Canvas):
         self.bind("<Configure>", self._resized)
         self.after(REST_MS, self._frame)
 
+    # ---------- the info card ----------
+    def _clicked(self, event) -> None:
+        if self._consumed:              # the click was on the icon or the card itself
+            self._consumed = False
+            return
+        key = self.node_at(event.x, event.y)
+        self.on_node(key)
+        if self.is_editing():
+            return
+        if key != self.picked:
+            self.picked, self.card_open, self.revealed = key, False, False
+        self._draw_card()
+
+    def _hit(self, action) -> None:
+        self._consumed = True
+        action()
+        self._draw_card()
+
+    def _node_point(self, key: str):
+        width, height, scale = self._size()
+        where = positions(self.nodes, fit(width, SIZE_FOR, self._row_count())[1])
+        if key not in where:
+            return None
+        x, y, _ = project(where[key], width, height, scale)
+        return x, y, width, height
+
+    def _draw_leaks(self) -> None:
+        """A red wire through each leaking step, with cracks that branch off it to nowhere."""
+        self.delete("leak")
+        if not self.nodes:
+            return
+        for key in mapcard.leak_nodes(self.nodes, self.links):
+            spot = self._node_point(key)
+            if spot is None:
+                continue
+            x, y = spot[0], spot[1]
+            self.create_line(x - 70, y, x + 70, y, fill=MAP_BAD, width=3, tags=("leak", f"leak-{key}"))
+            for path in mapcard.cracks(key):
+                flat = [v for px, py in path for v in (x + px, y + py)]
+                self.create_line(*flat, fill="#B4232A", width=2, tags=("leak", f"leak-{key}"))
+                ex, ey = flat[-2], flat[-1]
+                self.create_oval(ex - 2, ey - 2, ex + 2, ey + 2, fill=STAGE, outline="#B4232A", tags=("leak", f"leak-{key}"))
+            self.create_text(x, y - 58, text="LEAK  click", fill=MAP_BAD, font=VALUE, tags=("leak", f"leak-{key}"))
+        self.tag_raise("leak")
+
+    def _draw_card(self) -> None:
+        self._draw_leaks()
+        self.delete("mapcard")
+        if not self.card_open and getattr(self, "_card_height", 0):
+            self._card_height = 0
+            self._rebuild_height()
+        if not self.picked or not self.nodes:
+            return
+        spot = self._node_point(self.picked)
+        if spot is None:
+            self.picked = None
+            return
+        c = mapcard.CARD
+        x, y, width, height = spot
+        ix, iy = x + 30, y - 42
+        self.create_rectangle(ix - 9, iy - 9, ix + 9, iy + 9, fill=c["header"],
+                              outline=c["accent"], width=2 if self.card_open else 1, tags=("mapcard", "mapicon"))
+        self.create_text(ix, iy, text="i", fill=c["accent"], font=LABEL, tags=("mapcard", "mapicon"))
+        self.tag_bind("mapicon", "<Button-1>", lambda _e: self._hit(lambda: setattr(self, "card_open", not self.card_open)))
+        if self.card_open:
+            self._draw_card_body(ix + 16, iy - 9, width, height)
+        self.tag_raise("mapcard")
+
+    def _draw_card_body(self, left: float, top: float, width: float, height: float) -> None:
+        c = mapcard.CARD
+        header, level, rows = mapcard.rows(self.picked, self.nodes, self.links)
+        w = 300
+        if left + w > width - 4:
+            left = max(4, left - w - 40)
+        colour = {"ok": c["ok"], "warn": c["warn"], "bad": c["bad"]}
+        tags = ("mapcard", "mapcardbody")
+        frame = self.create_rectangle(left, top, left + w, top + 10, fill=c["body"], outline=c["accent"], tags=tags)
+        self.create_rectangle(left + 1, top + 1, left + w - 1, top + 22, fill=c["header"], outline="", tags=tags)
+        self.create_line(left + 1, top + 22, left + w - 1, top + 22, fill=c["line"], tags=tags)
+        self.create_text(left + 8, top + 12, anchor="w", text=header, fill=c["accent"], font=LABEL, tags=tags)
+        secret = any(r[2] for r in rows)
+        badge = "[HIDE]" if self.revealed else "[REVEAL]"
+        if secret:
+            self.create_text(left + w - 30, top + 12, anchor="e", text=badge, font=VALUE, fill=c["muted"],
+                             tags=("mapcard", "mapcardreveal"))
+            self.tag_bind("mapcardreveal", "<Button-1>",
+                          lambda _e: self._hit(lambda: setattr(self, "revealed", not self.revealed)))
+        self.create_text(left + w - 10, top + 12, anchor="e", text="x", font=VALUE, fill=c["muted"],
+                         tags=("mapcard", "mapcardclose"))
+        self.tag_bind("mapcardclose", "<Button-1>", lambda _e: self._hit(lambda: setattr(self, "card_open", False)))
+        self.tag_bind("mapcardbody", "<Button-1>", lambda _e: setattr(self, "_consumed", True))
+        cursor = top + 30
+        for name, value, hidden, row_level in rows:
+            self.create_text(left + 8, cursor, anchor="nw", text=f"> {name}", fill=c["ok"], font=VALUE, tags=tags)
+            text = mapcard.shown_value(value, hidden, self.revealed)
+            item = self.create_text(left + 84, cursor, anchor="nw", text=text, width=w - 94, font=VALUE,
+                                    fill=colour.get(row_level, c["muted"] if hidden and not self.revealed else c["text"]),
+                                    tags=tags)
+            box = self.bbox(item)
+            cursor = (box[3] if box else cursor + 14) + 4
+        self.coords(frame, left, top, left + w, cursor + 4)
+        if cursor + 12 > height:               # the map grows to fit the whole card; it shrinks back on close
+            self._card_height = int(cursor + 12)
+            self.configure(height=self._card_height)
+
+    def _rebuild_height(self) -> None:
+        low = any(n.kind == "vpn" and not n.row for n in self.nodes)
+        two = any(n.line for n in self.nodes)
+        self.configure(height=HEIGHT + (SECOND_ROW if two else VPN_EXTRA if low else 0))
+
     def _resized(self, _event=None) -> None:
         """A new size only moves what is already drawn. Building it all again is what lagged."""
         if self._edges:
             self._request_redraw()
         else:
             self._rebuild()
+        self._draw_card()
 
     def show(self, nodes: list[Node], links: list[Link]) -> None:
         structure = (tuple((n.key, n.kind) for n in nodes), tuple((k.a, k.b, k.lane) for k in links))
@@ -561,6 +677,8 @@ class SceneView(tk.Canvas):
         elif looks != self._signature:
             self._signature = looks
             self._restyle()
+        if self.card_open:
+            self._draw_card()      # live numbers on an open card
 
     def _restyle(self) -> None:
         """New colours and words on the items that are already there."""
@@ -716,6 +834,7 @@ class SceneView(tk.Canvas):
         for item in self._dots + self._tris:
             self.addtag_withtag("on-top", item)
         self._move()
+        self._draw_card()
 
     def _place(self, item: int, *points: float) -> None:
         self._queue.append(f"{self._w} coords {item} " + " ".join(f"{v:.1f}" for v in points))
@@ -1059,6 +1178,8 @@ class SceneView(tk.Canvas):
         self._tick_even = not self._tick_even
         # while packets run at 60, the slowly turning shapes only need every second frame
         self._move(shapes=self._tick_even or not (packets and front))
+        if self.picked:
+            self.tag_raise("mapcard")
         self.update_idletasks()   # paint now, so the cost below includes painting
         self._cost = 0.8 * self._cost + 0.2 * (time.perf_counter() - started) * 1000
         spent = (time.perf_counter() - started) * 1000

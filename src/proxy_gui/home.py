@@ -309,8 +309,14 @@ class HomeView:
         self.edit_sw.set("off", "EDIT ROUTE ON MAP")
         self._controls(card)
         self._view_picker(card)
-        self.scene = scene.SceneView(card)
+        self.map_view = Switch(head, self.toggle_map_view, label_w=150)
+        self.map_view.pack(side="right", padx=(0, 18))
+        self.map_view.set("off", "VIEW: 3D MAP")
+        self.map_slot = tk.Frame(card, bg=CARD)
+        self.map_slot.pack(fill="x")
+        self.scene = scene.SceneView(self.map_slot)
         self.scene.pack(fill="x", pady=(8, 4))
+        self.chain_view = None
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
         self.chain_steps = label(card, "", MUTED, SMALL)
@@ -332,6 +338,20 @@ class HomeView:
         self.legend = tk.Canvas(foot, height=18, bg=CARD, highlightthickness=0)
         self.legend.pack(anchor="w")
         self._draw_key(self.legend)
+
+    def toggle_map_view(self):
+        """Switch the map card between the 3D route map and the flat Live chain (Pi > Oracle > Mullvad)."""
+        if self.chain_view is None:
+            self.scene.pack_forget()
+            self.chain_view = tk.Frame(self.map_slot, bg=livechain.NYX["stage"], padx=10, pady=8)
+            self.chain_view.pack(fill="x", pady=(8, 4))
+            livechain.build(self.chain_view, self.app, events=False)
+            self.map_view.set("on", "VIEW: LIVE CHAIN")
+        else:
+            self.chain_view.destroy()
+            self.chain_view = None
+            self.scene.pack(fill="x", pady=(8, 4))
+            self.map_view.set("off", "VIEW: 3D MAP")
 
     def _view_picker(self, card):
         """Which layout the map draws. Picking one only changes the picture, never the connection."""
@@ -1703,6 +1723,7 @@ class HomeView:
                 checked.append(dataclasses.replace(n, value=result[0], status=result[1]) if result else n)
             nodes = checked
         self.scene.on_node = self.map_click
+        self.scene.is_editing = lambda: bool(self.editing)
         stops = "the Pi or Cloudflare WARP to put it on or off your route; click " if self.app.cfg.has_pi else ""
         self.preview_note.configure(text=f"Click {stops}the VPN to connect or disconnect it." if self.editing else "")
         self._show_scene(nodes, links)

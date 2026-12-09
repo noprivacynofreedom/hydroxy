@@ -22,7 +22,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import actions, editor, exceptions, home, hoptest, modes, routing, services, shutdown, startup, state, tray, vpn, vpnview, wgpc
+from . import actions, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -1202,6 +1202,10 @@ class App(tk.Tk):
         self.view = home.ConnectionsView(self)
 
     def _view_setup(self) -> None:
+        live = tk.Frame(self.inner, bg=livechain.NYX["stage"], padx=12, pady=10, highlightthickness=1,
+                        highlightbackground=livechain.NYX["line"])
+        live.pack(fill="x", pady=5, padx=2)
+        livechain.build(live, self, events=False)
         self.view = editor.RouteTab(self)
 
     def _view_vpn(self) -> None:

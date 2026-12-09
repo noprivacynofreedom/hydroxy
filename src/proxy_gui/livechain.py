@@ -45,6 +45,44 @@ ENCRYPTION = {
     "internet": "whatever the site uses (HTTPS hides content)",
 }
 
+# Entry and exit protection of each hop, and whether the hop can read your traffic (opens it).
+SECURITY = {
+    "separate": {
+        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the Pi", "yes: your computer"),
+        "pi": ("WireGuard from this PC", "Shadowsocks-2022 to Oracle", "yes: your own Pi, at home"),
+        "oracle": ("Shadowsocks-2022 from the Pi", "WireGuard to Mullvad",
+                   "YES: HOLE. Oracle unwraps your traffic, then re-wraps it for Mullvad"),
+        "mullvad": ("WireGuard from Oracle", "none: plain internet (site HTTPS only)", "yes: it is the exit"),
+        "internet": ("from the Mullvad exit", "-", "the site sees what you send it"),
+    },
+    "nested": {
+        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the Pi", "yes: your computer"),
+        "pi": ("WireGuard from this PC", "Mullvad WireGuard, inside Shadowsocks-2022 to Oracle",
+               "yes: your own Pi re-seals it in Mullvad"),
+        "oracle": ("Shadowsocks-2022 around sealed Mullvad WireGuard", "the same sealed Mullvad WireGuard",
+                   "no: it only carries Mullvad ciphertext"),
+        "mullvad": ("WireGuard from the Pi, sealed through Oracle", "none: plain internet (site HTTPS only)",
+                    "yes: it is the exit"),
+        "internet": ("from the Mullvad exit", "-", "the site sees what you send it"),
+    },
+}
+
+
+def verdict(mon) -> tuple[str, str]:
+    """One line on the whole chain: ("ok" | "warn" | "bad", text)."""
+    if mon.tunnel != "on":
+        return "bad", f"NOT PROTECTED: the Pi tunnel is {mon.tunnel}, so this PC does not use the chain"
+    if mon.mode == "separate":
+        return "bad", "HOLE AT ORACLE: the tunnel stops there and starts again. Switch Chain mode to Nested"
+    if mon.hops["mullvad"].status == "down" or mon.hops["oracle"].status == "down":
+        return "warn", "BLOCKED BY THE KILL SWITCH: a hop is down, nothing leaks, nothing gets through"
+    if mon.hops["internet"].status == "down":
+        return "bad", "CHECK FAILED: " + (mon.hops["internet"].note or "the exit is not Mullvad")
+    if mon.hops["internet"].status == "up" and mon.dns_state.startswith("pass"):
+        return "ok", "SEALED PAST YOUR HOME: opened only on your own Pi and at the Mullvad exit. DNS: Mullvad"
+    return "warn", "NESTED, NOT YET PROVEN: waiting for the exit and DNS checks"
+
+
 # Read-only loop on the Pi: counters every second, the Mullvad round trip every 5 s. No sudo, no secrets.
 PI_STREAM = r'''
 up=$(cut -d. -f1 /proc/uptime); echo "UP $up"
@@ -359,6 +397,9 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
         ("Uptime", uptime_text(now - hop.since if hop.since else None) if key != "pi" or not mon.pi_boot
          else uptime_text(now - mon.pi_boot) + " (Pi booted)"),
         ("Encryption", enc),
+        ("Entry", SECURITY[mon.mode][key][0]),
+        ("Exit", SECURITY[mon.mode][key][1]),
+        ("Opens it", SECURITY[mon.mode][key][2]),
         ("Can see", sees),
     ]
     if key == "pc":
@@ -385,24 +426,38 @@ def badge(status: str) -> str:
     return {"up": "[LIVE]", "down": "[DOWN]", "off": "[OFF]"}.get(status, "[ ?? ]")
 
 
+def shared_monitor(app) -> Monitor:
+    """One monitor per Doxy window, shared by the Route tab, the Live chain window and the map cards."""
+    mon = getattr(app, "_live_chain_monitor", None)
+    if mon is None:
+        cfg = app.cfg
+        saved = chainmode.load_settings(cfg)
+        pi_login = saved.get("pi") or (f"{cfg.pi_user}@{cfg.pi_host}" if cfg.pi_user and cfg.pi_host else None)
+        if pi_login and pi_login.startswith("USER@"):
+            pi_login = None
+        relay = (saved.get("relay") or "").split("@")[-1]
+        mon = Monitor(pi_login, relay, cfg.pi_host or "")
+        mon.start()
+        app._live_chain_monitor = mon
+        app.bind("<Destroy>", lambda e: mon.close() if e.widget is app else None, add="+")   # no ssh left behind
+    return mon
+
+
 def open_window(app) -> None:
     import tkinter as tk
-    from .ui import button
-
-    c = NYX
-    cfg = app.cfg
-    saved = chainmode.load_settings(cfg)
-    pi_login = saved.get("pi") or (f"{cfg.pi_user}@{cfg.pi_host}" if cfg.pi_user and cfg.pi_host else None)
-    if pi_login and pi_login.startswith("USER@"):
-        pi_login = None
-    relay = (saved.get("relay") or "").split("@")[-1]
-    mon = Monitor(pi_login, relay, cfg.pi_host or "")
-    mon.start()
-
     win = tk.Toplevel(app)
     win.title("Live chain")
-    win.configure(bg=c["stage"], padx=14, pady=12)
-    win.geometry("960x660")
+    win.configure(bg=NYX["stage"], padx=14, pady=12)
+    win.geometry("980x800")
+    build(win, app, events=True)
+
+
+def build(win, app, events: bool = True):
+    """The live chain view inside any frame or window. Stops redrawing when the frame is destroyed."""
+    import tkinter as tk
+
+    c = NYX
+    mon = shared_monitor(app)
     picked = tk.StringVar(win, value="pc")
     show = tk.BooleanVar(win, value=False)
     colour = {"up": c["ok"], "down": c["bad"], "off": c["off"], "unknown": c["warn"]}
@@ -415,12 +470,15 @@ def open_window(app) -> None:
     tk.Checkbutton(top, text="show addresses", variable=show, bg=c["stage"], fg=c["muted"], selectcolor=c["inset"],
                    activebackground=c["stage"], activeforeground=c["text"], font=MONO_S).pack(side="right")
 
+    verdict_bar = tk.Label(win, text="", font=MONO_S, anchor="w", padx=10, pady=6, bg=c["inset"])
+    verdict_bar.pack(fill="x", pady=(8, 0))
+
     circuit = tk.Canvas(win, height=118, bg=c["stage"], highlightthickness=0)
     circuit.pack(fill="x", pady=(8, 8))
 
     middle = tk.Frame(win, bg=c["stage"])
     middle.pack(fill="both", expand=True)
-    card = tk.Frame(middle, bg=c["body"], highlightthickness=1, highlightbackground=c["accent"], width=400)
+    card = tk.Frame(middle, bg=c["body"], highlightthickness=1, highlightbackground=c["accent"], width=400, height=360)
     card.pack(side="left", fill="y")
     card.pack_propagate(False)
     head = tk.Frame(card, bg=c["header"])
@@ -439,7 +497,7 @@ def open_window(app) -> None:
     graph.pack(fill="both", expand=True)
 
     tk.Label(win, text="// EVENTS", fg=c["accent"], bg=c["stage"], font=MONO_S).pack(anchor="w", pady=(10, 2))
-    log = tk.Text(win, height=7, bg=c["inset"], fg=c["muted"], relief="flat", font=MONO_S, state="disabled",
+    log = tk.Text(win, height=7 if events else 4, bg=c["inset"], fg=c["muted"], relief="flat", font=MONO_S, state="disabled",
                   highlightthickness=1, highlightbackground=c["line"])
     log.pack(fill="x")
 
@@ -535,26 +593,25 @@ def open_window(app) -> None:
 
     def refresh(full=False):
         mode_label.configure(text=f"mode: {mon.mode}   pi tunnel: {mon.tunnel}")
+        level, words = verdict(mon)
+        verdict_bar.configure(text=("[OK] " if level == "ok" else "[!] ") + words,
+                              fg={"ok": c["ok"], "warn": c["warn"], "bad": c["bad"]}[level])
         draw_circuit()
         draw_panel()
         draw_graph()
         draw_log(full)
 
     def tick():
-        if not win.winfo_exists():
+        try:
+            if not win.winfo_exists():
+                return
+            refresh()
+            win.after(1000, tick)
+        except tk.TclError:          # the tab was left: its widgets are gone
             return
-        refresh()
-        win.after(1000, tick)
-
-    def close():
-        mon.close()
-        win.destroy()
 
     show.trace_add("write", lambda *_: refresh(full=True))
-    foot = tk.Frame(win, bg=c["stage"])
-    foot.pack(fill="x", pady=(8, 0))
-    tk.Label(foot, text="Checks through the chain run only while the Pi tunnel is on. Addresses masked unless shown.",
-             fg=c["muted"], bg=c["stage"], font=MONO_S).pack(side="left")
-    button(foot, "Close", close).pack(side="right")
-    win.protocol("WM_DELETE_WINDOW", close)
+    tk.Label(win, text="Checks through the chain run only while the Pi tunnel is on. Addresses masked unless shown.",
+             fg=c["muted"], bg=c["stage"], font=MONO_S).pack(anchor="w", pady=(6, 0))
     tick()
+    return mon
