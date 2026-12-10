@@ -262,25 +262,31 @@ class HomeView:
 
     # ----- 00 // STATUS_CORE: the first thing to read -----
     def _status_core(self, parent):
-        card = self.app._card(parent)
-        # the site checks sit in this box too, on its right
-        self._status_sites = tk.Frame(card, bg=CARD)
-        self._status_sites.pack(side="right", anchor="n", padx=(12, 0))
-        head = tk.Frame(card, bg=CARD)
-        head.pack(fill="x")
-        card_title(head, "00 // STATUS_CORE", "LIVE").pack(side="left")
-        rows = tk.Frame(card, bg=CARD)
-        rows.pack(fill="x", pady=(8, 0))
+        """STATUS_CORE and its next step: in the window's header, top right, opposite the name."""
+        slot = self.app.header_slot
+        for child in slot.winfo_children():
+            child.destroy()
+        self._status_sites = tk.Frame(parent, bg=BG)       # the site checks: their own box at the top
+        self._status_sites.pack(fill="x")
+        top = tk.Frame(slot, bg=BG)
+        top.pack(anchor="e")
+        card_title(top, "00 // STATUS_CORE", "LIVE", bg=BG).pack(side="right")
         self.core_rows = {}
-        for key, name in (("safe", "Safe end to end?"), ("exit", "Comes out at"), ("next", "Do next")):
-            line = tk.Frame(rows, bg=CARD)
-            line.pack(fill="x", pady=2)
-            tk.Label(line, text="> ", fg=OK, bg=CARD, font=MONO).pack(side="left")
-            label(line, name, MUTED, SMALL, width=16).pack(side="left")
-            value = label(line, "-", FG, BOLD, wraplength=900)
-            value.pack(side="left", fill="x")
+        next_line = tk.Frame(top, bg=BG)
+        next_line.pack(side="right", padx=(0, 14))
+        for key, name in (("safe", "Safe end to end?"), ("exit", "Comes out at")):
+            line = tk.Frame(slot, bg=BG)
+            line.pack(anchor="e", pady=1)
+            tk.Label(line, text="> ", fg=OK, bg=BG, font=MONO).pack(side="left")
+            label(line, name, MUTED, SMALL, width=16, bg=BG).pack(side="left")
+            value = label(line, "-", FG, BOLD, wraplength=700, bg=BG)
+            value.pack(side="left")
             self.core_rows[key] = (line, value)
-        self.next_btn = button(self.core_rows["next"][0], "", lambda: None, primary=True)
+        tk.Label(next_line, text="> ", fg=OK, bg=BG, font=MONO).pack(side="left")
+        label(next_line, "Do next", MUTED, SMALL, bg=BG).pack(side="left", padx=(0, 10))
+        next_value = label(next_line, "", FG, BOLD, bg=BG)
+        self.core_rows["next"] = (next_line, next_value)
+        self.next_btn = button(next_line, "", lambda: None, primary=True)
         self._status_core_refresh()
 
     def _status_core_refresh(self):
@@ -423,7 +429,7 @@ class HomeView:
         upper.pack(fill="x")
         controls = self._controls_box = tk.Frame(upper, bg=CARD)
         controls.pack(side="left", fill="both", expand=True, anchor="n")
-        sites = self._sites_box = self._status_sites    # up in the STATUS_CORE box
+        sites = self._sites_box = self._status_sites    # their own box, at the top of the page
         self._controls(controls)
         self._view_picker(controls)
         self._sites(sites, compact=True)

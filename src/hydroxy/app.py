@@ -787,6 +787,8 @@ class App(tk.Tk):
         # so it is always clear which copy is running
         _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
 
+        self.header_slot = tk.Frame(top, bg=BG)     # top right: the Overview puts STATUS_CORE here
+        self.header_slot.pack(side="right", anchor="n")
         self.summary = _label(top, "", MUTED, SMALL, bg=BG)      # beside the name, where the status used to be
         self.summary.pack(side="left", padx=(16, 0), pady=(6, 0))
 
@@ -1124,6 +1126,8 @@ class App(tk.Tk):
         self.shown = state
         self.view = None
         for w in self.inner.winfo_children():
+            w.destroy()
+        for w in self.header_slot.winfo_children():   # the Overview's status lives here; other tabs leave it empty
             w.destroy()
         getattr(self, f"_view_{self.tab}")()
         if new_tab:
