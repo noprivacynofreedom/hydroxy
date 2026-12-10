@@ -786,21 +786,6 @@ class App(tk.Tk):
         self.heading.pack(side="left")
         # so it is always clear which copy is running
         _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
-        # status of the whole connection, with its two main buttons, on every tab
-        self.quit_btn = _button(top, "Quit", self.quit_app)
-        self.quit_btn.pack(side="right", padx=(8, 0))
-        Tip(self.quit_btn, "Stops Hydroxy and everything it uses: TUN, the WireGuard tunnel, the SSH proxy link and the core. "
-                           "The X button only hides the window.")
-        self.check_btn = _button(top, "Run full check", self.run_full_check, primary=True)
-        self.check_btn.pack(side="right")
-        self.core_btn = _button(top, "Start core", self._core_toggle)
-        self.core_btn.pack(side="right", padx=8)
-        self.tunnel_btn = _button(top, "SSH proxy link: checking", lambda: self.do_action("start_ssh_tunnel"))
-        self.tunnel_btn.configure(state="disabled")
-        if sys.platform == "win32" and self.cfg.tunnel_task:    # only with a tunnel task of your own
-            self.tunnel_btn.pack(side="right")
-        Tip(self.tunnel_btn, "An encrypted SSH connection to your gateway that carries proxy apps only (not the whole "
-                            "computer: that is NIC). The SSH proxy routes need it.")
         self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
         self.status_dot.pack(side="left", padx=(22, 8))
         words = tk.Frame(top, bg=BG)
@@ -828,6 +813,21 @@ class App(tk.Tk):
         self.refresh_btn = _button(self.sub_bar, "Refresh", self.manual_refresh)
         self.refresh_btn.pack(side="right")
         self.bar = bar
+        # the main buttons: on the tab row, at the far right, on every tab
+        self.quit_btn = _button(bar, "Quit", self.quit_app)
+        self.quit_btn.pack(side="right", padx=(8, 0))
+        Tip(self.quit_btn, "Stops Hydroxy and everything it uses: TUN, the WireGuard tunnel, the SSH proxy link and the core. "
+                           "The X button only hides the window.")
+        self.check_btn = _button(bar, "Run full check", self.run_full_check, primary=True)
+        self.check_btn.pack(side="right")
+        self.core_btn = _button(bar, "Start core", self._core_toggle)
+        self.core_btn.pack(side="right", padx=8)
+        self.tunnel_btn = _button(bar, "SSH proxy link: checking", lambda: self.do_action("start_ssh_tunnel"))
+        self.tunnel_btn.configure(state="disabled")
+        if sys.platform == "win32" and self.cfg.tunnel_task:    # only with a tunnel task of your own
+            self.tunnel_btn.pack(side="right")
+        Tip(self.tunnel_btn, "An encrypted SSH connection to your gateway that carries proxy apps only (not the whole "
+                            "computer: that is NIC). The SSH proxy routes need it.")
 
         wrap = tk.Frame(self, bg=BG)
         wrap.pack(fill="both", expand=True, padx=16)
