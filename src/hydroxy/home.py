@@ -57,6 +57,30 @@ def mode_text(mode: str, route: str) -> str:
 SPARK_N, SPARK_W = 24, 144      # delay bars at the end of each route row
 
 
+def ping_icon(parent, command) -> tk.Canvas:
+    """The ping button: a small drawn icon (a line bouncing off a surface to a dot), lit on hover."""
+    w, h = 34, 26
+    c = tk.Canvas(parent, width=w, height=h, bg=HOVER, highlightthickness=0, cursor="hand2")
+    k, ox, oy = 0.075, 5, 2         # drawn from a 300 x 300 sketch
+
+    def at(x, y):
+        return ox + x * k, oy + y * k
+    parts = [c.create_line(*at(40, 95), *at(148, 205), width=2, capstyle="round", fill=FG),
+             c.create_line(*at(148, 205), *at(242, 108), width=2, capstyle="round", fill=FG),
+             c.create_line(*at(60, 215), *at(240, 215), width=2, capstyle="round", fill=FG)]
+    x, y = at(245, 102)
+    dot = c.create_oval(x - 2.6, y - 2.6, x + 2.6, y + 2.6, fill=FG, width=0)
+
+    def paint(colour):
+        for item in parts:
+            c.itemconfigure(item, fill=colour)
+        c.itemconfigure(dot, fill=colour)
+    c.bind("<Enter>", lambda _e: paint(ACCENT))
+    c.bind("<Leave>", lambda _e: paint(FG))
+    c.bind("<Button-1>", lambda _e: command())
+    return c
+
+
 class LiveState:
     """Results that must survive leaving the Home tab."""
 
@@ -2021,8 +2045,7 @@ class HomeView:
                 spark = tk.Canvas(row, width=SPARK_W, height=18, bg=CARD, highlightthickness=0)
                 spark.pack(side="right", padx=(8, 0))
                 self.route_sparks[name] = spark
-                ping = button(row, "☎", lambda n=name: self.ping(n))    # a phone: ping this route
-                ping.configure(pady=0, padx=8, font=("Segoe UI Symbol", 12))
+                ping = ping_icon(row, lambda n=name: self.ping(n))
                 from .app import Tip
                 Tip(ping, "Ping this route: the full route to a website and back.")
                 ping.pack(side="right")
