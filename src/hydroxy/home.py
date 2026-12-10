@@ -1627,24 +1627,34 @@ class HomeView:
         return text.strip().lower().endswith("on")
 
     def _with_delays(self, nodes: list) -> list:
-        """Delay from this PC on each stop the live chain has measured: the gateway, the VPN exit (gateway + its
-        Mullvad leg) and the internet (a full request to a website). A stop without a measurement says nothing."""
+        """Delay from this PC under each stop's little line: Hydroxy's core is on this PC (0 ms); the gateway, the
+        VPN exit (gateway + its VPN leg) and the internet come from the live chain when it has measured them. The
+        internet falls back to the last ping of the route in use. A stop without a measurement says nothing."""
         import dataclasses
         mon = getattr(self.app, "_live_chain_monitor", None)
-        if mon is None or getattr(mon, "tunnel", "") != "on":
-            return nodes
-        gateway = mon.hops["pc"].latency_ms
-        exit_leg = mon.hops["mullvad"].latency_ms
-        site = mon.hops["internet"].latency_ms
+        hops = getattr(mon, "hops", {}) if mon is not None else {}
+
+        def ms(name):
+            hop = hops.get(name)
+            return getattr(hop, "latency_ms", None) if hop is not None else None
+        gateway, exit_leg, site = ms("pc"), ms("mullvad"), ms("internet")
+        live = self.app.live
+        if site is None and self.app.core.running and live.chosen:
+            last = [v for v in live.delays.get(live.chosen, []) if v]
+            site = last[-1] if last else None
         first_hop = next((n.key for n in nodes if n.kind == "hop"), None)
         out = []
         for n in nodes:
-            if n.key == first_hop and gateway is not None:
-                n = dataclasses.replace(n, value=f"{gateway:.0f} ms from this PC")
+            text = ""
+            if n.kind == "core" and n.status != "off":
+                text = "0 ms"
+            elif n.key == first_hop and gateway is not None:
+                text = f"{gateway:.0f} ms"
+            elif n.kind == "vpn" and gateway is not None and exit_leg is not None:
+                text = f"{gateway + exit_leg:.0f} ms"
             elif n.kind == "net" and site is not None:
-                via = f" · VPN exit {gateway + exit_leg:.0f} ms" if gateway is not None and exit_leg is not None else ""
-                n = dataclasses.replace(n, value=f"site {site:.0f} ms{via}")
-            out.append(n)
+                text = f"{site:.0f} ms"
+            out.append(dataclasses.replace(n, ms=text) if text else n)
         return out
 
     def _hide_for_nic(self, nic_on: bool) -> None:

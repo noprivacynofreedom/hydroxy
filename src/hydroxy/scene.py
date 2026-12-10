@@ -30,6 +30,7 @@ DOWN_COLOUR, UP_COLOUR = "#4ADE80", "#E5484D"   # green comes in, red goes out; 
 SHAPES = {"tcp": "square", "web": "square", "udp": "diamond", "dns": "triangle"}   # anything else is a diamond
                                                 # eyes, and the cyan is also the brighter of the two
 IDLE = "#46464E"
+MS_COLOUR = "#7FE3C8"     # delays under each stop: the same soft green as a carrying line
 GRID_COLOUR, GRID_STRENGTH = PURPLE, 0.17
 MAP_OK, MAP_WARN, MAP_BAD, MAP_WAIT = "#6FD1A6", "#E0A552", "#EF4444", "#6A6A78"
 STATUS_COLOUR = {"ok": MAP_OK, "warn": MAP_WARN, "bad": MAP_BAD, "unknown": MAP_WAIT, "off": IDLE, "vpn": VIOLET}
@@ -71,6 +72,7 @@ class Node:
     icon: str = ""     # what machine a server is: "pi", "rdp", "server", "cloud"
     note: str = ""     # a caption under the shape
     line: int = 0      # 1: on the second row of a long chain
+    ms: str = ""       # delay from this PC, shown under the stop's little line
 
 
 @dataclass(frozen=True)
@@ -771,6 +773,7 @@ class SceneView(tk.Canvas):
             self.itemconfigure(mark, fill=STATUS_COLOUR[node.status])
             self.itemconfigure(value, text=node.value)
             self.itemconfigure(self._notes[node.key], text=node.note)
+            self.itemconfigure(self._ms[node.key], text=node.ms)
         self._style_eye()
         self._view_key = None   # a lock or the eye may have changed shape: place everything again
         self._move()
@@ -882,6 +885,7 @@ class SceneView(tk.Canvas):
         self.configure(height=HEIGHT + (SECOND_ROW if two else VPN_EXTRA if low else 0))
         self._edges = {}
         self._notes: dict[str, int] = {}
+        self._ms: dict[str, int] = {}
         self._fills: dict[int, str] = {}
         self._view_key = None
         self._paths: dict = {}
@@ -936,6 +940,7 @@ class SceneView(tk.Canvas):
             note = self.create_text(0, 0, text=node.note, font=VALUE, fill=MUTED, justify="center", anchor="n")
             self._notes[node.key] = note
             self.addtag_withtag(f"shape-{node.key}", note)
+            self._ms[node.key] = self.create_text(0, 0, text=node.ms, font=VALUE, fill=MS_COLOUR, anchor="n")
             self._edges[node.key] = [points, edges, list(zip(halos, lines)), title, (mark, value), node, heart]
             for item in (first, *halos, *lines, *heart, title, mark, value):
                 self.addtag_withtag(f"shape-{node.key}", item)
@@ -1054,6 +1059,7 @@ class SceneView(tk.Canvas):
                 self.coords(title, x, low + 52)
                 self.coords(value, x, low + 62)
                 self.coords(mark, x - 9, low + 42, x + 9, low + 44)
+                self.coords(self._ms[key], x, low + 64 + 12 * len(node.value.splitlines() or [""]))   # under its words
                 if node.eye:
                     self._place_eye(self.bbox(title)[2] + 20, low + 52)
                 continue
@@ -1062,6 +1068,7 @@ class SceneView(tk.Canvas):
             self.coords(value, x, NAMES_Y + 9 + drop)
             below = NAMES_Y + 27 + drop + 12 * extra   # under the last line of the value, on one straight line
             self.coords(mark, x - 9, below, x + 9, below + 2)
+            self.coords(self._ms[key], x, below + 5)
             self.coords(self._notes[key], x, see((ox, oy, oz))[1] + NOTE_BELOW)
         if not still:   # only a change of view can change which shape is nearer
             self._stack_shapes({key: see(where[key])[2] for key in self._edges})
