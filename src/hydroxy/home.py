@@ -363,7 +363,7 @@ class HomeView:
             peak = max([ms for ms in values if ms] + [100])
             cell = SPARK_W / SPARK_N
             for i, ms in enumerate(values):
-                x = SPARK_W - cell * (len(values) - i)
+                x = cell * i                  # from the left, so they sit right by the ping icon
                 if ms is None:
                     c.create_rectangle(x + 1, 13, x + cell - 1, 17, fill=BAD, width=0)
                     continue
@@ -2060,7 +2060,7 @@ class HomeView:
                 use = button(row, "Use", lambda n=name: self.choose_and_close(n))
                 use.configure(width=7, pady=2)
                 use.pack(side="left")
-                title = label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=40)
+                title = label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW)   # its own width: the ping icon follows the name closely
                 title.pack(side="left", padx=8)
                 title.configure(cursor="hand2")
                 title.bind("<Button-1>", lambda _e: self.toggle_routes())
