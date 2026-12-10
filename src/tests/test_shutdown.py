@@ -243,6 +243,35 @@ class QuitTests(test_startup.WindowBase):
             self.win._offer_tunnel_start()
         self.assertIn("/ENABLE", self.launch.call_args.args[0])
 
+    def test_cancel_or_x_on_the_start_question_starts_and_restores_nothing(self):
+        self.askokcancel.return_value = False          # Cancel and the X both answer False
+        with mock.patch("hydroxy.shutdown.must_start_again", return_value=True), \
+                mock.patch.object(self.win, "_route_needs_link", return_value=False):
+            self.win._offer_tunnel_start()
+        self.launch.assert_not_called()
+        self.assertTrue(self.win.link_declined)
+        self.win._restored = False
+        with mock.patch.object(self.win.core, "health_ok", return_value=True), \
+                mock.patch("hydroxy.actions.run_action") as act, \
+                mock.patch.object(self.win, "set_connection_mode") as connect, \
+                mock.patch.object(self.win, "_run") as run:
+            self.win.restore_last_state()
+        act.assert_not_called()
+        connect.assert_not_called()
+        run.assert_not_called()
+        self.assertTrue(self.win._restored)
+        self.win.link_declined = False
+
+    def test_declining_the_link_switches_off_a_proxy_that_would_lead_nowhere(self):
+        self.askokcancel.return_value = False
+        with mock.patch("hydroxy.shutdown.must_start_again", return_value=True), \
+                mock.patch.object(self.win, "_route_needs_link", return_value=True), \
+                mock.patch.object(self.win, "_proxy_points_here", return_value=True), \
+                mock.patch.object(self.win, "_proxy_off") as off:
+            self.win._offer_tunnel_start()
+        off.assert_called_once_with()
+        self.win.link_declined = False
+
     def test_no_quit_while_the_pi_tunnel_is_still_starting(self):
         self.win.pi.want = "on"
         self.win.quit_app()

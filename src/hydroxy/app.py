@@ -492,6 +492,13 @@ class App(tk.Tk):
         vpn_state = self.data.get("mullvad")
         if self.cfg.mullvad_enabled and vpn_state not in ("connected", "disconnected"):
             return   # the VPN's state is not known yet
+        if self.link_declined:
+            # Cancel or X on "Start the gateway connection?": nothing is brought back, not the mode, the proxy,
+            # the connection mode or the VPN. The owner switches on what they want.
+            self._restored = True
+            self.footer.configure(text="Nothing was switched back on: the SSH proxy link stays off and your internet "
+                                       "goes out directly.")
+            return
         view = self.view if isinstance(self.view, home.HomeView) else None
         wanted_mode = self.saved["mode"]
         if wanted_mode and self.live.mode and wanted_mode != self.live.mode:
@@ -585,6 +592,7 @@ class App(tk.Tk):
         self.focus_force()
         self.refresh_local()
 
+    link_declined = False   # at launch the owner said no (Cancel or X) to switching the SSH proxy link back on
     quitting = False        # Quit accepted: nothing may be switched back on from here
     asking = False          # the Quit question is open
     closed = False
@@ -595,13 +603,34 @@ class App(tk.Tk):
             return
         if not messagebox.askokcancel("Start the gateway connection?", "Quit switched off the SSH proxy link to your gateway. "
                                       "Start it again? Windows asks for permission once."):
-            self.footer.configure(text="The SSH proxy link to your gateway stays off. Hydroxy will ask again next time.")
+            # Cancel or X: nothing is started. And since the link stays off, nothing may point Windows at a route
+            # that needs it, or the internet would break.
+            self.link_declined = True
+            self._leave_internet_working()
+            self.footer.configure(text="The SSH proxy link stays off, so the system proxy stays off and your internet "
+                                       "goes out directly. Hydroxy will ask again next time.")
             return
         if not shutdown.launch(shutdown.start_params(self.cfg), hwnd=self.winfo_id()):
             self.footer.configure(text="Windows did not give permission. The SSH proxy link stays off.")
             return
         self._run("tunnel-start", lambda: shutdown.started_again(self.cfg),
                   lambda said: self.footer.configure(text=said))
+
+    def _route_needs_link(self) -> bool:
+        from . import services
+        try:
+            return services.ssh_and_warp_in_use(self.cfg)[0]
+        except Exception:
+            return True             # not known: assume it does, so the internet is never left pointing at it
+
+    def _leave_internet_working(self) -> None:
+        """The SSH proxy link is off: a system proxy that points at Hydroxy, with a route over that link, carries
+        nothing. Switch it off so apps go out directly."""
+        try:
+            if self._route_needs_link() and self._proxy_points_here():
+                self._proxy_off()
+        except Exception:
+            pass
 
     def quit_app(self) -> None:
         """Quit: stop everything (one administrator prompt when TUN or a tunnel is running), then exit."""
