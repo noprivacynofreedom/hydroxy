@@ -158,6 +158,11 @@ def _start_card(app) -> None:
 
 
 def settings_view(app) -> None:
+    from . import firstrun
+    card = _section(app, "Setup")
+    label(card, "Your gateway, its SSH login, the tunnel address and this computer's WireGuard file.",
+          MUTED, SMALL, wraplength=760).pack(anchor="w")
+    button(card, "Run setup again", lambda: firstrun.open_window(app)).pack(anchor="w", pady=(6, 0))
     _start_card(app)
     _vpn_card(app)
     _icon_card(app)
@@ -192,7 +197,8 @@ def _routing_view(app) -> None:
     if not path.is_file():
         card = app._card()
         label(card, "No setup yet", FG, BOLD).pack(anchor="w")
-        what = ("Creates PI-DIRECT and PI-WARP from your SSH proxy link ports, plus your direct rules."
+        what = ("Creates PI-DIRECT (SSH proxy link to your gateway) plus your direct rules. Cloudflare WARP is "
+                "added only if you turn it on (warp_on_gateway)."
                 if app.cfg.has_gateway else "Creates an empty setup. Then add your own servers or import a WireGuard file.")
         label(card, f"{what} After that, everything is edited here.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 8))
         button(card, "Create my setup", lambda: _commit(app, lambda: routing.first_setup(app.cfg)),

@@ -59,7 +59,7 @@ class SetupFormTests(test_startup.WindowBase):
         dialog = self.add_server("abc")
         self.assertTrue(dialog.winfo_exists())
         self.assertIn("Port", self.said[-1])
-        self.assertEqual(len(self.data()["servers"]), 2)
+        self.assertEqual(len(self.data()["servers"]), 1)
 
     def test_add_server_chain_rule_then_pick_the_chain(self):
         self.add_server("8080")

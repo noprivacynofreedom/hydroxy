@@ -38,6 +38,7 @@ def find_core(app_dir: Path = APP_DIR) -> str:
 class Config:
     socks_port: int = 1080          # ssh.exe dynamic SOCKS5 on localhost
     warp_forward_port: int = 1082   # ssh.exe local forward to the gateway's WARP port
+    warp_on_gateway: bool = False   # optional extra hop: Cloudflare WARP running on the gateway
     clash_mixed_port: int = 7897    # the core's mixed HTTP/SOCKS port
     gateway_host: str = ""          # your gateway's address on your home network; empty = no gateway features
     gateway_user: str = ""          # the gateway's SSH login name, for setup and the read-only tests

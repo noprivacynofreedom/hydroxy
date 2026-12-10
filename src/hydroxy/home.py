@@ -1069,7 +1069,7 @@ class HomeView:
                              (TRIP_COLOUR, "one round trip after it is open")):
             tk.Frame(key, bg=colour, width=14, height=10).pack(side="left", padx=(0, 6))
             label(key, text, MUTED, SMALL).pack(side="left", padx=(0, 18))
-        label(card, "Ping is both together. Measure delay splits it for the route in use, "
+        label(card, "Ping = the full route to a website and back (every hop, not just the first one). Measure delay splits it for the route in use, "
                     "through Hydroxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
@@ -1703,7 +1703,7 @@ class HomeView:
                 ms = live.pings[name]
                 text, colour = ms_text(ms, self._blocked_by_tun(name))
                 if ms:
-                    text = f"ping {text}"
+                    text = f"full route {text}"
                 extra = live.compared.get(name)
                 if extra and ms:
                     text += f"  (varied {extra['spread']} ms"
@@ -1711,7 +1711,7 @@ class HomeView:
                 trend = rolling(live.delays.get(name, ()))
                 if trend and not self._blocked_by_tun(name):
                     middle, lost = trend
-                    text = f"ping {middle} ms · {lost}% lost" if ms else f"failed · {lost}% lost"
+                    text = f"full route {middle} ms · {lost}% lost" if ms else f"failed · {lost}% lost"
                     colour = WARN if ms and lost else colour
                 value.configure(text=text, fg=colour)
                 if ms:  # shorter bar means a quicker reply

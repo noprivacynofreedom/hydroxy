@@ -1281,6 +1281,9 @@ def main() -> int:
     window.enable_tray()
     window.restore_window()
     window.run_startup()
+    from . import firstrun
+    if firstrun.needed():              # first start: ask for the gateway and the WireGuard file
+        window.after(800, lambda: firstrun.open_window(window))
     try:
         window.mainloop()
     finally:

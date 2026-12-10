@@ -132,10 +132,15 @@ class StorageTests(unittest.TestCase):
         rules = self.tmp / "rules.yaml"
         rules.write_text("prepend-rules:\n  - PROCESS-NAME,cs2.exe,DIRECT\n  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve\n",
                          encoding="utf-8")
-        data = routing.first_setup(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp), rules_path=str(rules), route_choice="PI-WARP"))
+        data = routing.first_setup(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp), rules_path=str(rules), route_choice="PI-WARP", warp_on_gateway=True))
         self.assertEqual([s["name"] for s in data["servers"]], ["PI-DIRECT", "PI-WARP"])
         self.assertEqual(data["active"], "PI-WARP")
         self.assertEqual(data["direct_rules"], ["PROCESS-NAME,cs2.exe", "IP-CIDR,100.64.0.0/10"])
+
+    def test_warp_is_only_an_optional_hop(self):
+        data = routing.first_setup(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp)))
+        self.assertEqual([s["name"] for s in data["servers"]], ["PI-DIRECT"])
+        self.assertEqual(data["active"], "PI-DIRECT")
 
 
 if __name__ == "__main__":

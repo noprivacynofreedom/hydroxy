@@ -141,11 +141,12 @@ def first_setup(cfg: Config) -> dict:
                 rules.append(f"{parts[0]},{parts[1]}")
     if not cfg.has_gateway:
         return validate({"servers": [], "chains": [], "active": "DIRECT", "direct_rules": rules})
-    servers = [
-        {"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": cfg.socks_port},
-        {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": cfg.warp_forward_port},
-    ]
-    active = cfg.route_choice if cfg.route_choice in ("PI-DIRECT", "PI-WARP", "DIRECT") else "PI-WARP"
+    # PI-DIRECT: the SSH proxy link to the gateway. Cloudflare WARP is only an optional extra hop (warp_on_gateway).
+    servers = [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": cfg.socks_port}]
+    if cfg.warp_on_gateway:
+        servers.append({"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": cfg.warp_forward_port})
+    names = [s["name"] for s in servers]
+    active = cfg.route_choice if cfg.route_choice in (*names, "DIRECT") else "PI-DIRECT"
     return validate({"servers": servers, "chains": [], "active": active, "direct_rules": rules})
 
 
