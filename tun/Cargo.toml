@@ -1,8 +1,8 @@
 [package]
-name = "droxy-tun"
+name = "hydroxy-tun"
 version = "0.1.0"
 edition = "2021"
-description = "Droxy's own TUN service: starts the proxy core with a tunnel adapter and Windows blocking rules"
+description = "Hydroxy's own TUN service: starts the proxy core with a tunnel adapter and Windows blocking rules"
 publish = false
 
 [dependencies]

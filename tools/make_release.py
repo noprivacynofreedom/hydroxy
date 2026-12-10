@@ -82,7 +82,7 @@ def files(app: bytes) -> dict[str, dict[str, bytes]]:
         return body.replace("\n", newline).encode("utf-8")
     windows = {"Hydroxy.pyzw": app, "Install.cmd": text("Install.cmd", "\r\n"),
                "README.txt": text("README.txt", "\r\n")}
-    service = ROOT / "tun" / "dist" / "droxy-tun.release.exe"     # optional: per-app rules while NIC is on
+    service = ROOT / "tun" / "dist" / "hydroxy-tun.release.exe"     # optional: per-app rules while NIC is on
     if service.is_file():
         windows["tun/dist/droxy-tun.release.exe"] = service.read_bytes()
         windows["tun/manage.ps1"] = (ROOT / "tun" / "manage.ps1").read_bytes()

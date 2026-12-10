@@ -44,7 +44,7 @@ if (-not (Test-Path (Join-Path $target 'core\mihomo.exe'))) {
     Write-Host 'Open Hydroxy from the Desktop.'
 }
 # the TUN service (optional; it shows its own code and asks for administrator)
-$service = Join-Path $here 'droxy-tun.release.exe'
+$service = Join-Path $here 'hydroxy-tun.release.exe'
 if ((Test-Path $service) -and (Test-Path (Join-Path $here 'manage.ps1'))) {
     $answer = Read-Host 'Install the TUN service (captures every program)? (y/n)'
     if ($answer -eq 'y') { & (Join-Path $here 'manage.ps1') }

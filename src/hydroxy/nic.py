@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import hops, tunservice, wireguard
 
-SETTINGS = Path(r"C:\Program Files\Droxy\settings.json")
+SETTINGS = tunservice.EXE.parent / "settings.json"
 KEY = "gateway.key"
 PSK = "gateway.psk"
 
@@ -93,7 +93,8 @@ def forget(proposal: Path) -> None:
 
 
 def available() -> bool:
-    return os.name == "nt" and tunservice.installed()
+    """The TUN service can carry NIC (the service from before the rename cannot: it has no WireGuard)."""
+    return os.name == "nt" and tunservice.installed() and not tunservice.LEGACY
 
 
 def route_is_wireguard(path: Path = SETTINGS) -> bool:

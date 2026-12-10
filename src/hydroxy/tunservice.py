@@ -12,9 +12,11 @@ import subprocess
 import time
 from pathlib import Path
 
-SERVICE = "droxy-tun"
-SNAPSHOT = Path(r"C:\ProgramData\Droxy\snapshot.json")
-EXE = Path(r"C:\Program Files\Droxy\droxy-tun.exe")
+_NEW = ("hydroxy-tun", Path(r"C:\ProgramData\Hydroxy\snapshot.json"), Path(r"C:\Program Files\Hydroxy\hydroxy-tun.exe"))
+_OLD = ("droxy-tun", Path(r"C:\ProgramData\Droxy\snapshot.json"), Path(r"C:\Program Files\Droxy\droxy-tun.exe"))
+# The service from before the rename keeps working until the new one is installed (its install removes the old).
+LEGACY = not _NEW[2].is_file() and _OLD[2].is_file()
+SERVICE, SNAPSHOT, EXE = _OLD if LEGACY else _NEW
 FRESH_S = 3.0
 NO_WINDOW = 0x08000000
 

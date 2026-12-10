@@ -10,15 +10,18 @@ use windows::Win32::Security::Authorization::*;
 use windows::Win32::Security::*;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-pub const SERVICE_NAME: &str = "droxy-tun";
-pub const INSTALL_DIR: &str = r"C:\Program Files\Droxy";
-pub const DATA_DIR: &str = r"C:\ProgramData\Droxy";
-pub const EXE: &str = r"C:\Program Files\Droxy\droxy-tun.exe";
-pub const CORE: &str = r"C:\Program Files\Droxy\mihomo.exe";
-pub const SETTINGS: &str = r"C:\Program Files\Droxy\settings.json";
-pub const MANIFEST: &str = r"C:\Program Files\Droxy\manifest.txt";
-pub const CORE_DIR: &str = r"C:\Program Files\Droxy\core";
-pub const SNAPSHOT: &str = r"C:\ProgramData\Droxy\snapshot.json";
+pub const SERVICE_NAME: &str = "hydroxy-tun";
+/// The names before the rename to Hydroxy: an older install is removed by install and uninstall.
+pub const LEGACY_SERVICE: &str = "droxy-tun";
+pub const LEGACY_DIRS: [&str; 2] = [r"C:\ProgramData\Droxy", r"C:\Program Files\Droxy"];
+pub const INSTALL_DIR: &str = r"C:\Program Files\Hydroxy";
+pub const DATA_DIR: &str = r"C:\ProgramData\Hydroxy";
+pub const EXE: &str = r"C:\Program Files\Hydroxy\hydroxy-tun.exe";
+pub const CORE: &str = r"C:\Program Files\Hydroxy\mihomo.exe";
+pub const SETTINGS: &str = r"C:\Program Files\Hydroxy\settings.json";
+pub const MANIFEST: &str = r"C:\Program Files\Hydroxy\manifest.txt";
+pub const CORE_DIR: &str = r"C:\Program Files\Hydroxy\core";
+pub const SNAPSHOT: &str = r"C:\ProgramData\Hydroxy\snapshot.json";
 const REPARSE: u32 = 0x400;
 
 /// Replaces a folder's owner (when the text has O:) and permissions with `sddl`, and stops it inheriting from

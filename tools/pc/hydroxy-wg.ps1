@@ -92,9 +92,10 @@ function Wait-Handshake($tunnel, $seconds) {
 # Hydroxy's optional TUN service (proxy-route TUN) cannot share the PC with this tunnel; it is put back on `down`.
 function Restore-AppTun {
     foreach ($d in $dir, $olddir) {
-        if (Test-Path "$d\droxy-tun.stopped") {
-            Start-Service droxy-tun -ErrorAction SilentlyContinue
-            Remove-Item "$d\droxy-tun.stopped" -Force -ErrorAction SilentlyContinue
+        foreach ($svc in 'hydroxy-tun', 'droxy-tun') {
+            if (-not (Test-Path "$d\$svc.stopped")) { continue }
+            Start-Service $svc -ErrorAction SilentlyContinue
+            Remove-Item "$d\$svc.stopped" -Force -ErrorAction SilentlyContinue
             Log 'put the Hydroxy TUN service back as it was'
         }
     }
@@ -185,10 +186,10 @@ switch ($Cmd) {
         if (External-Switch) { Log 'FAIL: a Hyper-V external (bridged) switch exists. VMs on it would skip the tunnel. Use the Default Switch or an internal switch with NAT, then try again. Nothing was changed.'; break }
         $GatewayIP | Set-Content $gwfile -Encoding ascii
 
-        $dt = Get-Service droxy-tun -ErrorAction SilentlyContinue
-        if ($dt -and $dt.Status -eq 'Running') {
-            Stop-Service droxy-tun -Force -ErrorAction SilentlyContinue
-            'stopped' | Set-Content "$dir\droxy-tun.stopped"
+        $dt = Get-Service 'hydroxy-tun', 'droxy-tun' -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' } | Select-Object -First 1
+        if ($dt) {
+            Stop-Service $dt.Name -Force -ErrorAction SilentlyContinue
+            'stopped' | Set-Content "$dir\$($dt.Name).stopped"
             Log 'stopped the Hydroxy TUN service (it conflicts with this tunnel)'
             Start-Sleep -Seconds 3
         }

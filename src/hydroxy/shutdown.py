@@ -73,7 +73,7 @@ def needs_admin(found: dict) -> bool:
 def words(found: dict) -> list[str]:
     lines = []
     if found["tun"]:
-        lines.append("TUN mode (the droxy-tun service)")
+        lines.append("TUN mode (the Hydroxy TUN service)")
     if found["pi"]:
         lines.append("The WireGuard tunnel")
     if found["tunnel"]:

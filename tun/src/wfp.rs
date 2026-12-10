@@ -1,7 +1,7 @@
-//! Droxy's blocking rules (Windows Filtering Platform), ported from experiments/tun/e4 (test 4 passed on the
-//! owner's PC). Every object carries Droxy's own provider ID, so removal finds all of them and nothing else.
+//! Hydroxy's blocking rules (Windows Filtering Platform), ported from experiments/tun/e4 (test 4 passed on the
+//! owner's PC). Every object carries Hydroxy's own provider ID (the same ID as the older Droxy builds, so their rules are found too), so removal finds all of them and nothing else.
 //!
-//! Weights inside Droxy's sublayer: this PC, DHCP, the core and the tunnel adapter (14) beat the DNS block (13),
+//! Weights inside Hydroxy's sublayer: this PC, DHCP, the core and the tunnel adapter (14) beat the DNS block (13),
 //! which beats the home network (12), which beats "block everything else" (1).
 //! Rules are not boot-persistent: a restart of Windows clears them.
 
@@ -28,7 +28,7 @@ pub struct Engine(HANDLE);
 impl Engine {
     /// `dynamic`: Windows removes everything this session added when the program ends, however it ends.
     pub fn open(dynamic: bool) -> Result<Engine, String> {
-        let mut name = wide("Droxy");
+        let mut name = wide("Hydroxy");
         let mut session: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
         session.displayData.name = PWSTR(name.as_mut_ptr());
         session.flags = if dynamic { FWPM_SESSION_FLAG_DYNAMIC } else { 0 };
@@ -119,7 +119,7 @@ impl Build<'_> {
     }
 
     fn add(&mut self, layer: GUID, name: &str, permit: bool, weight: u8, conditions: Vec<FWPM_FILTER_CONDITION0>) -> Result<(), String> {
-        let mut label = wide(&format!("Droxy: {name}"));
+        let mut label = wide(&format!("Hydroxy: {name}"));
         let mut filter: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
         filter.displayData.name = PWSTR(label.as_mut_ptr());
         filter.providerKey = Box::leak(Box::new(PROVIDER)) as *mut GUID;
@@ -162,7 +162,7 @@ pub fn apply(engine: &Engine, plan: &Plan) -> Result<usize, String> {
     let mut build = Build { engine, keep: Vec::new(), app_ids: Vec::new(), added: 0 };
     let result = (|| -> Result<(), String> {
         remove_all(engine)?;
-        let mut name = wide("Droxy");
+        let mut name = wide("Hydroxy");
         let mut provider: FWPM_PROVIDER0 = unsafe { std::mem::zeroed() };
         provider.providerKey = PROVIDER;
         provider.displayData.name = PWSTR(name.as_mut_ptr());

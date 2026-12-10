@@ -28,7 +28,7 @@ pub fn pipe_name() -> String {
         bytes.copy_from_slice(&now.to_le_bytes());
     }
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(r"\\.\pipe\droxy-tun-{hex}")
+    format!(r"\\.\pipe\hydroxy-tun-{hex}")
 }
 
 fn header_end(raw: &[u8]) -> Option<usize> { raw.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4) }
@@ -86,7 +86,7 @@ fn fetch(pipe: &str, path: &str, server: u32) -> Result<Vec<u8>, String> {
     unsafe { windows::Win32::System::Pipes::GetNamedPipeServerProcessId(windows::Win32::Foundation::HANDLE(file.as_raw_handle()), &mut owner) }
         .map_err(|e| format!("controller owner: {e}"))?;
     if owner != server { return Err("the controller pipe is not the core's".into()); }
-    file.write_all(format!("GET {path} HTTP/1.1\r\nHost: droxy\r\nConnection: close\r\n\r\n").as_bytes()).map_err(|e| format!("controller write: {e}"))?;
+    file.write_all(format!("GET {path} HTTP/1.1\r\nHost: hydroxy\r\nConnection: close\r\n\r\n").as_bytes()).map_err(|e| format!("controller write: {e}"))?;
     let (mut raw, mut buffer) = (Vec::new(), vec![0u8; 1 << 16]);
     loop {
         let n = file.read(&mut buffer).map_err(|e| format!("controller read: {e}"))?;
@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn pipe_names_are_local_and_differ() {
         let (a, b) = (pipe_name(), pipe_name());
-        assert!(a.starts_with(r"\\.\pipe\droxy-tun-"));
+        assert!(a.starts_with(r"\\.\pipe\hydroxy-tun-"));
         assert_ne!(a, b);
     }
 }

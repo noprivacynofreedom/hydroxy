@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 use std::net::IpAddr;
 
 pub const MAX_BYTES: usize = 64 * 1024;
-pub const DEVICE: &str = "Droxy";
+pub const DEVICE: &str = "Hydroxy";
 const LOOKUP: &str = "https://1.1.1.1/dns-query";
 const ALL_HOME: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4",
     "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
@@ -122,7 +122,7 @@ fn check_server(obj: &Map<String, Value>) -> Result<(), String> {
             let file = text(obj, "private_key_file", &what)?;
             plain(file, "key file")?;
             if file.contains(['\\', '/', ':']) || file.starts_with('.') {
-                return Err(format!("{what}: the key file must be a plain file name inside Droxy's keys folder"));
+                return Err(format!("{what}: the key file must be a plain file name inside Hydroxy's keys folder"));
             }
             let keys = obj.get("host_key").and_then(Value::as_array).filter(|a| !a.is_empty() && a.len() <= 8)
                 .ok_or_else(|| format!("{what}: a pinned host key is required (without one any server is accepted)"))?;
@@ -271,8 +271,8 @@ pub fn build_config(settings: &Settings, dir: &str, pipe: &str, read_key: &dyn F
 mod tests {
     use super::*;
 
-    const DIR: &str = r"C:\Program Files\Droxy";
-    const PIPE: &str = r"\\.\pipe\droxy-tun-test";
+    const DIR: &str = r"C:\Program Files\Hydroxy";
+    const PIPE: &str = r"\\.\pipe\hydroxy-tun-test";
 
     fn sample() -> Value {
         json!({"version": 1, "route": "PI-WARP",
@@ -287,7 +287,7 @@ mod tests {
     fn the_tunnel_adapter_and_its_core_settings() {
         let config = build(&load(&sample()).unwrap());
         let tun = &config["tun"];
-        assert_eq!((tun["enable"].as_bool(), tun["stack"].as_str(), tun["device"].as_str()), (Some(true), Some("gvisor"), Some("Droxy")));
+        assert_eq!((tun["enable"].as_bool(), tun["stack"].as_str(), tun["device"].as_str()), (Some(true), Some("gvisor"), Some("Hydroxy")));
         assert!(tun["auto-route"] == true && tun["strict-route"] == true && tun["auto-detect-interface"] == true);
         assert_eq!(tun["dns-hijack"], json!(["any:53", "tcp://any:53"]));
         assert_eq!(tun["route-exclude-address"], json!(["192.168.0.0/16"]));
@@ -313,7 +313,7 @@ mod tests {
         }
         let rules = config["rules"].as_array().unwrap();
         assert_eq!(&rules[rules.len() - 2..], &[json!("NETWORK,udp,REJECT"), json!("MATCH,PI-WARP")]);
-        assert_eq!(rules[0], json!(r"PROCESS-PATH,C:\Program Files\Droxy\mihomo.exe,DIRECT"));
+        assert_eq!(rules[0], json!(r"PROCESS-PATH,C:\Program Files\Hydroxy\mihomo.exe,DIRECT"));
     }
 
     #[test]
@@ -332,7 +332,7 @@ mod tests {
              "private_key_file": "pi.key", "host_key": ["ssh-ed25519 AAAAC3Nz"]},
             {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": 1081, "dialer": "PI-DIRECT"}]);
         let config = build(&load(&value).unwrap());
-        assert_eq!(config["proxies"][0]["private-key"], json!(r"C:\Program Files\Droxy\core\keys\pi.key"));
+        assert_eq!(config["proxies"][0]["private-key"], json!(r"C:\Program Files\Hydroxy\core\keys\pi.key"));
         assert_eq!(config["proxies"][0]["host-key"], json!(["ssh-ed25519 AAAAC3Nz"]));
         assert_eq!(config["proxies"][1]["dialer-proxy"], json!("PI-DIRECT"));
     }

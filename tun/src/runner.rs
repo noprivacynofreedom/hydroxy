@@ -145,7 +145,7 @@ fn once(shared: &Shared, snap: &mut Snapshot, ruled: &mut bool) {
     if let Some(address) = shared.route {
         if !answers(address) {
             snap.state = if *ruled { "route-down" } else { "starting" };
-            snap.detail = format!("the route {address} is not answering: start the tunnel in Droxy");
+            snap.detail = format!("the route {address} is not answering: start it in Hydroxy");
             snap.write();
             // With no rules yet, starting the tunnel now would only cut the internet. With rules, they already hold.
             if !*ruled { return; }

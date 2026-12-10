@@ -28,6 +28,42 @@ fn open_manager() -> Result<SC_HANDLE, String> {
     unsafe { OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_ALL_ACCESS) }.map_err(|e| format!("service manager: {e}"))
 }
 
+fn named_exists(manager: SC_HANDLE, service: &str) -> bool {
+    let name = wide(service);
+    match unsafe { OpenServiceW(manager, PCWSTR(name.as_ptr()), SERVICE_QUERY_STATUS) } {
+        Ok(handle) => { unsafe { let _ = CloseServiceHandle(handle); } true }
+        Err(_) => false,
+    }
+}
+
+/// The install from before the rename (service droxy-tun and its folders): stopped, deleted and its folders
+/// removed. Its blocking rules carry the same provider ID, so the normal clean-up removes them too.
+fn remove_legacy() -> Result<bool, String> {
+    let manager = open_manager()?;
+    let found = named_exists(manager, LEGACY_SERVICE);
+    if found {
+        let name = wide(LEGACY_SERVICE);
+        let handle = unsafe { OpenServiceW(manager, PCWSTR(name.as_ptr()), SERVICE_STOP | SERVICE_QUERY_STATUS | 0x10000) }
+            .map_err(|e| format!("the older service: {e}"))?;
+        let mut status = SERVICE_STATUS::default();
+        unsafe { let _ = ControlService(handle, SERVICE_CONTROL_STOP, &mut status); }
+        for _ in 0..60 {
+            if unsafe { QueryServiceStatus(handle, &mut status) }.is_ok() && status.dwCurrentState == SERVICE_STOPPED { break; }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        unsafe { let _ = DeleteService(handle); let _ = CloseServiceHandle(handle); }
+    }
+    unsafe { let _ = CloseServiceHandle(manager); }
+    let mut any = found;
+    for dir in LEGACY_DIRS {
+        if Path::new(dir).exists() {
+            any = true;
+            fs::remove_dir_all(dir).map_err(|e| format!("{dir}: {e} (delete it as an administrator)"))?;
+        }
+    }
+    Ok(any)
+}
+
 fn service_exists(manager: SC_HANDLE) -> bool {
     let name = wide(SERVICE_NAME);
     match unsafe { OpenServiceW(manager, PCWSTR(name.as_ptr()), SERVICE_QUERY_STATUS) } {
@@ -51,7 +87,7 @@ pub fn install(args: &[String]) -> Result<(), String> {
     let parsed = settings::parse(&settings_bytes)?;
     let (my_hash, core_hash) = (sha256_file(&me)?, sha256_file(&core)?);
 
-    println!("Droxy TUN service: install");
+    println!("Hydroxy TUN service: install");
     println!("  this program   {}  {}", &my_hash[..16], me);
     println!("  proxy core     {}  {}", &core_hash[..16], core);
     println!("  settings       route {}, {} server(s), {} direct program(s)", parsed.route, parsed.servers.len(), parsed.direct_programs.len());
@@ -64,8 +100,16 @@ pub fn install(args: &[String]) -> Result<(), String> {
     println!("  you may start it and ask its state; only an administrator can stop it");
     println!("  your account  {owner}  (this is who may start it; check it is yours)");
     for path in settings::risky_programs(&parsed) { println!("  WARNING: {path} is in a folder ordinary programs can write to; whatever replaces it also bypasses the blocking"); }
-    println!("Compare the first two codes with the list Claude gave you.");
+    println!("Compare the first two codes with the ones published with this release.");
+    let manager = open_manager()?;
+    let legacy = named_exists(manager, LEGACY_SERVICE) || LEGACY_DIRS.iter().any(|d| Path::new(d).exists());
+    unsafe { let _ = CloseServiceHandle(manager); }
+    if legacy { println!("  older install  Droxy TUN: it is stopped and removed first (its settings are not kept)"); }
     if !ask("INSTALL") { return Err("stopped, nothing changed".into()); }
+    if legacy && remove_legacy()? {
+        let engine = wfp::Engine::open(false)?;
+        println!("older install removed ({} old filters)", wfp::clear(&engine)?);
+    }
 
     let manager = open_manager()?;
     if service_exists(manager) { return Err("the service already exists: run uninstall first".into()); }
@@ -80,14 +124,14 @@ pub fn install(args: &[String]) -> Result<(), String> {
     fs::copy(&core, CORE).map_err(|e| format!("copying the core: {e}"))?;
     if sha256_file(EXE)? != my_hash || sha256_file(CORE)? != core_hash { return Err("a copy does not match its source".into()); }
     fs::write(SETTINGS, &settings_bytes).map_err(|e| format!("settings: {e}"))?;
-    fs::write(MANIFEST, format!("droxy-tun.exe {my_hash}\nmihomo.exe {core_hash}\n")).map_err(|e| format!("manifest: {e}"))?;
+    fs::write(MANIFEST, format!("hydroxy-tun.exe {my_hash}\nmihomo.exe {core_hash}\n")).map_err(|e| format!("manifest: {e}"))?;
 
     set_folder_rights(INSTALL_DIR, "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")?;
     set_folder_rights(CORE_DIR, crate::runner::CORE_RIGHTS)?;      // its log and settings name your sites
     set_folder_rights(DATA_DIR, &format!("O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;{owner})"))?;
 
     let name = wide(SERVICE_NAME);
-    let display = wide("Droxy TUN");
+    let display = wide("Hydroxy TUN");
     let command = wide(&format!("\"{EXE}\" service"));
     let handle = unsafe {
         CreateServiceW(manager, PCWSTR(name.as_ptr()), PCWSTR(display.as_ptr()), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
@@ -106,7 +150,7 @@ pub fn install(args: &[String]) -> Result<(), String> {
     };
     unsafe { let _ = CloseServiceHandle(handle); let _ = CloseServiceHandle(manager); }
     result?;
-    println!("Installed. Nothing is running or blocked yet. Start TUN from Droxy, or: sc.exe start {SERVICE_NAME}");
+    println!("Installed. Nothing is running or blocked yet. Start it from Hydroxy (NIC), or: sc.exe start {SERVICE_NAME}");
     Ok(())
 }
 
@@ -168,13 +212,13 @@ pub fn allow_pc() -> Result<(), String> {
     }
     let engine = wfp::Engine::open(false)?;
     println!("removed {} filters", wfp::clear(&engine)?);
-    println!("Doxy's blocking rules are removed. This PC can reach the internet directly. TUN stays installed.");
+    println!("Hydroxy's blocking rules are removed. This PC can reach the internet directly. TUN stays installed.");
     Ok(())
 }
 
 pub fn uninstall() -> Result<(), String> {
     need_admin()?;
-    println!("This stops TUN, removes the service, Droxy's blocking rules and {INSTALL_DIR} and {DATA_DIR}.");
+    println!("This stops TUN, removes the service (and an older Droxy one), the blocking rules and {INSTALL_DIR} and {DATA_DIR}.");
     if !ask("UNINSTALL") { return Err("stopped, nothing changed".into()); }
     let manager = open_manager()?;
     if service_exists(manager) {
@@ -184,6 +228,7 @@ pub fn uninstall() -> Result<(), String> {
         unsafe { let _ = DeleteService(handle); let _ = CloseServiceHandle(handle); }
     }
     unsafe { let _ = CloseServiceHandle(manager); }
+    if remove_legacy()? { println!("older Droxy install removed"); }
     unblock()?;
     let mut left = Vec::new();               // keep going past a failure, so one stuck folder does not hide the other
     for dir in [DATA_DIR, INSTALL_DIR] {
