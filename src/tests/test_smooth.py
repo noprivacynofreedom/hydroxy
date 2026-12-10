@@ -63,7 +63,7 @@ class FixedViewTests(test_home.DashboardTests):
         for expected in (False, True, False, True):
             self.win.view.motion_btn.invoke()
             self.assertEqual(self.win.map_animate, expected)
-            self.assertEqual(self.win.view.motion_btn.cget("text"), "ANIMATIONS ON" if expected else "ANIMATIONS OFF")
+            self.assertEqual(self.win.view.motion_btn.words, "ANIMATIONS ON" if expected else "ANIMATIONS OFF")
             self.assertEqual((Path(self.win.cfg.data_dir) / "map_animate_off").exists(), not expected)
 
     def test_animations_off_removes_packets_and_survives_a_new_screen(self):
@@ -73,7 +73,7 @@ class FixedViewTests(test_home.DashboardTests):
         self.win.show_tab("home")
         view = self.win.view.scene
         self.assertFalse(view.moving)
-        self.assertEqual(self.win.view.motion_btn.cget("text"), "ANIMATIONS OFF")
+        self.assertEqual(self.win.view.motion_btn.words, "ANIMATIONS OFF")
         self.assertEqual(view._shown_dots, {})
 
 

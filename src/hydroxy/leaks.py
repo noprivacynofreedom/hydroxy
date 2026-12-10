@@ -21,14 +21,14 @@ class LeakResult:
 
 
 def public_ip_test(home_ip: str | None, proxy_ip: str | None) -> LeakResult:
-    title = "Public IP through Clash"
+    title = "Public IP through Hydroxy"
     if not home_ip or not proxy_ip:
         return LeakResult("public_ip", title, "not_tested", "Could not read one of the IP addresses.")
     if proxy_ip == home_ip:
         return LeakResult("public_ip", title, "fail",
-                          "Traffic sent through Clash shows your home IP, so the proxy is not hiding it.")
+                          "Traffic sent through Hydroxy shows your home IP, so the proxy is not hiding it.")
     return LeakResult("public_ip", title, "pass",
-                      "Traffic sent through Clash shows a different IP than your home connection.")
+                      "Traffic sent through Hydroxy shows a different IP than your home connection.")
 
 
 def dns_test(resolvers: list[str], allowed: list[str]) -> LeakResult:

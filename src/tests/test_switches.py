@@ -121,7 +121,7 @@ class SwitchTests(test_home.DashboardTests):
     def test_every_yes_or_no_setting_on_the_overview_is_a_switch(self):
         view = self.win.view
         for name in ("tun_sw", "proxy_sw", "motion_btn", "auto_btn", "addr_btn"):
-            self.assertIsInstance(getattr(view, name), ui.Switch, name)
+            self.assertIsInstance(getattr(view, name), (ui.Switch, ui.PillPair), name)
 
 
 if __name__ == "__main__":

@@ -66,8 +66,8 @@ def classify_apps(conns: list[Conn], pid_names: dict[int, str], clash_port: int,
         if name.lower() in direct_set:
             route, why = "direct", "Game or Steam app, kept direct on purpose."
         elif name in via:
-            route, why = "via proxy", "Connected to the Clash port."
+            route, why = "via proxy", "Connected to Hydroxy's core port."
         else:
-            route, why = "direct or other", "Has outside connections but does not use the Clash port. It may still be using a system route."
+            route, why = "direct or other", "Has outside connections but does not use Hydroxy's core port. With NIC on it still goes through WireGuard; with NIC off it goes out on its own (ssh.exe here is the SSH proxy link itself)."
         rows.append({"app": name, "route": route, "connections": via.get(name, 0) + other.get(name, 0), "why": why})
     return rows

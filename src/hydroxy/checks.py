@@ -193,7 +193,7 @@ def check_system_proxy(cfg: Config, facts: SystemFacts) -> CheckResult:
         ok=ok,
         detail=detail,
         explanation=(
-            f"{OS} is not sending web traffic to Clash, so most apps bypass the proxy."
+            f"{OS} is not sending web traffic to Hydroxy, so most apps bypass the proxy."
             if not ok else ""
         ),
         action=None if ok else "set_system_proxy_clash",

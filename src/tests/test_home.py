@@ -140,7 +140,7 @@ class DashboardTests(test_startup.WindowBase):
         self.win.live.mode = mode
         self.win.proxy_state = (proxy_on, f"127.0.0.1:{self.win.cfg.clash_mixed_port}" if proxy_on else "")
         self.win.view.refresh()
-        return self.win.view.mode_help.cget("text")
+        return self.win.view._mode_tip.text
 
     def test_mode_buttons_say_where_traffic_goes(self):
         self.mode_screen("rule")

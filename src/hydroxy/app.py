@@ -22,6 +22,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
+from . import VERSION
 from . import actions, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
@@ -58,6 +59,16 @@ DETAIL_TABS = [("vpn", "VPN"), ("status", "Checks"), ("route", "Hop test"), ("le
                ("settings", "Settings")]
 TABS = MAIN_TABS + DETAIL_TABS
 DETAIL_KEYS = tuple(key for key, _ in DETAIL_TABS)
+
+
+def _open_folder(folder) -> None:
+    """Open a folder in the file manager: a fixed program and one path, no shell."""
+    if sys.platform == "win32":
+        os.startfile(str(folder))  # noqa: S606 - a folder path, opened by Explorer
+    else:
+        opener = shutil.which("xdg-open")
+        if opener:
+            subprocess.Popen([opener, str(folder)])
 
 
 class Tip:
@@ -134,7 +145,7 @@ class App(tk.Tk):
         self.core_log: tk.Text | None = None
         self.say_checked = False
 
-        self.title("Hydroxy")
+        self.title(f"Hydroxy {VERSION}")
         self.apply_icon()  # replaces the default feather in the title bar and taskbar
         self.configure(bg=BG)
         self.icon_var = tk.StringVar(self, value=chosen_icon(cfg.data_dir))
@@ -158,7 +169,7 @@ class App(tk.Tk):
     def _core_toggle(self) -> None:
         if self.core.running or self.core.want_running:
             if not messagebox.askokcancel("Stop the core",
-                    "Stop the Clash core that Hydroxy started? Only that process will be stopped."):
+                    "Stop the core that Hydroxy started? Only that process will be stopped."):
                 return
             self.footer.configure(text=self.core.stop())
             self.live.forget()
@@ -169,7 +180,7 @@ class App(tk.Tk):
             self.refresh_local()
         else:
             if not messagebox.askokcancel("Start the core",
-                    "Start the Clash core as your normal user, listening only on 127.0.0.1:"
+                    "Start Hydroxy's core as your normal user, listening only on 127.0.0.1:"
                     f"{self.cfg.clash_mixed_port}. No admin rights, no service, no TUN. "
                     "The profile is copied into Hydroxy's folder and tested first."):
                 return
@@ -733,6 +744,19 @@ class App(tk.Tk):
         btns.pack(anchor="w")
         running = self.core.running or self.core.want_running
         _button(btns, "Stop core" if running else "Start core", self._core_toggle, primary=not running).pack(side="left")
+        from . import logkeep
+        keep = logkeep.keep(self.cfg.data_dir)
+        logs = tk.Frame(card, bg=CARD)
+        logs.pack(anchor="w", pady=(10, 0))
+        _label(logs, "Keep logs between sessions", FG, SMALL).pack(side="left", padx=(0, 6))
+        keep_btn = _button(logs, "ON" if keep else "OFF", lambda: (logkeep.set_keep(self.cfg.data_dir, not keep), self.render()))
+        keep_btn.configure(bg=ACCENT if keep else HOVER)
+        keep_btn.pack(side="left", padx=(0, 16))
+        Tip(keep_btn, "OFF: the log starts empty each time the core starts. ON: it is kept, up to 10 MB plus one older "
+                      "copy. Keys and passwords are never written; the sites you visit are, so keep it off unless you "
+                      "need it.")
+        _button(logs, "Open log folder", lambda: _open_folder(self.cfg.data_dir)).pack(side="left", padx=(0, 8))
+        _button(logs, "Clear logs", lambda: (logkeep.clear(self.core.log_file), self.render())).pack(side="left")
         self.core_log = tk.Text(self.inner, height=16, bg="#0c0e12", fg="#b9c0cc", font=("Consolas", 9),
                                 relief="flat", bd=0, wrap="none", padx=10, pady=8)
         self.core_log.pack(fill="x", padx=2, pady=(6, 0))
@@ -760,7 +784,7 @@ class App(tk.Tk):
         self.heading = _label(top, "Hydroxy", FG, TITLE, bg=BG)
         self.heading.pack(side="left")
         # so it is always clear which copy is running
-        _label(top, f"build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
+        _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
         # status of the whole connection, with its two main buttons, on every tab
         self.quit_btn = _button(top, "Quit", self.quit_app)
         self.quit_btn.pack(side="right", padx=(8, 0))

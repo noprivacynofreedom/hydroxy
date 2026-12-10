@@ -45,10 +45,10 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
     ),
     Action(
         id="set_system_proxy_clash",
-        title=f"Point {OS} proxy at Clash",
+        title=f"Point {OS} proxy at Hydroxy",
         kind="run",
-        tooltip=f"Sets the {OS} system proxy to 127.0.0.1:<Clash mixed port> for the current user.",
-        confirm_text=f"Set the {OS} system proxy to 127.0.0.1 on the Clash port. Apps that use the system proxy will send traffic to Clash. Only do this if Clash is running.",
+        tooltip=f"Sets the {OS} system proxy to 127.0.0.1:<Hydroxy core port> for the current user.",
+        confirm_text=f"Set the {OS} system proxy to 127.0.0.1 on Hydroxy's core port. Apps that use the system proxy will send traffic to Hydroxy. Only do this if Clash is running.",
     ),
     Action(
         id="clear_system_proxy",

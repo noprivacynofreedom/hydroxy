@@ -170,6 +170,9 @@ def human_bytes(value: float) -> str:
 
 
 def _opener(proxy_port: int):
+    """Through Hydroxy's proxy port; port 0 = no proxy at all (with NIC on, the request is captured by NIC)."""
+    if not proxy_port:
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
     proxy = f"http://127.0.0.1:{proxy_port}"
     return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
 

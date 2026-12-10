@@ -100,7 +100,7 @@ class MotionTests(test_startup.WindowBase):
 
     def test_the_list_sits_right_under_the_map_and_the_legend_fits(self):
         order = [str(w) for w in self.win.view.lane_text.master.master.pack_slaves()]
-        self.assertLess(order.index(str(self.win.view.activity_box)), order.index(str(self.win.view.lane_text.master)))
+        self.assertLess(order.index(str(self.win.view.activity_box.master)), order.index(str(self.win.view.lane_text.master)))
         self.assertLess(int(self.win.view.legend.cget("width")), 860)
         self.assertNotEqual(self.win.view.legend.pack_info()["side"], "right")
 

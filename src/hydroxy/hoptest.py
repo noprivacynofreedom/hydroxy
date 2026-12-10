@@ -369,7 +369,8 @@ def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
     if route_exit and ip == route_exit:
         return Result("This PC", "UDP / WebRTC leak", "ok", f"UDP is answered, and the address seen ({ip}) is your route's exit")
     return Result("This PC", "UDP / WebRTC leak", "fail",
-                  f"UDP leaves this PC outside your route: a STUN server saw {ip}"
+                  f"UDP leaves this PC outside your route: a STUN server saw {ip}. System proxy cannot carry "
+                  "UDP; switch NIC on to close this"
                   + ("" if route_exit else " (the route's exit address is not known yet, so compare it yourself)")
                   + ". A browser's WebRTC would reveal this address.")
 

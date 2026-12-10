@@ -47,15 +47,35 @@ class NetFns:
         )
 
 
+def ssh_and_warp_in_use(cfg: Config) -> tuple[bool, bool]:
+    """Does the route in use go over the SSH proxy link, and over Cloudflare WARP? Only then are they checked."""
+    from . import hops, routing
+    try:
+        if hops.load(hops.path_of(cfg)).get("active"):
+            return False, False              # a hop from the hop list is the route: no SSH link involved
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        data = routing.load(routing.setup_path(cfg))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False, False
+    names = {data.get("active", "")}
+    for chain in data.get("chains", []):
+        if chain.get("name") in names:
+            names |= set(chain.get("hops", []))
+    return bool(names & {"PI-DIRECT", "PI-WARP"}), "PI-WARP" in names
+
+
 def local_checks(cfg: Config, facts) -> list[CheckResult]:
     """Checks that read this PC only. WARP is network, so it is listed as not checked."""
-    results = [check_ssh_tunnel(cfg, facts)] if cfg.has_gateway else []
+    ssh_used, warp_used = ssh_and_warp_in_use(cfg) if cfg.has_gateway else (False, False)
+    results = [check_ssh_tunnel(cfg, facts)] if ssh_used else []
     results += [
         check_clash_port(cfg, facts),
         check_clash_core(cfg, facts),
         check_system_proxy(cfg, facts),
     ]
-    if cfg.has_gateway:
+    if warp_used:
         results.append(CheckResult(
             id="warp_route", title="Gateway Cloudflare WARP route", ok=None,
             detail="Not checked. Press Network tests to check it.",

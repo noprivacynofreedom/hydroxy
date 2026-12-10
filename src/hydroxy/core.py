@@ -366,7 +366,9 @@ class CoreManager:
 
     # ----- logs -----
     def _reader(self, proc: subprocess.Popen) -> None:
+        from . import logkeep
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        logkeep.prepare(self.log_file, logkeep.keep(self.log_file.parent))
         # one open file for the whole run: opening it again for every line costs time in busy traffic
         with self.log_file.open("a", encoding="utf-8", buffering=1) as log:
             for raw in proc.stdout:

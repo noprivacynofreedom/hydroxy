@@ -80,6 +80,40 @@ def _ring(size: int, start: int, colour: str, bg: str) -> tk.PhotoImage:
     return _picture(size, size, at)
 
 
+class PillPair(tk.Frame):
+    """Two words side by side, the active one in the accent colour: MAP | CHAIN, ON | OFF, SHOW | HIDE.
+    set(state, words) like Switch: "on" lights `on_side` ("left" or "right"). A click on the other word calls
+    command (a toggle)."""
+
+    def __init__(self, parent, left: str, right: str, command, on_side: str = "left", bg=CARD):
+        super().__init__(parent, bg=LINE, padx=1, pady=1)
+        self._command, self._on_side, self.state, self.words = command, on_side, "off", ""
+        self._buttons = []
+        for side, text in (("left", left), ("right", right)):
+            b = tk.Label(self, text=text, font=SMALL, padx=8, pady=2, cursor="hand2")
+            b.pack(side="left")
+            b.bind("<Button-1>", lambda _e, s=side: self._clicked(s))
+            self._buttons.append((side, b))
+        self.set("off")
+
+    def _lit(self) -> str:
+        on = self.state in ("on", "starting")
+        return self._on_side if on else ("right" if self._on_side == "left" else "left")
+
+    def _clicked(self, side: str) -> None:
+        if side != self._lit():
+            self._command()
+
+    def set(self, state: str, words: str = "") -> None:
+        self.state, self.words = state, words
+        lit = self._lit()
+        for side, b in self._buttons:
+            b.configure(bg=ACCENT if side == lit else HOVER, fg="#FFFFFF" if side == lit else MUTED)
+
+    def invoke(self):
+        self._command()
+
+
 class Switch(tk.Canvas):
     """An on/off switch that shows what the backend really reports. States: off, on, starting, stopping, bad.
     While starting or stopping it shows a spinner and ignores clicks. set() only changes what is drawn."""
@@ -87,9 +121,9 @@ class Switch(tk.Canvas):
     W, H = 84, 26
     COLOURS = {"off": WAIT, "on": OK, "starting": WARN, "stopping": WARN, "bad": BAD}
 
-    def __init__(self, parent, command, bg=CARD, label_w=104):
+    def __init__(self, parent, command, bg=CARD, label_w=104, quiet=False):
         super().__init__(parent, width=self.W + label_w, height=self.H + 6, bg=bg, highlightthickness=0, cursor="hand2")
-        self._command, self._bg, self._label_w = command, bg, label_w
+        self._command, self._bg, self._label_w, self._quiet = command, bg, label_w, quiet
         self._made_for, self._images = 0.0, {}
         self.state, self.words, self._spin, self._job = "off", "", 0, None
         self.bind("<Button-1>", self._clicked)
@@ -153,7 +187,8 @@ class Switch(tk.Canvas):
             tx = x1 + 34 * s
         else:
             tx = x1 + 10 * s
-        self.create_text(tx, mid, text=self.words, anchor="w", fill=colour if self.state != "off" else MUTED, font=BOLD)
+        if not self._quiet or self.state not in ("on", "off"):      # a quiet switch still says starting / problems
+            self.create_text(tx, mid, text=self.words, anchor="w", fill=colour if self.state != "off" else MUTED, font=BOLD)
 
     def invoke(self):
         self._clicked()

@@ -25,6 +25,13 @@ SLOW_MS = 800
 AUTO_PING_S = 5
 
 
+MODE_TIPS = {
+    "rule": "My rules: sites and programs on your direct list go the normal way; everything else uses your route.",
+    "global": "All via route: everything sent to Hydroxy uses your route. Your direct list is ignored.",
+    "direct": "Skip route: Hydroxy passes traffic straight out. Your route is not used; nothing is hidden.",
+}
+
+
 def mode_label(mode: str, route: str) -> str:
     """The button text. "global" and "rule" are the core's names; these say where traffic goes."""
     if mode == "global":
@@ -221,9 +228,6 @@ class HomeView:
         left, right = self._columns()
         self._traffic(left)
         self._delay_card(right)
-        self._sites(left)
-        self._ip(right)
-        self._exposure()
         self.refresh()
 
     # ----- 00 // STATUS_CORE: the first thing to read -----
@@ -357,30 +361,55 @@ class HomeView:
 
     def _path(self):
         card = self.app._card()
-        head = tk.Frame(card, bg=CARD)
-        head.pack(fill="x")
-        card_title(head, "02 // CHAIN_MAP", "LIVE").pack(side="left")
-        self.motion_btn = Switch(head, self.toggle_motion, label_w=130)
-        self.motion_btn.pack(side="right")
-        self.grey_sw = Switch(head, self.toggle_grey, label_w=170)
-        self.grey_sw.pack(side="right", padx=(0, 18))
-        self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
-        self.editing = False
-        self.edit_sw = Switch(head, self.toggle_editing, label_w=190)
-        self.edit_sw.pack(side="right", padx=(0, 18))
-        self.edit_sw.set("off", "EDIT ROUTE ON MAP")
-        self._controls(card)
-        self._view_picker(card)
-        self.map_view = Switch(head, self.toggle_map_view, label_w=150)
-        self.map_view.pack(side="right", padx=(0, 18))
+        from .app import Tip
+        from .ui import PillPair
+        bar = tk.Frame(card, bg=HOVER, padx=10, pady=6)
+        bar.pack(fill="x")
+
+        def opt(name: str, left: str, right: str, command, tip: str, on_side: str = "left"):
+            title = label(bar, name, FG, BOLD, bg=HOVER)
+            title.pack(side="left", padx=(0, 6))
+            pill = PillPair(bar, left, right, command, on_side=on_side)
+            pill.pack(side="left", padx=(0, 26))
+            for widget in (title, pill):
+                Tip(widget, tip)
+            return pill
+
+        self.map_view = opt("VIEW:", "MAP", "CHAIN", self.toggle_map_view,
+                            "MAP: the 3D map. CHAIN: the flat live chain with each hop's numbers.", on_side="right")
         self.map_view.set("off", "VIEW: 3D MAP")
+        self.editing = False
+        self.edit_sw = opt("EDIT MAP:", "ON", "OFF", self.toggle_editing,
+                           "ON: click a machine on the map to put it on your route or take it off.")
+        self.edit_sw.set("off", "EDIT ROUTE ON MAP")
+        self.grey_sw = opt("UNUSED:", "SHOW", "HIDE", self.toggle_grey,
+                           "SHOW: stops your route does not use are drawn grey. HIDE: they are left out.")
+        self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
+        self.motion_btn = opt("LIVE:", "ON", "OFF", self.toggle_motion,
+                              "ON: moving traffic, lightning and sparks. OFF: one still frame (saves a little CPU).")
+        self._bar = bar
+        # under the bar: the controls on the left, the site checks beside them on the right
+        upper = tk.Frame(card, bg=CARD)
+        upper.pack(fill="x")
+        controls = tk.Frame(upper, bg=CARD)
+        controls.pack(side="left", fill="both", expand=True, anchor="n")
+        sites = tk.Frame(upper, bg=CARD)
+        sites.pack(side="right", anchor="n", padx=(12, 0))
+        self._controls(controls)
+        self._view_picker(controls)
+        self._sites(sites, compact=True)
         self.map_slot = tk.Frame(card, bg=CARD)
-        self.map_slot.pack(fill="x")
+        self.map_slot.pack(fill="x", pady=(8, 0))
+        tab = card_title(self.map_slot, "02 // CHAIN_MAP", "LIVE")
+        tab.pack(anchor="w")
+        label(tab, self._map_caption, MUTED, SMALL).pack(side="left", padx=(16, 0))
+        self._after_map = []          # the IP row goes right under the map, full width
         self.scene = scene.SceneView(self.map_slot)
         self.scene.pack(fill="x", pady=(8, 4))
         self.chain_view = None
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
+        self._ip(card)
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
         self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
@@ -417,13 +446,10 @@ class HomeView:
 
     def _view_picker(self, card):
         """Which layout the map draws. Picking one only changes the picture, never the connection."""
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", pady=(8, 0))
-        label(row, "Map", FG, BOLD).pack(side="left", padx=(0, 10))
         self.view_btns = {}
         path = "This PC > Hydroxy > Gateway > your hops" if self.app.cfg.has_gateway else "This PC > Hydroxy > your route"
-        label(row, f"{path} > VPN exit > Internet. What carries traffic is lit; the rest is grey and says disconnected.",
-              MUTED, SMALL).pack(side="left")
+        self._map_caption = (f"{path} > VPN exit > Internet. What carries traffic is lit; the rest is grey and "
+                             "says disconnected.")
         self.preview_note = label(card, "", WARN, SMALL)
         self.preview_note.pack(anchor="w")
 
@@ -674,9 +700,9 @@ class HomeView:
         on = self.app.map_animate
         self.motion_btn.set("on" if on else "off", "ANIMATIONS ON" if on else "ANIMATIONS OFF")
 
-    def _exposure(self):
-        card = self.app._card()
-        card_title(card, "07 // WHO_CAN_SEE").pack(anchor="w")
+    def _exposure(self, card=None):
+        card = card if card is not None else self.app._card()
+        label(card, "Who can see", FG, BOLD).pack(anchor="w")
         label(card, "For traffic going through Hydroxy on this route. ✓ hidden   ▲ can see   ✕ can read   ? not proven",
               MUTED, SMALL).pack(anchor="w", pady=(2, 6))
         self.grid_canvas = tk.Canvas(card, height=30, bg=CARD, highlightthickness=0)
@@ -790,81 +816,111 @@ class HomeView:
         if wgpc.script_path() is None and not nic.available():   # nothing to switch: no switch to offer
             nic_label.pack_forget()
             self.pi_sw.pack_forget()
-        self.more_btn = button(top, "Advanced modes", self.toggle_more)
-        self.more_btn.pack(side="left", padx=(18, 0))
-        self.primary_help = label(card, "", MUTED, SMALL, wraplength=840)   # its own line: never clipped
-        self.primary_help.pack(anchor="w", pady=(4, 0))
+        self.more_btn = button(self._bar, "Advanced modes", self.toggle_more)
+        self.more_btn.pack(side="right")
+        Tip(self.more_btn, "Other ways to connect: TUN (proxy route), Strict mode, and the VPN app's modes.")
+        self._top_row = top
+        self.primary_help = label(card, "", MUTED, SMALL, wraplength=840)   # not shown: NIC explains itself on hover
         # Advanced modes: hidden until asked for.
         self.adv = tk.Frame(card, bg=CARD)
-        adv = tk.Frame(self.adv, bg=CARD)
-        adv.pack(fill="x", pady=(8, 0))
-        label(adv, "Advanced", FG, BOLD).pack(side="left", padx=(0, 10))
-        if self.app.cfg.mullvad_enabled:
-            for key in ("vpn", "both"):
-                b = button(adv, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
-                b.pack(side="left", padx=1)
-                self.connection_btns[key] = b
-        # TUN (proxy route): Hydroxy's own TUN service sends every program into the core's route (Windows only).
-        tun_part = tk.Frame(adv, bg=CARD)
-        self.tun_only_btn = label(tun_part, "TUN (proxy route)", FG, BOLD)
-        self.tun_only_btn.pack(side="left", padx=(8, 8))
-        self.tun_sw = Switch(tun_part, self.toggle_tun, label_w=120)
-        Tip(self.tun_only_btn, modes.APP_TUN_TIP)
-        self.tun_sw.pack(side="left", padx=(8, 18))
-        label(tun_part, "Strict mode", FG, BOLD).pack(side="left", padx=(0, 8))
-        self.strict_sw = Switch(tun_part, self.toggle_strict, label_w=70)
-        self.strict_sw.pack(side="left")
+        grid = tk.Frame(self.adv, bg=CARD)
+        grid.pack(anchor="w", pady=(8, 0))
+
+        def adv_row(row: int, name: str, control, hint: str, tip: str):
+            title = label(grid, name, FG, BOLD)
+            title.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
+            control.grid(row=row, column=1, sticky="w", pady=2)
+            label(grid, hint, MUTED, SMALL).grid(row=row, column=2, sticky="w", padx=(12, 0))
+            for widget in (title, control):
+                Tip(widget, tip)
+
+        row = 0
+        self.adv_grid = grid
         if IS_WINDOWS and tunservice.installed():
-            tun_part.pack(side="left")
-        self.connection_help = label(self.adv, "", MUTED, SMALL, wraplength=840)
-        self.connection_help.pack(anchor="w", pady=(4, 0))
+            self.tun_sw = Switch(grid, self.toggle_tun, label_w=120)
+            self.tun_only_btn = label(grid, "", FG, SMALL)
+            adv_row(row, "TUN (proxy route)", self.tun_sw, "every program into Hydroxy's core and its route",
+                    modes.APP_TUN_TIP)
+            self.strict_sw = Switch(grid, self.toggle_strict, label_w=70)
+            adv_row(row + 1, "Strict mode", self.strict_sw, "TUN with no program exceptions",
+                    modes.STRICT_TIP)
+            row += 2
+        else:
+            self.tun_sw = Switch(grid, self.toggle_tun, label_w=120)       # kept for refresh(), never shown
+            self.strict_sw = Switch(grid, self.toggle_strict, label_w=70)
+            self.tun_only_btn = label(grid, "", FG, SMALL)
+        if self.app.cfg.mullvad_enabled:
+            for key, hint, tip in (("vpn", "the VPN app alone, no route", modes.ABOUT["vpn"]),
+                                   ("both", "System proxy route, then the VPN app", modes.ABOUT["both"])):
+                b = button(grid, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
+                self.connection_btns[key] = b
+                adv_row(row, "", b, hint, tip)
+                row += 1
         self._strict_test = False
         self._tun: dict = {}
         if getattr(self.app, "show_more_modes", False):
-            self.adv.pack(fill="x", after=self.primary_help)
+            self.adv.pack(fill="x", after=self._top_row)
 
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", pady=(8, 0))
-        label(row, "System proxy", FG, BOLD).pack(side="left")
+        # System proxy and its Mode, on the same line as NIC (hidden together while NIC is on)
+        row = tk.Frame(top, bg=CARD)
+        row.pack(side="left", padx=(28, 0))
+        self.proxy_row = row
+        proxy_label = label(row, "System proxy", FG, BOLD)
+        proxy_label.pack(side="left")
         # a switch: it shows only what Windows reports, and a spinner while a change is on its way
-        self.proxy_sw = Switch(row, self.flip_proxy)
-        self.proxy_sw.pack(side="left", padx=(8, 8))
-        self.proxy_text = label(row, "", MUTED, SMALL)
-        self.proxy_text.pack(side="left", padx=(0, 6))
+        self.proxy_sw = Switch(row, self.flip_proxy, label_w=12, quiet=True)
+        self.proxy_sw.pack(side="left", padx=(8, 4))
+        self._proxy_tip = Tip(proxy_label, "")
+        Tip(self.proxy_sw, "Split routing: apps that follow the system proxy go through Hydroxy and your route. "
+                           "Apps that ignore it, and UDP, are not covered (NIC covers everything).")
+        self.proxy_text = label(row, "", MUTED, SMALL)          # kept for its words; shown on hover only
         self._proxy_shown = False          # the address is hidden until the owner reveals it; never saved
         self.proxy_eye = button(row, "show", self.toggle_proxy_address)
-        self.proxy_eye.pack(side="left", padx=(0, 22))
-        label(row, "Mode (System proxy only)", FG, BOLD).pack(side="left", padx=(0, 8))
+        self.proxy_eye.pack(side="left", padx=(0, 18))
+        Tip(self.proxy_eye, "Show the address the system proxy points at for 60 s.")
+        mode_label_w = label(row, "Mode", FG, BOLD)
+        mode_label_w.pack(side="left", padx=(0, 6))
         self.mode_btns = {}
         for mode in api.MODES:
             b = button(row, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
+            Tip(b, MODE_TIPS.get(mode, ""))
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
         self.vpn_sw = None
         if self.app.cfg.mullvad_enabled:
-            self.vpn_sw = Switch(row, self.toggle_mullvad)
-            self.vpn_sw.pack(side="right")
-            self.vpn_label = label(row, "VPN EXIT", FG, BOLD)
-            self.vpn_label.pack(side="right")
-            # the second VPN switch: the entry server (multihop). Exit connects or disconnects the VPN; entry adds
-            # or removes the first server in front of it. Each is switched on its own.
-            self.vpn_entry_sw = Switch(row, self.toggle_entry)
-            self.vpn_entry_sw.pack(side="right", padx=(0, 18))
-            self.vpn_entry_label = label(row, "VPN ENTRY", FG, BOLD)
-            self.vpn_entry_label.pack(side="right")
-            self.vpn_where = label(row, "", MUTED, SMALL)       # where the VPN exits: hidden until clicked
+            top = self._bar                     # VPN EXIT sits in the top bar, just inside Advanced modes
+            self.vpn_sw = Switch(top, self.toggle_mullvad, label_w=12, quiet=True, bg=HOVER)
+            self.vpn_sw.pack(side="right", padx=(0, 12))
+            self.vpn_label = label(top, "VPN EXIT", FG, BOLD, bg=HOVER)
+            self.vpn_label.pack(side="right", padx=(0, 6))
+            for widget in (self.vpn_sw, self.vpn_label):
+                Tip(widget, "The VPN app on this computer: ON connects it, OFF disconnects it. Not needed when your "
+                            "chain already ends in a VPN on the gateway or relay.")
+            # the entry server (multihop) sits with the other advanced choices
+            self.vpn_entry_sw = Switch(self.adv_grid, self.toggle_entry, label_w=60)
+            self.vpn_entry_label = label(self.adv_grid, "VPN entry (multihop)", FG, BOLD)
+            self.vpn_entry_label.grid(row=10, column=0, sticky="w", padx=(0, 10), pady=2)
+            self.vpn_entry_sw.grid(row=10, column=1, sticky="w", pady=2)
+            label(self.adv_grid, "the VPN app adds a first server in front of its exit", MUTED, SMALL).grid(
+                row=10, column=2, sticky="w", padx=(12, 0))
+            for widget in (self.vpn_entry_sw, self.vpn_entry_label):
+                Tip(widget, "Multihop in the VPN app: traffic enters at one VPN server and leaves at another.")
+            self.vpn_where = label(self._bar, "", MUTED, SMALL, bg=HOVER)   # where the VPN exits: hidden until clicked
             self.vpn_where.configure(cursor="hand2")
             self.vpn_where.bind("<Button-1>", lambda _e: self._toggle_map_eye())
             self.vpn_where.pack(side="right", padx=10)
             self._vpn_asked = False
             self._vpn_ours = False      # True once this window connected it; False means it was already up
-        self.mode_help = label(card, "", MUTED, SMALL)
-        self.mode_help.pack(anchor="w", pady=(4, 0))
+        self.mode_help = label(card, "", MUTED, SMALL)          # not shown: the Mode words are on hover
+        self._mode_tip = Tip(mode_label_w, "")
+        self.nic_note = label(card, "NIC is on: System proxy, Mode and TUN (proxy route) are hidden until it is off.",
+                              MUTED, SMALL)
+        self._nic_hidden = False
 
     def toggle_more(self):
         self.app.show_more_modes = not getattr(self.app, "show_more_modes", False)
         if self.app.show_more_modes:
-            self.adv.pack(fill="x", after=self.primary_help)
+            self.adv.pack(fill="x", after=self._top_row)
         else:
             self.adv.pack_forget()
         self.refresh()
@@ -1098,8 +1154,10 @@ class HomeView:
         self.route_rows.pack(fill="x", pady=(4, 0))
         self.route_widgets: dict[str, tuple] = {}
 
-    def _sites(self, parent):
+    def _sites(self, parent, compact: bool = False):
         card = self.app._card(parent)
+        if compact:
+            card.configure(padx=8, pady=6)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         card_title(head, "05 // SITE_CHECKS", "").pack(side="left")
@@ -1110,8 +1168,8 @@ class HomeView:
         self.site_bars = {}
         for index, (name, url) in enumerate(api.SITES):
             grid.columnconfigure(index % 4, weight=1, uniform="site")
-            tile = tk.Frame(grid, bg=HOVER, padx=10, pady=7, cursor="hand2")
-            tile.grid(row=index // 4, column=index % 4, sticky="nsew", padx=3, pady=3)
+            tile = tk.Frame(grid, bg=HOVER, padx=6 if compact else 10, pady=3 if compact else 7, cursor="hand2")
+            tile.grid(row=index // 4, column=index % 4, sticky="nsew", padx=2, pady=2)
             title = label(tile, name, FG, BOLD, bg=HOVER)
             title.pack(anchor="w")
             result = label(tile, "not tested", MUTED, SMALL, bg=HOVER)
@@ -1124,15 +1182,15 @@ class HomeView:
             self.site_widgets[name] = result
 
     def _ip(self, parent):
-        card = self.app._card(parent)
-        head = tk.Frame(card, bg=CARD)
-        head.pack(fill="x")
-        card_title(head, "06 // IP_INFO", "").pack(side="left")
-        button(head, "Check", self.check_ip).pack(side="right")
-        self.reveal_btn = button(head, "Reveal", self.toggle_ip)
-        self.reveal_btn.pack(side="right", padx=8)
-        self.ip_text = label(card, "", MUTED, FONT_MONO)
-        self.ip_text.pack(anchor="w", pady=(6, 0))
+        """One full-width row: title, the address details (masked until Reveal), and its buttons."""
+        card = tk.Frame(parent, bg=HOVER, padx=10, pady=6)
+        card.pack(fill="x", pady=(4, 6))
+        card_title(card, "06 // IP_INFO", "", bg=HOVER).pack(side="left", anchor="n")
+        button(card, "Check", self.check_ip).pack(side="right", anchor="n")
+        self.reveal_btn = button(card, "Reveal", self.toggle_ip)
+        self.reveal_btn.pack(side="right", anchor="n", padx=8)
+        self.ip_text = label(card, "", MUTED, FONT_MONO, bg=HOVER, wraplength=1000)
+        self.ip_text.pack(side="left", padx=(16, 0), fill="x", expand=True)
 
     # ----- actions -----
     def _controller(self):
@@ -1152,7 +1210,8 @@ class HomeView:
     def test_site(self, name: str, url: str):
         if not self._controller():
             return
-        port = self.app.cfg.clash_mixed_port
+        # with NIC on, the test goes the way every app does: straight out, captured by NIC
+        port = 0 if self.app.pi.state == "on" else self.app.cfg.clash_mixed_port
         self.site_widgets[name].configure(text="testing...", fg=MUTED)
 
         def done(result):
@@ -1214,13 +1273,20 @@ class HomeView:
         return [f for f in found if f]
 
     def _activity_panel(self, card):
-        box = self.activity_box = tk.Frame(card, bg=CARD)
-        box.pack(fill="x")
+        pair = tk.Frame(card, bg=CARD)
+        pair.pack(fill="x")
+        box = self.activity_box = tk.Frame(pair, bg=CARD)
+        box.pack(side="left", fill="both", expand=True)
+        who = tk.Frame(pair, bg=CARD)
+        who.pack(side="left", fill="both", expand=True, padx=(24, 0))
+        self._exposure(who)
         label(box, "What Hydroxy is sending", FG, BOLD).pack(anchor="w")
-        self.activity_note = label(box, "Each envelope is one request Hydroxy made (not individual network packets: "
-                                   "each takes several). It is slowed down; where it is on the way is only an "
-                                   "illustration.", MUTED, SMALL, wraplength=900)
+        self.activity_note = label(box, "Requests Hydroxy made, not individual network packets.", MUTED, SMALL)
         self.activity_note.pack(anchor="w")
+        from .app import Tip
+        Tip(box.winfo_children()[0], "Each envelope on the map is one request Hydroxy made (not single network "
+                                     "packets: each takes several). It is slowed down; where it is on the way is "
+                                     "only an illustration.")
         self.activity_rows = []
         for _ in range(ACTIVITY_ROWS):
             title, detail = label(box, "", FG, SMALL), label(box, "", MUTED, SMALL)
@@ -1430,20 +1496,29 @@ class HomeView:
                             "and shows exactly what it will do first. No design can honestly be promised as 100% "
                             "secure.\n\nUntil then, use System proxy or the VPN.")
 
-    def toggle_tun(self):
+    def toggle_tun(self, via_nic: bool = False):
         tun = tunservice.read()
         state = tun["state"]
         if state == "not-installed":
             self.explain_tun()
+            return
+        from . import nic
+        if not via_nic and state == "off" and nic.available() and nic.route_is_wireguard():
+            messagebox.showinfo("TUN (proxy route)", "The TUN service is set up for NIC (WireGuard to your gateway). "
+                                "Use the NIC switch for that. To use TUN with a proxy route instead, apply its "
+                                "settings from the Program exceptions panel; NIC then sets WireGuard back the next "
+                                "time you switch it on.")
             return
         if state == "off" and self._pi_blocks("TUN"):
             return
         way_back = ("\n\nIf you are ever left without internet: run tun/manage.ps1 -Action unblock in a "
                     "normal PowerShell window (Windows asks for administrator rights), or restart Windows.")
         if state == "off":
-            if not messagebox.askyesno("Turn TUN on?", f"Every program's internet traffic will go through "
-                    f"{tun['route'] or 'your route'}. While TUN is on, everything else is blocked, so if the "
-                    "route is down you have no internet until TUN is off.\n\nTurning it off needs a Windows "
+            what = "NIC" if via_nic else "TUN (proxy route)"
+            how = (f"{tun['route']} (WireGuard to your gateway)" if via_nic else (tun['route'] or 'your route'))
+            if not messagebox.askyesno(f"Turn {what} on?", f"Every connection on this computer will go through "
+                    f"{how}. While {what} is on, everything else is blocked, so if the gateway or route is down you "
+                    f"have no internet until {what} is off.\n\nTurning it off needs a Windows "
                     "administrator prompt." + (
                         f"\n\nThe {OS} proxy will be turned off while TUN is on (TUN already covers every program, "
                         "and apps that follow the proxy would hit Hydroxy's own blocked direct route). It comes back "
@@ -1521,6 +1596,35 @@ class HomeView:
             out.append(n)
         return out
 
+    def _hide_for_nic(self, nic_on: bool) -> None:
+        """While NIC is on, the controls that cannot work beside it are hidden; they come back when it is off."""
+        if nic_on == self._nic_hidden:
+            return
+        self._nic_hidden = nic_on
+        if nic_on:
+            self.proxy_row.pack_forget()
+            self.nic_note.pack(anchor="w", pady=(6, 0), after=self._top_row)
+            self.adv_grid.pack_forget()
+        else:
+            self.nic_note.pack_forget()
+            self.proxy_row.pack(side="left", padx=(28, 0), after=self.pi_sw)
+            self.adv_grid.pack(anchor="w", pady=(8, 0))
+
+    def _nic_takes_the_proxy(self) -> None:
+        """While NIC is on, the System proxy would send apps into the proxy core, whose own WireGuard link cannot
+        work inside NIC. So NIC turns it off, and puts it back when NIC goes off."""
+        on = self.app.pi.state == "on"
+        if on and self._proxy_is_ours():
+            self.app._proxy_off()
+            self._restore_proxy = True
+            self.app.footer.configure(text="NIC is on, so the System proxy is off. It comes back when NIC is off.")
+        elif not on and self.app.pi.state == "off" and getattr(self, "_restore_proxy", False) \
+                and tunservice.read()["state"] in ("off", "not-installed"):
+            self._restore_proxy = False
+            if self.app.core.running and not self.app.proxy_state[0]:
+                actions.run_action("set_system_proxy_clash", "set_system_proxy_clash", self.app.cfg)
+                self.app._read_proxy()
+
     def _route_kinds(self) -> dict:
         """{hop name: protocol} for your own hops, so a route says what it really is."""
         try:
@@ -1539,7 +1643,7 @@ class HomeView:
             return
         tun = tunservice.read()
         if tun["state"] not in ("off", "not-installed") or getattr(self.app, "_nic_wait", None):
-            self.toggle_tun()                 # on, starting or a problem: the TUN switch's own handling
+            self.toggle_tun(via_nic=True)                 # on, starting or a problem: the TUN switch's own handling
             return
         data = hops.load(hops.path_of(self.app.cfg))
         hop = nic.gateway_hop(data, self.app.cfg.gateway_host)
@@ -1553,7 +1657,7 @@ class HomeView:
             blocks = []
         wanted = nic.tun_settings(hop, blocks)
         if nic.in_place(wanted):
-            self.toggle_tun()                 # asks first, then starts; nothing to change in the settings
+            self.toggle_tun(via_nic=True)                 # asks first, then starts; nothing to change in the settings
             return
         if not messagebox.askokcancel("Set up NIC", f"NIC will send every connection on this computer through "
                 f"{hop['name']} (WireGuard to your gateway), with no exceptions. The TUN service's settings change "
@@ -1585,7 +1689,7 @@ class HomeView:
         if nic.in_place(wanted):
             self.app._nic_wait = None
             nic.forget(proposal)
-            self.toggle_tun()
+            self.toggle_tun(via_nic=True)
             return
         if time.time() - since > 300:
             self.app._nic_wait = None
@@ -1664,12 +1768,17 @@ class HomeView:
         app.update_header()
         self._status_core_refresh()
         tun = self._tun = tunservice.read()
+        self._nic_takes_the_proxy()
         self._drive("strict", self.strict_sw, "on" if self._is_strict() else "off")
         if self._strict_test and tun["state"] == "on":       # strict is up: prove it, once
             self._strict_test = False
             self.after(6000, self.test_udp)
+        from . import nic
+        nic_route = nic.available() and nic.route_is_wireguard()
+        tun_shown = "off" if nic_route and tun["state"] not in ("off", "not-installed") else tun["state"]
         self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
-                                         "stopping": "stopping"}.get(tun["state"], "bad"))
+                                         "stopping": "stopping"}.get(tun_shown, "bad"))
+        self._hide_for_nic(self.app.pi.state in ("on", "no-pi", "starting") or self.app.pi.want == "on")
         self.pi_sw.set(*self.app.pi.words())
         self.auto_btn.set("on" if live.auto_ping else "off",
                           f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
@@ -1680,13 +1789,12 @@ class HomeView:
         primary = self.primary_mode()
         for key, b in self.primary_btns.items():
             b.configure(bg=ACCENT if key == primary else HOVER)
-        self.primary_help.configure(text=modes.NIC_ABOUT + ("" if primary else "  " + modes.ADVANCED_ON))
+        self.primary_help.configure(text=modes.NIC_SHORT + ("" if primary else "  " + modes.ADVANCED_ON))
+        self.more_btn.configure(text="Advanced modes" if primary else "Advanced modes (one is on)")
         self.more_btn.configure(bg=ACCENT if getattr(app, "show_more_modes", False) else HOVER)
         now = app.connection_mode()
         for key, b in self.connection_btns.items():
             b.configure(bg=ACCENT if key == now and tun["state"] != "on" else HOVER)
-        if self.connection_help is not None:
-            self.connection_help.configure(text=modes.ADVANCED_ABOUT)
         if self.vpn_sw is not None:
             state = app.data.get("mullvad")
             self._place_vpn(tun["state"] != "on")        # hidden while TUN is on
@@ -1713,6 +1821,7 @@ class HomeView:
         if which == "other" and "proxy" not in self._pending:
             self.proxy_sw.set("off", "OTHER PROXY")
         self.proxy_text.configure(text=words, fg=WARN if which == "other" else MUTED)
+        self._proxy_tip.text = words
         self._maybe_hand_over(tun)
         self._maybe_restore_proxy(tun)
         for mode, b in self.mode_btns.items():
@@ -1724,7 +1833,8 @@ class HomeView:
                   "are not covered." if ours else
                   f"Which apps: {OS} proxy is not set to Hydroxy, so only apps you set up yourself "
                   f"(127.0.0.1:{app.cfg.clash_mixed_port}) use it.")
-        self.mode_help.configure(text=f"{does}\n{covers}")
+        self.mode_help.configure(text="Hover a Mode button for what it does." if running else does)
+        self._mode_tip.text = f"{does}\n{covers}"
         meter = live.meter
         fresh = running and live.updated is not None and time.monotonic() - live.updated < 4
         self.pulse.configure(text="● live" if fresh else "waiting for the core", fg=OK if fresh else MUTED)
@@ -2002,10 +2112,12 @@ class HomeView:
         shown = bool(self.vpn_sw.winfo_manager())
         if visible == shown:
             return
-        for widget in (self.vpn_sw, self.vpn_label, self.vpn_entry_sw, self.vpn_entry_label, self.vpn_where):
-            if visible:
-                widget.pack(side="right", padx=10 if widget is self.vpn_where else (18 if widget is self.vpn_entry_sw else 0))
-            else:
+        if visible:
+            self.vpn_sw.pack(side="right", padx=(0, 12), after=self.more_btn)
+            self.vpn_label.pack(side="right", padx=(0, 6), after=self.vpn_sw)
+            self.vpn_where.pack(side="right", padx=10)
+        else:
+            for widget in (self.vpn_sw, self.vpn_label, self.vpn_where):
                 widget.pack_forget()
 
     def _show_vpn_where(self, state: str) -> None:

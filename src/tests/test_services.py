@@ -33,6 +33,13 @@ class SnapshotTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_local_checks_send_no_probe_and_mark_warp_unchecked(self):
+        from hydroxy import routing
+        # no route that uses the SSH proxy link or WARP: neither is checked
+        results = local_checks(self.cfg, healthy_facts(self.cfg))
+        self.assertEqual([r for r in results if r.id in ("warp_route", "ssh_tunnel")], [])
+        self.assertEqual(len(results), 3)
+        routing.save(routing.setup_path(self.cfg), routing.first_setup(
+            Config(gateway_host="192.168.1.10", data_dir=self.tmp, warp_on_gateway=True, route_choice="PI-WARP")))
         results = local_checks(self.cfg, healthy_facts(self.cfg))
         warp = [r for r in results if r.id == "warp_route"][0]
         self.assertIsNone(warp.ok)

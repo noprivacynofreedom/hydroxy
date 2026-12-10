@@ -22,6 +22,9 @@ PRIMARY_ABOUT = {
 NIC_ABOUT = ("NIC: a WireGuard network adapter. ON = every connection on this computer is encrypted with WireGuard "
              "to your gateway and goes on down your chain. If the gateway stops answering, traffic is blocked, "
              "not leaked.")
+NIC_SHORT = "ON: every connection goes through WireGuard to your gateway, or is blocked. Hover NIC for details."
+STRICT_TIP = ("Strict mode: TUN (proxy route) with no program exceptions and the System proxy off, so nothing skips "
+              "the tunnel. When it comes on, Hydroxy runs the UDP leak test once by itself.")
 NIC_TIP = ("NIC (network interface) = a virtual network adapter, the WireGuard tunnel itself.\n"
            "While it is ON it captures every connection on this computer: every app, VMs on NAT, DNS and IPv6, "
            "inbound and outbound. Each packet is encrypted with WireGuard and sent to your gateway; the gateway "
