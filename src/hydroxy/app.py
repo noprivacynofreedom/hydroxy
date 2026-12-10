@@ -862,14 +862,14 @@ class App(tk.Tk):
         Tip(self.tunnel_btn, "An encrypted SSH connection to your gateway that carries proxy apps only (not the whole "
                             "computer: that is NIC). The SSH proxy routes need it.")
         # the connection's status: on the tab row too, just left of the main buttons
+        self.status_dot = tk.Label(bar, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))   # right of the words
+        self.status_dot.pack(side="right", padx=(8, 16))
         words = tk.Frame(bar, bg=BG)
-        words.pack(side="right", padx=(0, 16))
+        words.pack(side="right")
         self.status_title = _label(words, "", FG, BOLD, bg=BG)
-        self.status_title.pack(anchor="w")
+        self.status_title.pack(anchor="e")
         self.status_detail = _label(words, "", MUTED, SMALL, bg=BG)
-        self.status_detail.pack(anchor="w")
-        self.status_dot = tk.Label(bar, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
-        self.status_dot.pack(side="right", padx=(0, 8))
+        self.status_detail.pack(anchor="e")
 
         wrap = tk.Frame(self, bg=BG)
         wrap.pack(fill="both", expand=True, padx=16)
