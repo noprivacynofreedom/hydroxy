@@ -1,7 +1,7 @@
 """Live status checks. Each check returns a CheckResult.
 
 Checks take injected facts (SystemFacts) and an optional WARP fetcher so the
-tests can run without ssh.exe, Clash, or the Pi.
+tests can run without ssh.exe, Clash, or the gateway.
 """
 from __future__ import annotations
 
@@ -115,11 +115,11 @@ def check_ssh_tunnel(cfg: Config, facts: SystemFacts) -> CheckResult:
     )
     return CheckResult(
         id="ssh_tunnel",
-        title="SSH tunnel to Raspberry Pi",
+        title="SSH proxy link to gateway",
         ok=ok,
         detail=detail,
         explanation=(
-            "The SSH tunnel to your Raspberry Pi is not running, so traffic cannot leave through the Pi."
+            "The SSH proxy link to your gateway is not running, so traffic cannot leave through the gateway."
             if not ok else ""
         ),
         action=None if ok else "start_ssh_tunnel",
@@ -136,11 +136,11 @@ def check_warp_route(cfg: Config, fetch_trace: Callable[[], bytes]) -> CheckResu
         detail = f"probe failed: {exc}"
     return CheckResult(
         id="warp_route",
-        title="Pi Cloudflare WARP route",
+        title="Gateway Cloudflare WARP route",
         ok=ok,
         detail=detail,
         explanation=(
-            "Traffic through the Pi is not using Cloudflare WARP, so it may be stopped or unreachable on the Pi."
+            "Traffic through the gateway is not using Cloudflare WARP, so it may be stopped or unreachable on the gateway."
             if not ok else ""
         ),
         action=None if ok else "guide_pi_warp",

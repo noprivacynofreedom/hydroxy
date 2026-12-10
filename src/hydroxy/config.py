@@ -1,7 +1,7 @@
 """Configuration with safe defaults. Optional overrides come from config.json next to the app.
 
 Nothing about a particular home network is built in. The gateway features (a small Linux box at home, such as a
-Raspberry Pi, that runs the WireGuard server) stay hidden until config.json sets gateway_host. The first-run setup
+gateway, that runs the WireGuard server) stay hidden until config.json sets gateway_host. The first-run setup
 writes config.json; older key names (pi_host, pi_user, oracle_relay_hop) still load.
 """
 from __future__ import annotations
@@ -48,7 +48,7 @@ class Config:
         default_factory=lambda: (["verge-mihomo.exe", "verge-mihomo-alpha.exe", "mihomo.exe", "clash-meta.exe"]
                                  if WINDOWS else ["verge-mihomo", "verge-mihomo-alpha", "mihomo", "clash-meta"])
     )
-    # Windows only: your own scheduled task that runs and reconnects an SSH tunnel; empty = no tunnel button.
+    # Windows only: your own scheduled task that runs and reconnects an SSH proxy link; empty = no tunnel button.
     tunnel_task: str = ""
     tunnel_watchdog_task: str = ""   # a task that restarts the one above; Quit ends both
     tunnel_scripts: list[str] = field(default_factory=list)   # script names those tasks run, so Quit can end them

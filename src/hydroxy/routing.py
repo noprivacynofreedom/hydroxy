@@ -20,7 +20,7 @@ TYPES = ("socks5", "http")          # typed in by hand; wireguard comes from a .
 RULE_KINDS = ("PROCESS-NAME", "DOMAIN-SUFFIX", "IP-CIDR")
 MAX_HOPS = 5
 # what machine a server is, for its picture on the map only; Hydroxy cannot detect this and never guesses
-MACHINES = {"": "Not set", "pi": "Raspberry Pi", "rdp": "Windows PC (Remote Desktop)", "server": "Server",
+MACHINES = {"": "Not set", "pi": "gateway", "rdp": "Windows PC (Remote Desktop)", "server": "Server",
             "cloud": "Cloud (for example WARP)"}
 RESERVED = {"ROUTE", "DIRECT", "REJECT", "GLOBAL", "PASS", "COMPATIBLE"}
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}")
@@ -130,7 +130,7 @@ def save(path: Path, data: dict) -> None:
 
 
 def first_setup(cfg: Config) -> dict:
-    """Starting point: any existing direct rules, plus (with gateway_host set) the two local ports of the SSH tunnel."""
+    """Starting point: any existing direct rules, plus (with gateway_host set) the two local ports of the SSH proxy link."""
     rules: list[str] = []
     if cfg.rules_path and Path(cfg.rules_path).is_file():
         from .core import extract_prepend_rules
@@ -207,7 +207,7 @@ def chain_warnings(data: dict, hops: list[str]) -> list[str]:
         before = servers[hops[number - 2]]
         if servers[name]["type"] == "wireguard" and before["type"] in ("socks5", "http"):
             notes.append(f"Hop {number} ({name}) is WireGuard, which needs UDP. Hop {number - 1} "
-                         f"({before['name']}) is {before['type']}: an SSH tunnel and HTTP proxies do not "
+                         f"({before['name']}) is {before['type']}: an SSH proxy link and HTTP proxies do not "
                          "carry UDP, so this chain will probably not connect. Put WireGuard first instead.")
         host = servers[name]["server"]
         try:

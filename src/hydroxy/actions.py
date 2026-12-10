@@ -2,8 +2,8 @@
 
 Kinds:
 - "run"   : changes something on this PC. Needs confirm_text == action id.
-- "guide" : shows steps for the user to do by hand (admin rights or Pi changes).
-            The app never runs commands on the Pi and never elevates.
+- "guide" : shows steps for the user to do by hand (admin rights or gateway changes).
+            The app never runs commands on the gateway and never elevates.
 """
 from __future__ import annotations
 
@@ -38,10 +38,10 @@ class Action:
 ACTIONS: dict[str, Action] = {a.id: a for a in [
     Action(
         id="start_ssh_tunnel",
-        title="Start SSH tunnel",
+        title="Start SSH proxy link",
         kind="run",
-        tooltip="Asks Windows to run your tunnel task (tunnel_task in config.json), which opens the SSH tunnel.",
-        confirm_text="Start the SSH tunnel to your Pi by running your Windows tunnel task. It runs in the background and keeps running after you exit Hydroxy.",
+        tooltip="Asks Windows to run your tunnel task (tunnel_task in config.json), which opens the SSH proxy link.",
+        confirm_text="Start the SSH proxy link to your gateway by running your Windows tunnel task. It runs in the background and keeps running after you exit Hydroxy.",
     ),
     Action(
         id="set_system_proxy_clash",
@@ -59,12 +59,12 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
     ),
     Action(
         id="guide_pi_warp",
-        title="How to check WARP on the Pi",
+        title="How to check WARP on the gateway",
         kind="guide",
-        tooltip="Shows steps to check WARP on the Pi by hand. The app does not change the Pi.",
+        tooltip="Shows steps to check WARP on the gateway by hand. The app does not change the gateway.",
         confirm_text="",
         steps=(
-            "On the Pi (via SSH), run: warp-cli status",
+            "On the gateway (via SSH), run: warp-cli status",
             "If it says Disconnected, run: warp-cli connect",
             "Then click Re-check in this app.",
         ),
@@ -125,7 +125,7 @@ ACTIONS: dict[str, Action] = {a.id: a for a in [
         confirm_text="",
         steps=(
             "Open the router admin page (use the button) and sign in yourself. The app does not store your password.",
-            "Find the DHCP or DNS setting. Set the primary DNS to your Pi.",
+            "Find the DHCP or DNS setting. Set the primary DNS to your gateway.",
             "Save, then reconnect this computer.",
             "Click Re-check in this app. The DNS leak test should now pass.",
         ),

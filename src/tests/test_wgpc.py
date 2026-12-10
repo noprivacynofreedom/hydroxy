@@ -1,4 +1,4 @@
-"""The Pi tunnel switch: what it reads from Windows, what it launches, and how it sits beside TUN."""
+"""The WireGuard tunnel switch: what it reads from Windows, what it launches, and how it sits beside TUN."""
 import sys
 import os
 import subprocess
@@ -109,7 +109,7 @@ class TunnelTests(unittest.TestCase):
         self.assertEqual((again.want, again.took), ("on", {"vpn"}))
 
 
-@unittest.skipUnless(sys.platform == "win32", "the PC to Pi tunnel switch is Windows only")
+@unittest.skipUnless(sys.platform == "win32", "the PC to WireGuard tunnel switch is Windows only")
 class SwitchTests(test_startup.WindowBase):
     def setUp(self):
         super().setUp()

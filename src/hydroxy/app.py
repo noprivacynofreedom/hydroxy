@@ -46,7 +46,7 @@ LITE_POLL_MS = 250    # in the tray: only watch for the tray icon and finished j
 SETTLE_MS = 150  # a resize counts as finished after this long without a new size
 RESTORE_MS = 500      # at launch: look again this often until the core is healthy
 RESTORE_TRIES = 120   # a minute, then give up and change nothing
-PI_MS = 3_000         # the Pi tunnel switch: one service query, and a ping when it is up
+PI_MS = 3_000         # the WireGuard tunnel switch: one service query, and a ping when it is up
 LIVE_MS = 1_000       # dashboard numbers: asks only Hydroxy's own core, on this PC
 LIVE_TABS = ("home", "connections")
 
@@ -272,7 +272,7 @@ class App(tk.Tk):
         enabled, server = self.proxy_state
         return enabled and server == f"127.0.0.1:{self.cfg.clash_mixed_port}"
 
-    # ---------- the Pi tunnel ----------
+    # ---------- the WireGuard tunnel ----------
     def _pi_tick(self) -> None:
         self.after(PI_MS, self._pi_tick)
         if self.lite and not (self.pi.want or self.pi.took):    # nothing to wait for: stay quiet while you play
@@ -575,15 +575,15 @@ class App(tk.Tk):
     closed = False
 
     def _offer_tunnel_start(self) -> None:
-        """The last Quit switched the SSH tunnel off: switch it on again, which needs the administrator prompt."""
+        """The last Quit switched the SSH proxy link off: switch it on again, which needs the administrator prompt."""
         if not shutdown.must_start_again(self.cfg):
             return
-        if not messagebox.askokcancel("Start the Pi connection?", "Quit switched off the SSH tunnel to your Pi. "
+        if not messagebox.askokcancel("Start the gateway connection?", "Quit switched off the SSH proxy link to your gateway. "
                                       "Start it again? Windows asks for permission once."):
-            self.footer.configure(text="The SSH tunnel to your Pi stays off. Hydroxy will ask again next time.")
+            self.footer.configure(text="The SSH proxy link to your gateway stays off. Hydroxy will ask again next time.")
             return
         if not shutdown.launch(shutdown.start_params(self.cfg), hwnd=self.winfo_id()):
-            self.footer.configure(text="Windows did not give permission. The SSH tunnel stays off.")
+            self.footer.configure(text="Windows did not give permission. The SSH proxy link stays off.")
             return
         self._run("tunnel-start", lambda: shutdown.started_again(self.cfg),
                   lambda said: self.footer.configure(text=said))
@@ -601,7 +601,7 @@ class App(tk.Tk):
     def _quit(self) -> None:
         if self.pi.want == "on":    # its script is still working and would bring the tunnel up after Hydroxy is gone
             self.show_window()
-            messagebox.showwarning("Not quit", "The Pi tunnel is still starting. Wait until it says ON or OFF, "
+            messagebox.showwarning("Not quit", "The WireGuard tunnel is still starting. Wait until it says ON or OFF, "
                                                "then press Quit.")
             return
         found = shutdown.find(self.cfg)
@@ -610,9 +610,9 @@ class App(tk.Tk):
             return
         self.show_window()
         lines = "\n".join(f"- {line}" for line in shutdown.words(found) + [f"Hydroxy's core and the {OS} proxy"])
-        verge = "\n\nClash Verge is open and uses the same SSH tunnel. It will lose it." if found["verge"] else ""
+        verge = "\n\nClash Verge is open and uses the same SSH proxy link. It will lose it." if found["verge"] else ""
         if not messagebox.askokcancel("Quit Hydroxy", f"Quitting stops:\n{lines}\n\nWindows asks for permission once. "
-                                      f"After that your internet goes out directly, not protected. The SSH tunnel stays off "
+                                      f"After that your internet goes out directly, not protected. The SSH proxy link stays off "
                                       f"until you open Hydroxy again.{verge}"):
             return
         script = wgpc.script_path()
@@ -761,7 +761,7 @@ class App(tk.Tk):
         # status of the whole connection, with its two main buttons, on every tab
         self.quit_btn = _button(top, "Quit", self.quit_app)
         self.quit_btn.pack(side="right", padx=(8, 0))
-        Tip(self.quit_btn, "Stops Hydroxy and everything it uses: TUN, the Pi tunnel, the SSH tunnel and the core. "
+        Tip(self.quit_btn, "Stops Hydroxy and everything it uses: TUN, the WireGuard tunnel, the SSH proxy link and the core. "
                            "The X button only hides the window.")
         self.check_btn = _button(top, "Run full check", self.run_full_check, primary=True)
         self.check_btn.pack(side="right")
@@ -771,7 +771,7 @@ class App(tk.Tk):
         self.tunnel_btn.configure(state="disabled")
         if sys.platform == "win32" and self.cfg.tunnel_task:    # only with a tunnel task of your own
             self.tunnel_btn.pack(side="right")
-        Tip(self.tunnel_btn, "The SSH tunnel to your Pi. PI-DIRECT and PI-WARP need it.")
+        Tip(self.tunnel_btn, "The SSH proxy link to your gateway. PI-DIRECT and PI-WARP need it.")
         self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
         self.status_dot.pack(side="left", padx=(22, 8))
         words = tk.Frame(top, bg=BG)
@@ -1203,7 +1203,7 @@ class App(tk.Tk):
             _label(card, "Reading...", MUTED, SMALL).pack(anchor="w", pady=(2, 0))
         else:
             _label(card, f"Router {r['router_ip']}: admin page {'reachable' if r['router_admin_reachable'] else 'not reachable'}. "
-                         + (f"Pi DNS {'answers' if r['pi_dns_reachable'] else 'does not answer'}. " if r["gateway_host"] else "") +
+                         + (f"Gateway DNS {'answers' if r['pi_dns_reachable'] else 'does not answer'}. " if r["gateway_host"] else "") +
                          f"{OS} DNS: {', '.join(r['windows_dns_servers']) or 'none'}.", MUTED, SMALL).pack(anchor="w", pady=(2, 6))
         btns = tk.Frame(card, bg=CARD)
         btns.pack(anchor="w")

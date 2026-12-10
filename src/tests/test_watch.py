@@ -235,7 +235,7 @@ class AdviceTests(unittest.TestCase):
     def test_warp_at_the_end_says_cloudflare_sees_the_sites_and_to_route_on_through_the_vpn(self):
         found = self.teach(tun=tun("on"), hops=["PI-WARP"])
         warp = [l for l in found if l.where.endswith("Internet") and "Cloudflare" in l.where]
-        self.assertTrue(warp and "Pi > VPN" in warp[0].fix and "Cloudflare" in warp[0].risk)
+        self.assertTrue(warp and "gateway > VPN" in warp[0].fix and "Cloudflare" in warp[0].risk)
 
     def test_without_a_vpn_the_browser_identifier_leaks_are_taught(self):
         found = self.teach(tun=tun("on"), hops=["PI-WARP"])

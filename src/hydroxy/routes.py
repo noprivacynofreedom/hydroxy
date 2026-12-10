@@ -1,4 +1,4 @@
-"""Route chain: PC -> Pi direct (SSH SOCKS) -> Pi WARP -> optional Mullvad.
+"""Route chain: PC -> gateway direct (SSH SOCKS) -> gateway WARP -> optional Mullvad.
 
 Each hop reports up / down / unknown and the exit IP it sees. Read-only.
 Network calls are injected so tests run without a network.
@@ -61,9 +61,9 @@ def build_route(cfg: Config,
     if cfg.has_gateway:
         pi_ip = _try(lambda: fetch_socks_ip(cfg.socks_port))
         hops.append(Hop(
-            "pi_direct", "Raspberry Pi via SSH tunnel", "up" if pi_ip else "down", pi_ip,
-            "Traffic leaves through the Pi's own internet connection." if pi_ip
-            else "The Pi route does not answer. Check the SSH tunnel.",
+            "pi_direct", "gateway via SSH proxy link", "up" if pi_ip else "down", pi_ip,
+            "Traffic leaves through the gateway's own internet connection." if pi_ip
+            else "The gateway route does not answer. Check the SSH proxy link.",
         ))
 
         warp_state, warp_ip = "unknown", None
@@ -75,9 +75,9 @@ def build_route(cfg: Config,
             pass
         warp_up = warp_state == "on"
         hops.append(Hop(
-            "pi_warp", "Pi Cloudflare WARP", "up" if warp_up else "down",
+            "pi_warp", "Gateway Cloudflare WARP", "up" if warp_up else "down",
             warp_ip if warp_up else None,
-            "Traffic leaves through Cloudflare WARP on the Pi." if warp_up
+            "Traffic leaves through Cloudflare WARP on the gateway." if warp_up
             else f"WARP reports '{warp_state}'. Traffic is not using WARP.",
         ))
         chain_ok = warp_up

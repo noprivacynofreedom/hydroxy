@@ -1,4 +1,4 @@
-"""Quit stops everything: TUN, the Pi tunnel, and the SSH tunnel to the Pi with the program that restarts it.
+"""Quit stops everything: TUN, the WireGuard tunnel, and the SSH proxy link to the gateway with the program that restarts it.
 
 Hydroxy's own core and the Windows proxy are handled by the window itself. The rest needs administrator rights (the TUN
 service and the two Windows tasks only let an administrator stop them), so all of it goes in one hidden command behind
@@ -75,9 +75,9 @@ def words(found: dict) -> list[str]:
     if found["tun"]:
         lines.append("TUN mode (the droxy-tun service)")
     if found["pi"]:
-        lines.append("The Pi tunnel")
+        lines.append("The WireGuard tunnel")
     if found["tunnel"]:
-        lines.append("The SSH tunnel to your Pi and its watchdog")
+        lines.append("The SSH proxy link to your gateway and its watchdog")
     return lines
 
 
@@ -100,13 +100,13 @@ def _kill_script(socks_port: int, scripts: list[str] = ()) -> str:
 
 
 def admin_params(found: dict, cfg: Config, script: Path | None, root: str | None = None) -> str:
-    """Parameters for cmd.exe. Order: Pi tunnel, TUN (it runs over the SSH tunnel), then the SSH tunnel."""
+    """Parameters for cmd.exe. Order: WireGuard tunnel, TUN (it runs over the SSH proxy link), then the SSH proxy link."""
     system = _windows(root)
     steps = []
     if found["pi"] and script is not None and not set('"%') & set(str(script)):
         steps.append(f'"{system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass '
                      f'-File "{script}" down -Elevated')
-    if found["tun"] or (found["pi"] and tunservice.installed()):   # the Pi tunnel's "down" can start TUN again
+    if found["tun"] or (found["pi"] and tunservice.installed()):   # the WireGuard tunnel's "down" can start TUN again
         steps.append(f'"{tunservice.EXE}" stop <nul')     # <nul: it must not wait for a key in a hidden window
     if found["tunnel"]:
         # The watchdog's task repeats every minute, so ending is not enough: both are switched off until the next start.
@@ -153,7 +153,7 @@ def mark_stopped(data_dir: str) -> None:
 
 
 def must_start_again(cfg: Config, run=subprocess.run) -> bool:
-    """At launch: did the last Quit switch the SSH tunnel off, and is it still off?"""
+    """At launch: did the last Quit switch the SSH proxy link off, and is it still off?"""
     marker = Path(cfg.data_dir) / MARKER
     if not marker.is_file():
         return False
@@ -179,6 +179,6 @@ def started_again(cfg: Config, run=subprocess.run, sleep=time.sleep, clock=time.
     end = clock() + timeout
     while must_start_again(cfg, run):
         if clock() >= end:
-            return "The SSH tunnel to your Pi did not start. Hydroxy will offer again next time."
+            return "The SSH proxy link to your gateway did not start. Hydroxy will offer again next time."
         sleep(1.0)
-    return "SSH tunnel to your Pi started again."
+    return "SSH proxy link to your gateway started again."

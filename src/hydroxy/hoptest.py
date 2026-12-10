@@ -1,9 +1,9 @@
-"""Tests from each point on the route: this PC, and the Pi over the SSH link Hydroxy already relies on.
+"""Tests from each point on the route: this PC, and the gateway over the SSH link Hydroxy already relies on.
 
 Rules, all enforced here:
 - Every command is a fixed list of arguments. No shell on this PC.
 - The only changing part is the target, and it must be an IP address or a plain host name.
-- The Pi runs a short fixed list of read-only commands (ping, traceroute, curl, getent, ip route show).
+- The gateway runs a short fixed list of read-only commands (ping, traceroute, curl, getent, ip route show).
   Nothing is installed or changed there. The remote command is quoted argument by argument.
 - Results are shown to the user and are not saved or logged.
 - Nothing claims "no leak" without a test that could have caught one.
@@ -23,14 +23,14 @@ from dataclasses import dataclass
 NO_WINDOW = 0x08000000
 HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
-WARP_PROXY = "socks5h://127.0.0.1:40000"      # the WARP client's local proxy on the Pi
+WARP_PROXY = "socks5h://127.0.0.1:40000"      # the WARP client's local proxy on the gateway
 TRACE_URL = "https://1.1.1.1/cdn-cgi/trace"
 STUN_HOSTS = (("stun.cloudflare.com", 3478), ("stun.l.google.com", 19302))
 
 
 @dataclass(frozen=True)
 class Result:
-    where: str       # "This PC" or "The Pi"
+    where: str       # "This PC" or "The gateway"
     title: str
     status: str      # ok, fail, info or skip
     detail: str
@@ -197,7 +197,7 @@ def dns_pc(name: str, lookup=socket.getaddrinfo) -> Result:
     return Result("This PC", f"DNS {name}", "ok", f"{', '.join(found)} ({note})")
 
 
-# ----- the Pi -----
+# ----- the gateway -----
 
 def pi_target(user: str, host: str) -> str | None:
     """user@host, or None if either part is not plain."""
@@ -210,7 +210,7 @@ def pi_target(user: str, host: str) -> str | None:
 
 
 def pi_run(login: str, argv: list[str], runner=subprocess.run) -> tuple[int, str]:
-    """One fixed command on the Pi. Key login only, the Pi's known key only, a hard time limit."""
+    """One fixed command on the gateway. Key login only, the gateway's known key only, a hard time limit."""
     remote = " ".join(shlex.quote(a) for a in argv)
     return _run(["ssh.exe" if os.name == "nt" else "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "StrictHostKeyChecking=yes",
                  login, remote], 30, runner)
@@ -219,32 +219,32 @@ def pi_run(login: str, argv: list[str], runner=subprocess.run) -> tuple[int, str
 def _pi(login: str, title: str, argv: list[str], judge, runner) -> Result:
     code, out = pi_run(login, argv, runner)
     if code == -1 or "Permission denied" in out or "Host key verification failed" in out or "Connection" in out[:60]:
-        return Result("The Pi", title, "fail", "could not reach the Pi over SSH: " + out.strip().splitlines()[0][:100]
-                      if out.strip() else "could not reach the Pi over SSH")
+        return Result("The gateway", title, "fail", "could not reach the gateway over SSH: " + out.strip().splitlines()[0][:100]
+                      if out.strip() else "could not reach the gateway over SSH")
     return judge(code, out)
 
 
 def pi_ping(login: str, target: str, title: str, runner=subprocess.run) -> Result:
     if not valid_target(target):
-        return Result("The Pi", title, "skip", "not a valid address")
+        return Result("The gateway", title, "skip", "not a valid address")
 
     def judge(code, out):
         average = re.search(r"= [\d.]+/([\d.]+)/", out)
         loss = re.search(r"(\d+)% packet loss", out)
         if code == 0 and average:
-            return Result("The Pi", title, "ok", f"{float(average.group(1)):.0f} ms, {loss.group(1) if loss else '?'}% lost")
-        return Result("The Pi", title, "fail", "no reply")
+            return Result("The gateway", title, "ok", f"{float(average.group(1)):.0f} ms, {loss.group(1) if loss else '?'}% lost")
+        return Result("The gateway", title, "fail", "no reply")
     return _pi(login, title, ["ping", "-c", "4", "-W", "2", target], judge, runner)
 
 
 def pi_trace(login: str, target: str, runner=subprocess.run) -> Result:
     if not valid_target(target):
-        return Result("The Pi", "Trace", "skip", "not a valid address")
+        return Result("The gateway", "Trace", "skip", "not a valid address")
 
     def judge(code, out):
         if "not found" in out:
-            return Result("The Pi", f"Trace to {target}", "skip", "traceroute is not installed on the Pi")
-        return Result("The Pi", f"Trace to {target}", "info", _hops(out.replace("*", "0.0.0.0")))
+            return Result("The gateway", f"Trace to {target}", "skip", "traceroute is not installed on the gateway")
+        return Result("The gateway", f"Trace to {target}", "info", _hops(out.replace("*", "0.0.0.0")))
     return _pi(login, f"Trace to {target}", ["traceroute", "-n", "-m", "12", "-w", "2", target], judge, runner)
 
 
@@ -258,49 +258,49 @@ def trace_fields(out: str) -> dict[str, str]:
 
 
 def pi_warp(login: str, runner=subprocess.run) -> Result:
-    """Is what the Pi sends toward its router really inside WARP? Asked through the WARP client's own proxy."""
+    """Is what the gateway sends toward its router really inside WARP? Asked through the WARP client's own proxy."""
     def judge(code, out):
         fields = trace_fields(out)
         if code == 0 and fields.get("warp") == "on":
-            return Result("The Pi", "Pi uplink through WARP", "ok", f"warp=on, exit {fields.get('ip', '?')}: the Pi's traffic "
+            return Result("The gateway", "Gateway uplink through WARP", "ok", f"warp=on, exit {fields.get('ip', '?')}: the gateway's traffic "
                           "toward the router is inside the WARP tunnel")
         if code == 0:
-            return Result("The Pi", "Pi uplink through WARP", "fail", f"warp={fields.get('warp', '?')}: the Pi sends this "
+            return Result("The gateway", "Gateway uplink through WARP", "fail", f"warp={fields.get('warp', '?')}: the gateway sends this "
                           "toward its router outside WARP, so the router and provider can read the destinations")
-        return Result("The Pi", "Pi uplink through WARP", "fail", "the Pi's WARP proxy did not answer")
-    return _pi(login, "Pi uplink through WARP",
+        return Result("The gateway", "Gateway uplink through WARP", "fail", "the gateway's WARP proxy did not answer")
+    return _pi(login, "Gateway uplink through WARP",
                ["curl", "-sS", "--max-time", "8", "-x", WARP_PROXY, TRACE_URL], judge, runner)
 
 
 def pi_plain(login: str, runner=subprocess.run) -> Result:
-    """What the Pi's own ordinary traffic looks like at its exit (not through WARP): shows the contrast."""
+    """What the gateway's own ordinary traffic looks like at its exit (not through WARP): shows the contrast."""
     def judge(code, out):
         fields = trace_fields(out)
         if code != 0:
-            return Result("The Pi", "Pi's own traffic", "info", "no answer")
-        return Result("The Pi", "Pi's own traffic", "info", f"exits as warp={fields.get('warp', '?')}: "
-                      + ("inside WARP too" if fields.get("warp") == "on" else "plain, via the router (normal for the Pi's own jobs)"))
-    return _pi(login, "Pi's own traffic", ["curl", "-sS", "--max-time", "8", TRACE_URL], judge, runner)
+            return Result("The gateway", "Gateway's own traffic", "info", "no answer")
+        return Result("The gateway", "Gateway's own traffic", "info", f"exits as warp={fields.get('warp', '?')}: "
+                      + ("inside WARP too" if fields.get("warp") == "on" else "plain, via the router (normal for the gateway's own jobs)"))
+    return _pi(login, "Gateway's own traffic", ["curl", "-sS", "--max-time", "8", TRACE_URL], judge, runner)
 
 
 def pi_gateway(login: str, runner=subprocess.run) -> Result:
     code, out = pi_run(login, ["ip", "-4", "route", "show", "default"], runner)
     match = re.search(r"default via (\d{1,3}(?:\.\d{1,3}){3})", out)
     if code != 0 or not match:
-        return Result("The Pi", "Pi to router", "fail", "could not read the Pi's gateway")
-    return pi_ping(login, match.group(1), "Pi to its router", runner)
+        return Result("The gateway", "Gateway to router", "fail", "could not read the gateway's gateway")
+    return pi_ping(login, match.group(1), "Gateway to its router", runner)
 
 
 def pi_dns(login: str, runner=subprocess.run) -> Result:
     def judge(code, out):
-        return Result("The Pi", "Pi DNS", "ok" if code == 0 and out.strip() else "fail",
+        return Result("The gateway", "Gateway DNS", "ok" if code == 0 and out.strip() else "fail",
                       out.strip().split()[0] if out.strip() else "no answer")
-    return _pi(login, "Pi DNS", ["getent", "hosts", "example.com"], judge, runner)
+    return _pi(login, "Gateway DNS", ["getent", "hosts", "example.com"], judge, runner)
 
 
 def from_pi(login: str, targets: list[str], runner=subprocess.run) -> list[Result]:
     out = [pi_gateway(login, runner)]
-    out += [pi_ping(login, t, f"Pi ping {t}", runner) for t in targets if valid_target(t)]
+    out += [pi_ping(login, t, f"Gateway ping {t}", runner) for t in targets if valid_target(t)]
     out += [pi_trace(login, targets[0], runner)] if targets else []
     out += [pi_dns(login, runner), pi_warp(login, runner), pi_plain(login, runner)]
     return out
@@ -374,7 +374,7 @@ def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
                   + ". A browser's WebRTC would reveal this address.")
 
 
-LEAK_TITLES = ("UDP / WebRTC leak", "Pi uplink through WARP")   # a result that means traffic is exposed
+LEAK_TITLES = ("UDP / WebRTC leak", "Gateway uplink through WARP")   # a result that means traffic is exposed
 
 
 def leak_facts(results: list[Result]) -> tuple:

@@ -1,8 +1,8 @@
-"""The Pi > Oracle link: Shadowsocks-2022 (default) or VLESS + Reality (Xray). Both are free and open source.
+"""The gateway > relay link: Shadowsocks-2022 (default) or VLESS + Reality (Xray). Both are free and open source.
 
-Both links make the same tunnel on the Pi (ss0, 10.255.0.1, table 100), so separate and nested chain mode, the kill
-switches and the live chain work the same with either. On Oracle both run as the relay user 'ss' on the same port, so
-the Mullvad kill switch and the home-only firewall cover both, and no Oracle console change is needed.
+Both links make the same tunnel on the gateway (ss0, 10.255.0.1, table 100), so separate and nested chain mode, the kill
+switches and the live chain work the same with either. On relay both run as the relay user 'ss' on the same port, so
+the Mullvad kill switch and the home-only firewall cover both, and no relay console change is needed.
 
 Reality's handshake target is a local decoy (127.0.0.1:8443, self-signed): the relay never connects out on its own,
 so the kill switch stays closed. Only your home address can reach the port, so nobody else can probe the decoy.
@@ -16,7 +16,7 @@ from . import chainmode
 LINKS = ("ss", "vless")
 NAMES = {"ss": "Shadowsocks-2022", "vless": "VLESS + Reality"}
 CLIENT_FILE = ".doxy-vless-client"
-SS_FILE = ".doxy-ss-client"             # the same, for the Shadowsocks details of a relay (HOP 2 switch)      # in the admin user's home on Oracle, then on the Pi (shredded there)
+SS_FILE = ".doxy-ss-client"             # the same, for the Shadowsocks details of a relay (HOP 2 switch)      # in the admin user's home on relay, then on the gateway (shredded there)
 CLIENT_RE = r"^HYDROXYVLESS ([0-9a-f-]{36}) ([A-Za-z0-9_-]{43}) ([0-9a-f]{2,16}) ([A-Za-z0-9.-]{1,80})\s*$"
 
 # Shared by both scripts: download Xray from its GitHub release and check the release's own SHA-256 digest.
@@ -46,10 +46,10 @@ get_xray() {
 '''
 
 ORACLE_LINK_SCRIPT = r'''#!/bin/bash
-# Hydroxy link type on the Oracle relay. Runs as root.
+# Hydroxy link type on the relay server. Runs as root.
 #   install [sni]   install Xray (VLESS + Reality) beside Shadowsocks, same port, same user, not started
 #   use vless|ss    run one link on the relay port and stop the other
-#   export          put this relay's Shadowsocks client details in ~/.doxy-ss-client for a Pi to take (HOP 2 switch)
+#   export          put this relay's Shadowsocks client details in ~/.doxy-ss-client for a gateway to take (HOP 2 switch)
 #   status
 set -eu
 trap '' HUP
@@ -191,14 +191,14 @@ use)
   esac
   ;;
 export)
-  # the Shadowsocks client details for a Pi that moves to this relay, readable by the admin user only
+  # the Shadowsocks client details for a gateway that moves to this relay, readable by the admin user only
   [ -f "$SS" ] || { echo "No relay here (run harden-oracle.sh). Nothing changed."; exit 1; }
   H=$(getent passwd "$ADMIN" | cut -d: -f6 || true); H=${R}${H:-/home/$ADMIN}
   umask 077
   python3 -c 'import json,sys;c=json.load(open(sys.argv[1]));print("HYDROXYSS %d %s %s" % (int(c["server_port"]),c["method"],c["password"]))' \
     "$SS" > "$H/.doxy-ss-client"
   chown "$ADMIN" "$H/.doxy-ss-client" 2>/dev/null || true; chmod 600 "$H/.doxy-ss-client"
-  echo "Relay details ready for the Pi."
+  echo "Relay details ready for the gateway."
   ;;
 status) echo "link: $(link)" ;;
 *) echo "use: install [sni] | use vless|ss | export | status"; exit 2 ;;
@@ -206,7 +206,7 @@ esac
 '''
 
 PI_LINK_SCRIPT = r'''#!/bin/bash
-# Hydroxy link type on the Pi. Runs as root.
+# Hydroxy link type on the gateway. Runs as root.
 #   use vless   read ~/.doxy-vless-client (from the relay), run Xray as the ss0 tunnel, stop Shadowsocks
 #   use ss      back to Shadowsocks (doxy-sslocal)
 #   relay IP    point the link at another relay, from ~/.doxy-ss-client (that relay's "export"); the file is shredded
@@ -229,7 +229,7 @@ case "${1:-} ${2:-}" in
   shred -u "$IN" 2>/dev/null || rm -f "$IN"
   echo "$LINE" | grep -Eq '^HYDROXYVLESS [0-9a-f-]{36} [A-Za-z0-9_-]{43} [0-9a-f]{2,16} [A-Za-z0-9.-]{1,80}$' \
     || { echo "No valid client line from the relay. Nothing changed."; exit 1; }
-  [ -f "$SSCONF" ] || { echo "Shadowsocks is not set up on this Pi (setup-ss-exit.sh). Nothing changed."; exit 1; }
+  [ -f "$SSCONF" ] || { echo "Shadowsocks is not set up on this gateway (setup-ss-exit.sh). Nothing changed."; exit 1; }
   get_xray
   install -d -m 750 -o root -g doxyss "$XD"
   umask 077
@@ -281,17 +281,17 @@ EOF
   systemctl disable --now doxy-sslocal >/dev/null 2>&1 || true
   systemctl enable doxy-xray >/dev/null 2>&1; systemctl restart doxy-xray
   sleep 3
-  echo -n "Pi link: VLESS + Reality. service: "; systemctl is-active doxy-xray
+  echo -n "Gateway link: VLESS + Reality. service: "; systemctl is-active doxy-xray
   ip link show ss0 >/dev/null 2>&1 && echo "PASS tunnel ss0 is up" || { echo "FAIL tunnel ss0 is not up"; exit 1; }
   ;;
 "use ss")
   echo ss > "$LINK_FILE"
   systemctl disable --now doxy-xray >/dev/null 2>&1 || true
   systemctl enable doxy-sslocal >/dev/null 2>&1; systemctl restart doxy-sslocal
-  echo -n "Pi link: Shadowsocks-2022. service: "; systemctl is-active doxy-sslocal
+  echo -n "Gateway link: Shadowsocks-2022. service: "; systemctl is-active doxy-sslocal
   ;;
 "relay "*)
-  # HOP 2 switch: point the Pi's link at another relay (its details come from that relay's "export")
+  # HOP 2 switch: point the gateway's link at another relay (its details come from that relay's "export")
   IP=$2
   echo "$IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || { echo "Bad relay address. Nothing changed."; exit 1; }
   H=$(getent passwd "$ADMIN" | cut -d: -f6 || true); H=${R}${H:-/home/$ADMIN}
@@ -300,7 +300,7 @@ EOF
   shred -u "$IN" 2>/dev/null || rm -f "$IN"
   echo "$LINE" | grep -Eq '^HYDROXYSS [0-9]{1,5} [a-z0-9-]{3,40} [A-Za-z0-9+/=]{16,100}$' \
     || { echo "No valid relay details. Nothing changed."; exit 1; }
-  [ -f "$SSCONF" ] || { echo "Shadowsocks is not set up on this Pi (setup-ss-exit.sh). Nothing changed."; exit 1; }
+  [ -f "$SSCONF" ] || { echo "Shadowsocks is not set up on this gateway (setup-ss-exit.sh). Nothing changed."; exit 1; }
   python3 - "$SSCONF" "$IP" $LINE <<'PY'
 import json, sys
 p, ip, _, port, method, password = sys.argv[1:7]
@@ -310,10 +310,10 @@ json.dump(c, open(p + ".new", "w"), indent=2)
 PY
   chown root:doxyss "$SSCONF.new" 2>/dev/null || true; chmod 640 "$SSCONF.new"; mv "$SSCONF.new" "$SSCONF"
   if [ "$(cat "$LINK_FILE" 2>/dev/null || echo ss)" = vless ]; then
-    echo "Pi now points at relay $IP. The VLESS keys for it are set in the next steps."
+    echo "Gateway now points at relay $IP. The VLESS keys for it are set in the next steps."
   else
     systemctl restart doxy-sslocal; sleep 3
-    echo -n "Pi now points at relay $IP. link service: "; systemctl is-active doxy-sslocal
+    echo -n "Gateway now points at relay $IP. link service: "; systemctl is-active doxy-sslocal
     ip link show ss0 >/dev/null 2>&1 && echo "PASS tunnel ss0 is up" || { echo "FAIL tunnel ss0 is not up"; exit 1; }
   fi
   ;;
@@ -331,16 +331,16 @@ def check_sni(name: str) -> str:
 
 
 def plan(link: str, pi: str, relay: str, sni: str = "", ssh: str = "ssh") -> list[dict]:
-    """Steps to change the link. Pi tunnel off first: the relay takes SSH from home only."""
+    """Steps to change the link. WireGuard tunnel off first: the relay takes SSH from home only."""
     if link not in LINKS:
         raise ValueError("Pick Shadowsocks or VLESS + Reality.")
-    pi, relay = chainmode.check_login(pi, "Pi"), chainmode.check_login(relay, "relay")
+    pi, relay = chainmode.check_login(pi, "Gateway"), chainmode.check_login(relay, "relay")
     remote = chainmode.remote
     if link == "ss":
         return [
             {"title": "Relay: Shadowsocks on the relay port (sudo on the relay)",
              "argv": [ssh, "-t", relay, remote(ORACLE_LINK_SCRIPT, "use", "ss")]},
-            {"title": "Pi: Shadowsocks tunnel (sudo on the Pi)", "argv": [ssh, "-t", pi, remote(PI_LINK_SCRIPT, "use", "ss")]},
+            {"title": "Gateway: Shadowsocks tunnel (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_LINK_SCRIPT, "use", "ss")]},
         ]
     return [
         {"title": "Relay: install VLESS + Reality (sudo on the relay)",
@@ -348,15 +348,15 @@ def plan(link: str, pi: str, relay: str, sni: str = "", ssh: str = "ssh") -> lis
         {"title": "Relay: VLESS + Reality on the relay port (sudo on the relay)",
          "argv": [ssh, "-t", relay, remote(ORACLE_LINK_SCRIPT, "use", "vless")]},
         {"title": "Read the relay's client keys (not shown)", "capture_secret": "vless", "argv": [ssh, relay, f"cat {CLIENT_FILE}"]},
-        {"title": "Give the client keys to the Pi", "stdin_secret": "vless",
+        {"title": "Give the client keys to the gateway", "stdin_secret": "vless",
          "argv": [ssh, pi, f"umask 077; cat > {CLIENT_FILE}"]},
-        {"title": "Pi: VLESS + Reality tunnel (sudo on the Pi)", "argv": [ssh, "-t", pi, remote(PI_LINK_SCRIPT, "use", "vless")]},
+        {"title": "Gateway: VLESS + Reality tunnel (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_LINK_SCRIPT, "use", "vless")]},
     ]
 
 
 def relay_plan(pi: str, relay: str, ssh: str = "ssh") -> list[dict]:
-    """HOP 2 switch: the Pi's link moves to another relay (already set up with harden-oracle.sh)."""
-    pi, relay = chainmode.check_login(pi, "Pi"), chainmode.check_login(relay, "relay")
+    """HOP 2 switch: the gateway's link moves to another relay (already set up with harden-oracle.sh)."""
+    pi, relay = chainmode.check_login(pi, "Gateway"), chainmode.check_login(relay, "relay")
     ip = chainmode.relay_ip(relay)
     if not ip or ":" in ip:
         raise ValueError("HOP 2 must be user@IPv4 address, for example ubuntu@203.0.113.5")
@@ -365,8 +365,8 @@ def relay_plan(pi: str, relay: str, ssh: str = "ssh") -> list[dict]:
         {"title": "New relay: get its link details ready (sudo on the relay)",
          "argv": [ssh, "-t", relay, remote(ORACLE_LINK_SCRIPT, "export")]},
         {"title": "Read the relay's link details (not shown)", "capture_secret": "ss", "argv": [ssh, relay, f"cat {SS_FILE}"]},
-        {"title": "Give them to the Pi", "stdin_secret": "ss", "argv": [ssh, pi, f"umask 077; cat > {SS_FILE}"]},
-        {"title": "Pi: point the link at the new relay (sudo on the Pi)",
+        {"title": "Give them to the gateway", "stdin_secret": "ss", "argv": [ssh, pi, f"umask 077; cat > {SS_FILE}"]},
+        {"title": "Gateway: point the link at the new relay (sudo on the gateway)",
          "argv": [ssh, "-t", pi, remote(PI_LINK_SCRIPT, "relay", ip)]},
     ]
 

@@ -88,9 +88,9 @@ class EditTests(unittest.TestCase):
                 routing.remove_server(setup_with(), name)
 
     def test_rename_follows_into_chains_and_active(self):
-        new = {"name": "Pi A", "type": "socks5", "server": "127.0.0.1", "port": 1080}
+        new = {"name": "Gateway A", "type": "socks5", "server": "127.0.0.1", "port": 1080}
         out = routing.put_server(setup_with(active="PI-DIRECT"), new, old_name="PI-DIRECT")
-        self.assertEqual((out["active"], out["chains"][0]["hops"]), ("Pi A", ["Pi A", "Far"]))
+        self.assertEqual((out["active"], out["chains"][0]["hops"]), ("Gateway A", ["Gateway A", "Far"]))
 
 
 class StorageTests(unittest.TestCase):

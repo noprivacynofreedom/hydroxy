@@ -89,7 +89,7 @@ def prefer_route(text: str, choice: str) -> str:
     """Move `choice` to the top of each group list that offers it.
 
     A new core has no saved selection and uses the first entry. Without this, a
-    list that starts with DIRECT would silently bypass the Pi.
+    list that starts with DIRECT would silently bypass the gateway.
     Raises ValueError if no group offers `choice`.
     """
     lines = text.splitlines()

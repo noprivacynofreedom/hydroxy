@@ -26,7 +26,7 @@ def unseal(text):
     return base64.b64decode(text[7:]).decode()
 
 
-def ss(name="Oracle", **kw):
+def ss(name="Relay", **kw):
     return {"name": name, "protocol": "shadowsocks", "server": "203.0.113.5", "port": 8388,
             "cipher": "chacha20-ietf-poly1305", "key": SS_SECRET, "udp": True, **kw}
 
@@ -36,7 +36,7 @@ def wg(name="Mullvad", **kw):
             "private_key": KEY, "public_key": KEY2, "ip": "10.64.0.2", "dns": ["10.64.0.1"], **kw}
 
 
-def socks(name="Pi", **kw):
+def socks(name="Gateway", **kw):
     return {"name": name, "protocol": "socks5", "server": "192.168.1.10", "port": 1080, **kw}
 
 
@@ -107,39 +107,39 @@ class ModelTests(unittest.TestCase):
             hops.set_enabled(data, "A", False)
 
     def test_chain_names_run_from_the_pc_outward(self):
-        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
-        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
-        self.assertEqual(hops.chain_names(data, "Pi"), ["Pi"])
+        data = build(socks("Gateway"), ss("Relay", detour="Gateway"), wg("Mullvad", detour="Relay"))
+        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Gateway", "Relay", "Mullvad"])
+        self.assertEqual(hops.chain_names(data, "Gateway"), ["Gateway"])
         self.assertEqual(hops.chain_names(data, "Gone"), [])
 
 
 class CompileTests(unittest.TestCase):
     def test_each_protocol_and_the_detour(self):
-        data = build(socks("Pi", username="me", password=SOCKS_PASS), ss("Oracle", detour="Pi"),
-                     wg("Mullvad", detour="Oracle", mtu=1280),
+        data = build(socks("Gateway", username="me", password=SOCKS_PASS), ss("Relay", detour="Gateway"),
+                     wg("Mullvad", detour="Relay", mtu=1280),
                      {"name": "Box", "protocol": "ssh", "server": "example.com", "port": 22, "username": "root",
                       "password": "pw-ssh"})
         out = {p["name"]: p for p in hops.compile_proxies(data, unseal)}
-        self.assertEqual(out["Pi"], {"name": "Pi", "type": "socks5", "server": "192.168.1.10", "port": 1080,
+        self.assertEqual(out["Gateway"], {"name": "Gateway", "type": "socks5", "server": "192.168.1.10", "port": 1080,
                                      "username": "me", "password": SOCKS_PASS, "udp": True})
-        self.assertEqual((out["Oracle"]["type"], out["Oracle"]["cipher"], out["Oracle"]["password"],
-                          out["Oracle"]["udp"], out["Oracle"]["dialer-proxy"]),
-                         ("ss", "chacha20-ietf-poly1305", SS_SECRET, True, "Pi"))
+        self.assertEqual((out["Relay"]["type"], out["Relay"]["cipher"], out["Relay"]["password"],
+                          out["Relay"]["udp"], out["Relay"]["dialer-proxy"]),
+                         ("ss", "chacha20-ietf-poly1305", SS_SECRET, True, "Gateway"))
         w = out["Mullvad"]
         self.assertEqual((w["type"], w["private-key"], w["public-key"], w["ip"], w["mtu"], w["dialer-proxy"]),
-                         ("wireguard", KEY, KEY2, "10.64.0.2", 1280, "Oracle"))
+                         ("wireguard", KEY, KEY2, "10.64.0.2", 1280, "Relay"))
         self.assertEqual(w["dns"], ["10.64.0.1"])
         self.assertEqual((out["Box"]["type"], out["Box"]["username"], out["Box"]["password"]), ("ssh", "root", "pw-ssh"))
-        self.assertNotIn("dialer-proxy", out["Pi"])
+        self.assertNotIn("dialer-proxy", out["Gateway"])
 
     def test_wireguard_preshared_key_is_sealed_checked_kept_and_compiled(self):
-        data = build(wg("Pi", preshared_key=PSK))
+        data = build(wg("Gateway", preshared_key=PSK))
         self.assertNotIn(PSK, json.dumps(data))
         self.assertEqual(hops.compile_proxies(data, unseal)[0]["pre-shared-key"], PSK)
-        kept = hops.put_hop(data, wg("Pi", private_key="", preshared_key=""), "Pi", seal=seal)
+        kept = hops.put_hop(data, wg("Gateway", private_key="", preshared_key=""), "Gateway", seal=seal)
         self.assertEqual(hops.compile_proxies(kept, unseal)[0]["pre-shared-key"], PSK)
         with self.assertRaises(ValueError):
-            build(wg("Pi", preshared_key="nope"))
+            build(wg("Gateway", preshared_key="nope"))
         self.assertNotIn("pre-shared-key", hops.compile_proxies(build(wg()), unseal)[0])
 
     def test_switched_off_hops_are_left_out(self):
@@ -149,19 +149,19 @@ class CompileTests(unittest.TestCase):
     def test_core_config_lists_the_hops_and_the_chosen_one_first(self):
         setup = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
                  "chains": [], "active": "PI-DIRECT", "direct_rules": []}
-        data = build(ss("Oracle"), wg("Mullvad", detour="Oracle"))
+        data = build(ss("Relay"), wg("Mullvad", detour="Relay"))
         data["active"] = "Mullvad"
         config = json.loads(routing.build_core_config(setup, 7897, extra=hops.compile_proxies(data, unseal),
                                                       active=data["active"]))
-        self.assertEqual([p["name"] for p in config["proxies"]], ["PI-DIRECT", "Oracle", "Mullvad"])
+        self.assertEqual([p["name"] for p in config["proxies"]], ["PI-DIRECT", "Relay", "Mullvad"])
         self.assertEqual(config["proxy-groups"][0]["proxies"][0], "Mullvad")
-        self.assertIn("Oracle", config["proxy-groups"][0]["proxies"])
+        self.assertIn("Relay", config["proxy-groups"][0]["proxies"])
 
     def test_a_name_used_by_routing_json_is_refused(self):
-        setup = {"servers": [{"name": "Oracle", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
-                 "chains": [], "active": "Oracle", "direct_rules": []}
+        setup = {"servers": [{"name": "Relay", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
+                 "chains": [], "active": "Relay", "direct_rules": []}
         with self.assertRaises(ValueError):
-            routing.build_core_config(setup, 7897, extra=hops.compile_proxies(build(ss("Oracle")), unseal))
+            routing.build_core_config(setup, 7897, extra=hops.compile_proxies(build(ss("Relay")), unseal))
 
 
 class OutsideDetourTests(unittest.TestCase):
@@ -171,25 +171,25 @@ class OutsideDetourTests(unittest.TestCase):
              "chains": [], "active": "PI-DIRECT", "direct_rules": []}
 
     def test_oracle_through_pi_warp_reaches_the_core_and_the_map(self):
-        data = build(ss("Oracle", detour="PI-WARP"))
+        data = build(ss("Relay", detour="PI-WARP"))
         self.assertEqual(hops.compile_proxies(data, unseal)[0]["dialer-proxy"], "PI-WARP")
-        self.assertEqual(hops.chain_names(data, "Oracle"), ["PI-WARP", "Oracle"])
-        self.assertEqual(hops.map_names(data, "Oracle"), ["PI-WARP", "Oracle"])
+        self.assertEqual(hops.chain_names(data, "Relay"), ["PI-WARP", "Relay"])
+        self.assertEqual(hops.map_names(data, "Relay"), ["PI-WARP", "Relay"])
         config = json.loads(routing.build_core_config(self.SETUP, 7897, extra=hops.compile_proxies(data, unseal),
-                                                      active="Oracle"))
-        oracle = next(p for p in config["proxies"] if p["name"] == "Oracle")
+                                                      active="Relay"))
+        oracle = next(p for p in config["proxies"] if p["name"] == "Relay")
         self.assertEqual(oracle["dialer-proxy"], "PI-WARP")
-        self.assertEqual(config["proxy-groups"][0]["proxies"][0], "Oracle")
+        self.assertEqual(config["proxy-groups"][0]["proxies"][0], "Relay")
 
     def test_a_detour_that_exists_nowhere_is_refused_when_the_core_is_built(self):
-        data = build(ss("Oracle", detour="Nowhere"))
+        data = build(ss("Relay", detour="Nowhere"))
         with self.assertRaises(ValueError) as caught:
             routing.build_core_config(self.SETUP, 7897, extra=hops.compile_proxies(data, unseal))
         self.assertIn("Nowhere", str(caught.exception))
 
     def test_a_hop_that_also_chains_through_a_hop_keeps_working(self):
-        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
-        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Pi", "Oracle", "Mullvad"])
+        data = build(socks("Gateway"), ss("Relay", detour="Gateway"), wg("Mullvad", detour="Relay"))
+        self.assertEqual(hops.chain_names(data, "Mullvad"), ["Gateway", "Relay", "Mullvad"])
 
 
 class MapCheckTests(unittest.TestCase):
@@ -205,40 +205,40 @@ class MapCheckTests(unittest.TestCase):
         self.assertIn("VPN", words)
         self.assertIn("Gothenburg", words)
         self.assertNotIn(SS_SECRET, words)
-        self.assertEqual(hops.exit_words(build(socks("Pi"))["hops"][0]), "")
+        self.assertEqual(hops.exit_words(build(socks("Gateway"))["hops"][0]), "")
         flagged = build(wg("Exit", vpn=True, location="Perth"))["hops"][0]
         self.assertIn("Perth", hops.exit_words(flagged))
 
 
 class RouteChoiceTests(unittest.TestCase):
     def test_the_map_uses_the_saved_route_while_the_core_is_still_starting(self):
-        data = build(ss("Oracle"))
-        data["active"] = "Oracle"
+        data = build(ss("Relay"))
+        data["active"] = "Relay"
         self.assertEqual(hops.route_in_use("PI-DIRECT", data, None), "PI-DIRECT")      # the live route wins
-        self.assertEqual(hops.route_in_use("", data, {"active": "PI-WARP"}), "Oracle")  # hop choice first
+        self.assertEqual(hops.route_in_use("", data, {"active": "PI-WARP"}), "Relay")  # hop choice first
         data["active"] = ""
         self.assertEqual(hops.route_in_use("", data, {"active": "PI-WARP"}), "PI-WARP")
         self.assertEqual(hops.route_in_use("", data, None), "")
 
     def test_choices_say_what_each_route_goes_through(self):
-        data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
+        data = build(wg("gateway WG"), ss("Relay relay", detour="gateway WG"))
         words = dict(hops.route_choices(data))
-        self.assertIn("direct from this PC", words["Raspberry Pi WG"])
-        self.assertIn("goes through Raspberry Pi WG", words["Oracle relay"])
-        self.assertEqual(hops.kind_of(data, "Oracle relay"), "Shadowsocks")
+        self.assertIn("direct from this PC", words["gateway WG"])
+        self.assertIn("goes through gateway WG", words["Relay relay"])
+        self.assertEqual(hops.kind_of(data, "Relay relay"), "Shadowsocks")
         self.assertEqual(hops.kind_of(data, "PI-DIRECT"), "route setup")
 
     def test_a_hop_that_is_off_is_not_offered(self):
-        data = hops.set_enabled(build(ss("Oracle")), "Oracle", False)
+        data = hops.set_enabled(build(ss("Relay")), "Relay", False)
         self.assertEqual(hops.route_choices(data), [])
 
     def test_the_route_tab_map_shows_the_chain_and_what_each_hop_is(self):
         from hydroxy import routemap
         setup = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
                  "chains": [], "active": "PI-DIRECT", "direct_rules": []}
-        data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
-        lane = routemap.lanes(setup, [], "Oracle relay", data)[-1]
-        self.assertEqual(lane.hops, ("Raspberry Pi WG", "Oracle relay"))
+        data = build(wg("gateway WG"), ss("Relay relay", detour="gateway WG"))
+        lane = routemap.lanes(setup, [], "Relay relay", data)[-1]
+        self.assertEqual(lane.hops, ("gateway WG", "Relay relay"))
         self.assertEqual(lane.kinds, ("WireGuard", "Shadowsocks"))
         plain = routemap.lanes(setup, [], "PI-DIRECT")[-1]
         self.assertEqual((plain.hops, plain.kinds), (("PI-DIRECT",), ()))
@@ -246,13 +246,13 @@ class RouteChoiceTests(unittest.TestCase):
 
 class PresetTests(unittest.TestCase):
     def setUp(self):
-        self.data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+        self.data = build(socks("Gateway"), ss("Relay", detour="Gateway"), wg("Mullvad", detour="Relay"))
 
     def test_save_current_then_apply_restores_switches_and_route(self):
         data = hops.set_active(self.data, "Mullvad")
         data = hops.save_preset(data, "Full chain")
-        data = hops.set_active(data, "Pi")
-        data = hops.set_enabled(hops.set_enabled(data, "Mullvad", False), "Oracle", False)
+        data = hops.set_active(data, "Gateway")
+        data = hops.set_enabled(hops.set_enabled(data, "Mullvad", False), "Relay", False)
         data = hops.apply_preset(data, "Full chain")
         self.assertEqual([h["enabled"] for h in data["hops"]], [True, True, True])
         self.assertEqual(data["active"], "Mullvad")
@@ -305,21 +305,21 @@ class PresetTests(unittest.TestCase):
 
 class VpnStopsTests(unittest.TestCase):
     def chain(self):
-        return build(socks("Raspberry Pi"), ss("Oracle relay", detour="Raspberry Pi"),
-                     wg("Mullvad", detour="Oracle relay", vpn=True, location="Gothenburg, se-got-wg-401"))
+        return build(socks("gateway"), ss("Relay relay", detour="gateway"),
+                     wg("Mullvad", detour="Relay relay", vpn=True, location="Gothenburg, se-got-wg-401"))
 
     def test_a_vpn_hop_is_drawn_as_entry_and_exit_not_as_a_plain_stop(self):
         data = self.chain()
-        self.assertEqual(hops.map_names(data, "Mullvad"), ["Raspberry Pi", "Oracle relay"])
+        self.assertEqual(hops.map_names(data, "Mullvad"), ["gateway", "Relay relay"])
         stops = hops.vpn_stops(data, "Mullvad")
         self.assertEqual([t for t, _ in stops], ["VPN entry node", "VPN exit node"])
         self.assertIn("198.51.100.7", stops[0][1])
         self.assertIn("Gothenburg", stops[1][1])
 
     def test_no_vpn_flag_means_no_vpn_stops(self):
-        data = build(socks("Pi"), ss("Oracle", detour="Pi"))
-        self.assertEqual(hops.vpn_stops(data, "Oracle"), [])
-        self.assertEqual(hops.map_names(data, "Oracle"), ["Pi", "Oracle"])
+        data = build(socks("Gateway"), ss("Relay", detour="Gateway"))
+        self.assertEqual(hops.vpn_stops(data, "Relay"), [])
+        self.assertEqual(hops.map_names(data, "Relay"), ["Gateway", "Relay"])
 
     def test_the_location_label_is_checked_and_holds_no_key(self):
         for bad in ("x" * 61, "a\nb"):
@@ -335,7 +335,7 @@ class VpnStopsTests(unittest.TestCase):
         stops = [(t, "hidden") for t, _ in hops.vpn_stops(data, "Mullvad")]
         nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
                                        vpn=False, tags={}, route_vpn=stops)
-        self.assertEqual([n.title for n in nodes], ["This PC", "Hydroxy", "Raspberry Pi", "Oracle relay", "VPN entry node",
+        self.assertEqual([n.title for n in nodes], ["This PC", "Hydroxy", "gateway", "Relay relay", "VPN entry node",
                                                     "VPN exit node", "Internet"])
         keys = [n.key for n in nodes]
         self.assertEqual([(k.a, k.b) for k in links if k.status != "off"], list(zip(keys, keys[1:])))
@@ -368,11 +368,11 @@ class ImportTests(unittest.TestCase):
 class MapTests(unittest.TestCase):
     def test_the_map_is_drawn_from_the_configured_hops_in_order(self):
         from hydroxy import layouts
-        data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
+        data = build(socks("Gateway"), ss("Relay", detour="Gateway"), wg("Mullvad", detour="Relay"))
         nodes, _ = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.chain_names(data, "Mullvad"),
                                    vpn=None, tags={})
         stops = [n.title for n in nodes if n.kind == "hop"]
-        self.assertEqual(stops, ["Pi", "Oracle", "Mullvad"])
+        self.assertEqual(stops, ["Gateway", "Relay", "Mullvad"])
         self.assertNotIn(SS_SECRET + KEY, repr(nodes))
 
 
@@ -500,13 +500,13 @@ class CoreBuildTests(unittest.TestCase):
         routing.save(routing.setup_path(cfg), {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1",
                                                            "port": 1080}], "chains": [], "active": "PI",
                                               "direct_rules": []})
-        data = hops.put_hop(hops.empty(), ss("Oracle"))            # real Windows sealing
+        data = hops.put_hop(hops.empty(), ss("Relay"))            # real Windows sealing
         hops.save(hops.path_of(cfg), data)
         text = (hops.path_of(cfg)).read_text(encoding="utf-8")
         self.assertNotIn(SS_SECRET, text)
         built = CoreManager(cfg, None)._build_config(routing.setup_path(cfg), None, (9090, "x"))
         names = [p["name"] for p in json.loads(built)["proxies"]]
-        self.assertEqual(names, ["PI", "Oracle"])
+        self.assertEqual(names, ["PI", "Relay"])
 
 
 if __name__ == "__main__":
@@ -515,17 +515,17 @@ if __name__ == "__main__":
 
 class RelayThroughMullvadTests(unittest.TestCase):
     def test_a_relay_that_exits_through_mullvad_draws_entry_and_exit_stops_after_itself(self):
-        plain = {"name": "Oracle", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 44331,
+        plain = {"name": "Relay", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 44331,
                  "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "Gothenburg, AU"}
         data = hops.put_hop(hops.empty(), plain, seal=lambda t: "sealed")
-        self.assertEqual(hops.map_names(data, "Oracle"), ["Oracle"])
-        self.assertEqual(hops.vpn_stops(data, "Oracle"),
+        self.assertEqual(hops.map_names(data, "Relay"), ["Relay"])
+        self.assertEqual(hops.vpn_stops(data, "Relay"),
                          [("VPN entry node", "entry on the relay\ntyped label, not verified"),
                           ("VPN exit node", "Gothenburg, AU\ntyped label, not verified")])
         self.assertNotIn('"key"', json.dumps(hops.redacted(data["hops"][0])))
 
     def test_the_labels_must_be_one_short_line(self):
-        plain = {"name": "Oracle", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 1,
+        plain = {"name": "Relay", "protocol": "shadowsocks", "server": "203.0.113.5", "port": 1,
                  "cipher": hops.CIPHERS[0], "key": "k", "mullvad_exit": "a\nb"}
         with self.assertRaises(ValueError):
             hops.put_hop(hops.empty(), plain, seal=lambda t: "x")

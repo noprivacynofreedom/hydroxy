@@ -184,8 +184,8 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
     if ping == "untested":
         return "Core is up, not yet tested", "Press Run full check to prove traffic gets through.", WARN
     if ping is None:
-        # Only the PI-* routes ride the SSH tunnel; a WireGuard or other hop has none to check.
-        advice = ("Check the SSH tunnel." if live.route.startswith("PI-")
+        # Only the PI-* routes ride the SSH proxy link; a WireGuard or other hop has none to check.
+        advice = ("Check the SSH proxy link." if live.route.startswith("PI-")
                   else "Check that the machine it connects to is on, then press Run full check.")
         return "Route ping failed", f"{live.route} did not answer. {advice}", BAD
     return "Route answers", f"{live.route} replied in {ping} ms. Run full check to test websites.", OK
@@ -388,7 +388,7 @@ class HomeView:
         self._draw_key(self.legend)
 
     def toggle_map_view(self):
-        """Switch the map card between the 3D route map and the flat Live chain (Pi > Oracle > Mullvad)."""
+        """Switch the map card between the 3D route map and the flat Live chain (gateway > relay > Mullvad)."""
         if self.chain_view is None:
             self.scene.pack_forget()
             self.chain_view = tk.Frame(self.map_slot, bg=livechain.NYX["stage"], padx=10, pady=8)
@@ -407,7 +407,7 @@ class HomeView:
         row.pack(fill="x", pady=(8, 0))
         label(row, "Map", FG, BOLD).pack(side="left", padx=(0, 10))
         self.view_btns = {}
-        path = "This PC > Hydroxy > Pi > Cloudflare WARP" if self.app.cfg.has_gateway else "This PC > Hydroxy > your route"
+        path = "This PC > Hydroxy > gateway > Cloudflare WARP" if self.app.cfg.has_gateway else "This PC > Hydroxy > your route"
         label(row, f"{path} > VPN > Internet. What carries traffic is lit; the rest is grey and says disconnected.",
               MUTED, SMALL).pack(side="left")
         self.preview_note = label(card, "", WARN, SMALL)
@@ -420,7 +420,7 @@ class HomeView:
         label(row, "Look closer", FG, BOLD).pack(side="left", padx=(0, 10))
         self.addr_btn = Switch(row, self.toggle_addresses, label_w=190)
         self.addr_btn.pack(side="left", padx=1)
-        for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the Pi", self.test_from_pi),
+        for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the gateway", self.test_from_pi),
                          ("UDP / WebRTC leak test", self.test_udp), ("MTU check", self.test_mtu), ("What TUN blocks and carries", self.tun_details),
                          ("Check router exposure", self.check_router),
                          ("Accept router as normal", self.accept_router)):
@@ -428,7 +428,7 @@ class HomeView:
                 continue
             button(row, text, fn).pack(side="left", padx=1)
         self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
-                              + ("Tests: this PC, and the Pi over SSH with read-only commands."
+                              + ("Tests: this PC, and the gateway over SSH with read-only commands."
                                  if self.app.cfg.has_gateway else "Tests run from this computer only."), MUTED, SMALL)
         self.hop_text.configure(justify="left", anchor="w")
         self.hop_text.pack(anchor="w", pady=(4, 0))
@@ -541,12 +541,12 @@ class HomeView:
         cfg = self.app.cfg
         login = hoptest.pi_target(cfg.gateway_user, cfg.gateway_host)
         if not login:
-            self._busy_text("To test from the Pi, add \"gateway_user\": \"<login name>\" to config.json, then restart Hydroxy. "
-                            "Only read-only commands are run, over key login, and nothing is changed on the Pi.")
+            self._busy_text("To test from the gateway, add \"gateway_user\": \"<login name>\" to config.json, then restart Hydroxy. "
+                            "Only read-only commands are run, over key login, and nothing is changed on the gateway.")
             return
-        self._busy_text("Testing from the Pi over SSH (read-only commands)...")
+        self._busy_text("Testing from the gateway over SSH (read-only commands)...")
         self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"]),
-                      lambda r: self._show_results("From the Pi", r))
+                      lambda r: self._show_results("From the gateway", r))
 
     def tun_details(self):
         """Exactly what the TUN service blocks and allows, and which programs are using it right now."""
@@ -618,7 +618,7 @@ class HomeView:
         c.configure(width=x)
 
     def toggle_editing(self):
-        """The topology view: every machine is drawn, grey or lit, and a click on the Pi, Cloudflare WARP or the VPN sets the route."""
+        """The topology view: every machine is drawn, grey or lit, and a click on the gateway, Cloudflare WARP or the VPN sets the route."""
         self.editing = not self.editing
         self.edit_sw.set("on" if self.editing else "off", "EDITING: CLICK A MACHINE" if self.editing else "EDIT ROUTE ON MAP")
         self.refresh()
@@ -628,7 +628,7 @@ class HomeView:
         pi, warp = layouts.ROUTE_PARTS.get((self.app.live.route or "").upper(), (False, False))
         if key == "pi":
             return "DIRECT" if pi else "PI-DIRECT"
-        return "PI-DIRECT" if warp else "PI-WARP"       # WARP lives on the Pi, so turning it on brings the Pi
+        return "PI-DIRECT" if warp else "PI-WARP"       # WARP lives on the gateway, so turning it on brings the gateway
 
     def map_click(self, key) -> None:
         if not self.editing or not key:
@@ -762,13 +762,19 @@ class HomeView:
         self.connection_help = None
         top = tk.Frame(card, bg=CARD)
         top.pack(fill="x", pady=(8, 0))
-        # The three everyday modes. Everywhere = the full WireGuard tunnel (routes every connection on this computer).
-        label(top, "Connect", FG, BOLD).pack(side="left", padx=(0, 10))
+        # NIC: the WireGuard network adapter. Every connection on this computer is captured by it and encrypted
+        # with WireGuard to the gateway (wgpc.py). One ON | OFF switch, like System proxy below.
+        from .app import Tip
         self.primary_btns = {}
-        for key, title in modes.PRIMARY.items():
-            b = button(top, title, lambda k=key: self.set_primary(k))
-            b.pack(side="left", padx=1)
-            self.primary_btns[key] = b
+        nic_label = label(top, "NIC", FG, BOLD)
+        nic_label.pack(side="left", padx=(0, 8))
+        self.pi_sw = Switch(top, self.toggle_pi, label_w=190)
+        self.pi_sw.pack(side="left")
+        for widget in (nic_label, self.pi_sw):
+            Tip(widget, modes.NIC_TIP)
+        if wgpc.script_path() is None:         # a copy without the tunnel script: no switch to offer
+            nic_label.pack_forget()
+            self.pi_sw.pack_forget()
         self.more_btn = button(top, "Advanced modes", self.toggle_more)
         self.more_btn.pack(side="left", padx=(18, 0))
         self.primary_help = label(card, "", MUTED, SMALL, wraplength=840)   # its own line: never clipped
@@ -785,22 +791,16 @@ class HomeView:
                 self.connection_btns[key] = b
         # TUN (proxy route): Hydroxy's own TUN service sends every program into the core's route (Windows only).
         tun_part = tk.Frame(adv, bg=CARD)
-        self.tun_only_btn = button(tun_part, "TUN (proxy route)", self.tun_only)
-        self.tun_only_btn.pack(side="left", padx=(8, 1))
+        self.tun_only_btn = label(tun_part, "TUN (proxy route)", FG, BOLD)
+        self.tun_only_btn.pack(side="left", padx=(8, 8))
         self.tun_sw = Switch(tun_part, self.toggle_tun, label_w=120)
+        Tip(self.tun_only_btn, modes.APP_TUN_TIP)
         self.tun_sw.pack(side="left", padx=(8, 18))
         label(tun_part, "Strict mode", FG, BOLD).pack(side="left", padx=(0, 8))
         self.strict_sw = Switch(tun_part, self.toggle_strict, label_w=70)
         self.strict_sw.pack(side="left")
         if IS_WINDOWS and tunservice.installed():
             tun_part.pack(side="left")
-        # the WireGuard tunnel's own switch: the same thing as Everywhere, with its state in words
-        wg_part = tk.Frame(adv, bg=CARD)
-        label(wg_part, "WireGuard tunnel", FG, BOLD).pack(side="left", padx=(18, 8))
-        self.pi_sw = Switch(wg_part, self.toggle_pi, label_w=170)
-        self.pi_sw.pack(side="left")
-        if wgpc.script_path() is not None:
-            wg_part.pack(side="left")
         self.connection_help = label(self.adv, "", MUTED, SMALL, wraplength=840)
         self.connection_help.pack(anchor="w", pady=(4, 0))
         self._strict_test = False
@@ -1559,7 +1559,6 @@ class HomeView:
         if self._strict_test and tun["state"] == "on":       # strict is up: prove it, once
             self._strict_test = False
             self.after(6000, self.test_udp)
-        self.tun_only_btn.configure(bg=ACCENT if tun["state"] == "on" else HOVER)
         self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
                                          "stopping": "stopping"}.get(tun["state"], "bad"))
         self.pi_sw.set(*self.app.pi.words())
@@ -1572,7 +1571,7 @@ class HomeView:
         primary = self.primary_mode()
         for key, b in self.primary_btns.items():
             b.configure(bg=ACCENT if key == primary else HOVER)
-        self.primary_help.configure(text=modes.PRIMARY_ABOUT.get(primary, modes.ADVANCED_ON))
+        self.primary_help.configure(text=modes.NIC_ABOUT + ("" if primary else "  " + modes.ADVANCED_ON))
         self.more_btn.configure(bg=ACCENT if getattr(app, "show_more_modes", False) else HOVER)
         now = app.connection_mode()
         for key, b in self.connection_btns.items():
@@ -1841,7 +1840,7 @@ class HomeView:
             nodes = checked
         self.scene.on_node = self.map_click
         self.scene.is_editing = lambda: bool(self.editing)
-        stops = "the Pi or Cloudflare WARP to put it on or off your route; click " if self.app.cfg.has_gateway else ""
+        stops = "the gateway or Cloudflare WARP to put it on or off your route; click " if self.app.cfg.has_gateway else ""
         self.preview_note.configure(text=f"Click {stops}the VPN to connect or disconnect it." if self.editing else "")
         self._show_scene(nodes, links)
         self.advice_text.configure(text=advice.text(advice.lessons(nodes, links, bool(self._vpn_shields()) or bool(self._route_vpn()))))
@@ -1884,7 +1883,7 @@ class HomeView:
 
     def _place_vpn(self, visible: bool) -> None:
         """The Windows VPN switch is hidden while TUN is on: the VPN cannot share the tunnel (and in the final route
-        WireGuard lives on the Pi, not on this PC)."""
+        WireGuard lives on the gateway, not on this PC)."""
         shown = bool(self.vpn_sw.winfo_manager())
         if visible == shown:
             return

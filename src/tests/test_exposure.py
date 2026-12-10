@@ -25,7 +25,7 @@ class MatrixTests(unittest.TestCase):
     def test_warp_hides_contents_from_provider_but_cloudflare_sees_sites(self):
         self.assertEqual(cell(facts(), "Internet provider", "Page contents"), "hidden")
         self.assertEqual(cell(facts(), "Cloudflare (WARP)", "Which sites"), "seen")
-        self.assertEqual(cell(facts(), "Internet provider", "Which sites"), "unknown")  # Pi DNS not checked
+        self.assertEqual(cell(facts(), "Internet provider", "Which sites"), "unknown")  # gateway DNS not checked
         self.assertEqual(cell(facts(), "Websites", "Your home IP"), "unknown")
 
     def test_without_warp_provider_sees_sites_and_home_ip(self):
@@ -64,7 +64,7 @@ class FindingTests(unittest.TestCase):
         _, links = scene.build_state(True, __import__("hydroxy.home").home.LiveState(), ["PI-WARP"],
                                      exposure.link_tags(facts()))
         self.assertEqual([link.tag.split("\n")[0] for link in links],
-                         ["STAYS ON THIS PC", "✓ ENCRYPTED WITH SSH", "✓ GOES THROUGH WARP"])
+                         ["STAYS ON THIS PC", "✓ SSH PROXY LINK", "✓ GOES THROUGH WARP"])
 
 
 class ExposureWindowTests(test_home.DashboardTests):

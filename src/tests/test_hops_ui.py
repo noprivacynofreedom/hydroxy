@@ -30,11 +30,11 @@ class HopCardTests(Base):
         return dialog
 
     def test_add_edit_switch_and_chain(self):
-        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
-        self.add(["Mullvad", "WireGuard", "198.51.100.7", "51820", "1280", "Oracle", KEY, KEY, "", "10.64.0.2", "10.64.0.1"])
+        self.add(["Relay", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
+        self.add(["Mullvad", "WireGuard", "198.51.100.7", "51820", "1280", "Relay", KEY, KEY, "", "10.64.0.2", "10.64.0.1"])
         data = self.saved()
-        self.assertEqual([h["name"] for h in data["hops"]], ["Oracle", "Mullvad"])
-        self.assertEqual(data["hops"][1]["detour"], "Oracle")
+        self.assertEqual([h["name"] for h in data["hops"]], ["Relay", "Mullvad"])
+        self.assertEqual(data["hops"][1]["detour"], "Relay")
         text = hops.path_of(self.win.cfg).read_text(encoding="utf-8")
         self.assertNotIn(SECRET, text)
         self.assertNotIn("private-key", text)
@@ -51,7 +51,7 @@ class HopCardTests(Base):
         self.assertFalse(self.saved()["hops"][1]["enabled"])
 
     def test_save_a_preset_then_switch_to_gaming_direct(self):
-        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
+        self.add(["Relay", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
         self.press(self.win.inner, "Save current as preset")
         dialog = self.dialog()
         self.fill(dialog, ["Daily"])
@@ -65,15 +65,15 @@ class HopCardTests(Base):
 
     def test_route_in_use_lists_the_hops_and_choosing_one_saves_it_in_the_hop_file(self):
         from hydroxy import routing
-        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
+        self.add(["Relay", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
         before = routing.load(routing.setup_path(self.win.cfg))["active"]
         radios = [r for r in walk(self.win.inner, tk.Radiobutton) if "goes through" in str(r.cget("text"))
                   or "direct from this PC" in str(r.cget("text"))]
         self.assertEqual(len(radios), 1)
-        self.assertIn("Oracle", radios[0].cget("text"))
+        self.assertIn("Relay", radios[0].cget("text"))
         radios[0].invoke()
         self.win.update()
-        self.assertEqual(self.saved()["active"], "Oracle")
+        self.assertEqual(self.saved()["active"], "Relay")
         self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], before)
         # picking an ordinary route again clears the hop choice, so there is only one route in use
         next(r for r in walk(self.win.inner, tk.Radiobutton) if r.cget("text") == "PI-WARP").invoke()
@@ -82,6 +82,6 @@ class HopCardTests(Base):
         self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], "PI-WARP")
 
     def test_bad_hop_is_explained_and_not_saved(self):
-        self.add(["Oracle", "Shadowsocks", "203.0.113.5", "abc", "1280", None, "aes-256-gcm", SECRET])
+        self.add(["Relay", "Shadowsocks", "203.0.113.5", "abc", "1280", None, "aes-256-gcm", SECRET])
         self.assertEqual(self.saved()["hops"], [])
         self.assertIn("numbers", self.said[-1])

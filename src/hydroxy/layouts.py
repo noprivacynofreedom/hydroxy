@@ -17,7 +17,7 @@ ONE_ROW = 5          # shapes that fit on one row with lines you can see between
 SHORT = {"local": "stays on PC", "locked": "encrypted", "open": "can be seen", "plain": "unencrypted",
          "unknown": "not proven", "": "not in use"}
 TYPE_WORDS = {"socks5": "SOCKS5", "http": "HTTP", "wireguard": "WireGuard"}
-MACHINE_WORDS = {"pi": "Raspberry Pi", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
+MACHINE_WORDS = {"pi": "gateway", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
 
 
 TUN_ACTIVE = ("on", "starting", "route-down", "core-down", "error", "unknown")   # service states that draw TUN
@@ -249,18 +249,18 @@ def preview(layout: str, hops: list[str], vpn_hops: int = 1) -> tuple[list[Node]
 
 
 # ---------- the one map ----------
-ROUTE_PARTS = {"PI-WARP": (True, True), "PI-DIRECT": (True, False)}   # which of Pi, WARP a known route uses
+ROUTE_PARTS = {"PI-WARP": (True, True), "PI-DIRECT": (True, False)}   # which of gateway, WARP a known route uses
 
 
 def _stops(hops: list[str], has_gateway: bool = True) -> list[tuple[str, str, str, bool]]:
-    """(key, title, icon, lit) for the machines between Hydroxy and the exit. Known routes use the Pi and Cloudflare WARP
+    """(key, title, icon, lit) for the machines between Hydroxy and the exit. Known routes use the gateway and Cloudflare WARP
     icons (a stop the route does not use stays grey); any other route shows one stop per server, in order."""
     names = [h for h in hops if h]
     if not has_gateway and (not names or names == ["DIRECT"]):
         return []
     if has_gateway and (len(names) == 1 and names[0].upper() in ROUTE_PARTS or not names or names == ["DIRECT"]):
         pi, warp = ROUTE_PARTS.get(names[0].upper(), (False, False)) if names else (False, False)
-        return [("pi", "Raspberry Pi", "pi", pi), ("warp", "Cloudflare WARP", "cloud", warp)]
+        return [("pi", "gateway", "pi", pi), ("warp", "Cloudflare WARP", "cloud", warp)]
     return [(f"hop{i}", name, "", True) for i, name in enumerate(names)]
 
 
@@ -287,7 +287,7 @@ def unified(*, running: bool, proxy_ours: bool, tun: dict, hops: list[str], vpn,
             eye: str = "", show_all: bool = False, mix: tuple = (),
             route_vpn: list | None = None, wireguard_first: bool = False, pi: bool = True) -> tuple[list[Node], list[Link]]:
     """show_all draws the whole network, grey stops included: the topology view where the route is set.
-    The only map: This PC > Hydroxy > route servers (Pi, Cloudflare WARP, or each server of a chain) > VPN > Internet,
+    The only map: This PC > Hydroxy > route servers (gateway, Cloudflare WARP, or each server of a chain) > VPN > Internet,
     always in that order. What carries traffic right now is lit and moves; the rest is grey and says disconnected.
     A line that skips grey stops is drawn above the row. Only what the checks prove is coloured as working."""
     state = tun.get("state", "")

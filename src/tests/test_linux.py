@@ -1,4 +1,4 @@
-"""The Linux parsers and the no-Pi setup a new user starts with. Pure: runs on any system."""
+"""The Linux parsers and the no-gateway setup a new user starts with. Pure: runs on any system."""
 import shutil
 import tempfile
 import unittest
@@ -78,7 +78,7 @@ class MenuEntryTests(unittest.TestCase):
 
 
 class NewUserTests(unittest.TestCase):
-    """What a first start looks like: nothing about anyone's home network, and no Pi."""
+    """What a first start looks like: nothing about anyone's home network, and no gateway."""
 
     def test_defaults_have_no_pi_or_tunnel(self):
         cfg = Config().validate()

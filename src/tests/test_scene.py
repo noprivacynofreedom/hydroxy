@@ -101,7 +101,7 @@ class MapStateTests(unittest.TestCase):
                     lines = link.tag.split("\n")
                     self.assertEqual(len(lines), 2, (warp, ssh, plain, link))
                     self.assertTrue(all(0 < len(line) <= 32 for line in lines), lines)
-                    self.assertNotIn("your Pi", link.tag)   # the first server may be anything
+                    self.assertNotIn("your gateway", link.tag)   # the first server may be anything
         for path in scene.BYPASS:
             _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
             said = [link.tag for link in links if link.tag]

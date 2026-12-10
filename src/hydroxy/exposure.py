@@ -80,16 +80,16 @@ def matrix(f: Facts) -> list[Row]:
                 Row("WireGuard server", (_contents(f.plain_proxy), ("seen", ""), ("seen", ""))),
                 Row("Websites", (("na", ""), ("na", ""), ("unknown", "server's address")))]
     if f.warp == "on":
-        home = (("hidden", "SSH + WARP"), ("unknown", "Pi DNS unchecked"), ("na", "")) if f.ssh_leg \
+        home = (("hidden", "SSH + WARP"), ("unknown", "Gateway DNS unchecked"), ("na", "")) if f.ssh_leg \
             else (("unknown", ""), ("unknown", ""), ("na", ""))
         return [Row("Home network", home),
-                Row("Internet provider", (("hidden", "inside WARP"), ("unknown", "Pi DNS unchecked"), ("seen", ""))),
+                Row("Internet provider", (("hidden", "inside WARP"), ("unknown", "Gateway DNS unchecked"), ("seen", ""))),
                 Row("Cloudflare (WARP)", (_contents(f.plain_proxy), ("seen", ""), ("seen", ""))),
                 Row("Websites", (("na", ""), ("na", ""), ("unknown", "usually hidden")))]
     if f.warp == "off":
         contents = _contents(f.plain_proxy)
-        # the Pi's own traffic crosses the home network again on its way to the router
-        return [Row("Home network", (contents, ("seen", "after the Pi"), ("na", ""))),
+        # the gateway's own traffic crosses the home network again on its way to the router
+        return [Row("Home network", (contents, ("seen", "after the gateway"), ("na", ""))),
                 Row("Internet provider", (contents, ("seen", ""), ("seen", ""))),
                 Row("Websites", (("na", ""), ("na", ""), ("seen", "")))]
     unsure = ("unknown", "run full check")
@@ -108,7 +108,7 @@ def link_tags(f: Facts) -> dict[str, tuple[str, str]]:
         else ("▲ SKIPS YOUR ROUTE\nprovider can see which sites", "seen"))
     if f.direct:
         return {"direct": direct}
-    first = ("✓ ENCRYPTED WITH SSH\nthis PC to your SSH server", "hidden") if f.ssh_leg else (
+    first = ("✓ SSH PROXY LINK\nencrypted, proxy apps only", "hidden") if f.ssh_leg else (
         "? ENCRYPTION NOT PROVEN\non the way to the first stop", "unknown")
     if f.wireguard_leg and f.route_ok:
         first = ("✓ ENCRYPTED WITH WIREGUARD\nfrom this PC to your server", "hidden")
@@ -146,10 +146,10 @@ def findings(f: Facts) -> list[Finding]:
         out.append(Finding("seen", "Weak or unsteady link", f.unstable))
     if f.mullvad and f.mullvad_blocks_lan and not f.direct:
         out.append(Finding("readable", "The VPN is blocking your local network",
-                           "The tunnel to the Pi cannot work. Allow local network sharing on the VPN tab."))
+                           "The tunnel to the gateway cannot work. Allow local network sharing on the VPN tab."))
     if f.mullvad and not f.direct:
-        out.append(Finding("unknown", "The VPN does not cover traffic through the Pi",
-                           "It protects this PC's own internet traffic. The Pi's traffic leaves from the Pi."))
+        out.append(Finding("unknown", "The VPN does not cover traffic through the gateway",
+                           "It protects this PC's own internet traffic. The gateway's traffic leaves from the gateway."))
     if f.direct and not f.mullvad:
         out.append(Finding("seen", "No proxy in use", "Your provider sees which sites you visit. Sites see your home IP."))
     elif f.warp == "off":

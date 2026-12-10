@@ -32,7 +32,7 @@ class TargetTests(unittest.TestCase):
         hoptest.pi_run("pi@192.168.1.10", ["ping", "-c", "4", "x; reboot"], run)
         self.assertEqual(seen["args"][0], SSH)
         self.assertIn("BatchMode=yes", seen["args"])
-        self.assertEqual(seen["args"][-1], "ping -c 4 'x; reboot'")      # one argument, quoted for the Pi
+        self.assertEqual(seen["args"][-1], "ping -c 4 'x; reboot'")      # one argument, quoted for the gateway
         self.assertNotIn("shell", seen)
 
     def test_an_invalid_target_is_never_sent_anywhere(self):
@@ -110,7 +110,7 @@ class PiTests(unittest.TestCase):
     def test_an_unreachable_pi_is_a_failure_with_the_reason(self):
         result = hoptest.pi_warp(self.LOGIN, done(255, "pi@192.168.1.10: Permission denied (publickey)."))
         self.assertEqual(result.status, "fail")
-        self.assertIn("could not reach the Pi", result.detail)
+        self.assertIn("could not reach the gateway", result.detail)
 
     def test_ping_trace_gateway_and_dns_from_the_pi(self):
         ping = "4 packets transmitted, 4 received, 0% packet loss\nrtt min/avg/max/mdev = 0.9/1.2/2.0/0.3 ms\n"
@@ -207,7 +207,7 @@ class MapReflectsTests(unittest.TestCase):
 
     def test_a_step_that_is_merely_broken_is_not_called_a_leak(self):
         broken = [Result("This PC", "DNS example.com", "fail", "no answer"), Result("This PC", "Ping 1.2.3.4", "fail", "no reply"),
-                  Result("This PC", "TCP 1.2.3.4:22", "fail", "refused"), Result("The Pi", "Pi DNS", "fail", "x")]
+                  Result("This PC", "TCP 1.2.3.4:22", "fail", "refused"), Result("The gateway", "Gateway DNS", "fail", "x")]
         self.assertEqual(hoptest.leak_facts(broken), ())
 
     @unittest.skipUnless(sys.platform == "win32", "reads Windows ping output")

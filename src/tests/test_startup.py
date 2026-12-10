@@ -65,7 +65,7 @@ class WindowBase(unittest.TestCase):
         tun = mock.patch("hydroxy.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
         tun.start()
         self.addCleanup(tun.stop)
-        # ...nor on whether the Pi tunnel is up here
+        # ...nor on whether the WireGuard tunnel is up here
         self.pi_state = {"state": "off"}
         pi = mock.patch("hydroxy.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
         pi.start()

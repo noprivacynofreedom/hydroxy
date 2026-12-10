@@ -1,13 +1,13 @@
-"""Chain mode: switch the Pi > Oracle > Mullvad chain between two layouts.
+"""Chain mode: switch the gateway > relay > Mullvad chain between two layouts.
 
-Separate: the PC's traffic goes Pi > Shadowsocks > Oracle. Oracle decrypts it (it can see the sites), then sends it
+Separate: the PC's traffic goes gateway > Shadowsocks > relay. Relay decrypts it (it can see the sites), then sends it
 into its own Mullvad WireGuard tunnel. Two tunnels, one after the other.
 
-Nested: the Pi runs its own Mullvad WireGuard tunnel (mv0) and sends those packets inside the Shadowsocks link to
-Oracle. Oracle only forwards Mullvad ciphertext to one Mullvad server and drops everything else, so it cannot see the
+Nested: the gateway runs its own Mullvad WireGuard tunnel (mv0) and sends those packets inside the Shadowsocks link to
+relay. Relay only forwards Mullvad ciphertext to one Mullvad server and drops everything else, so it cannot see the
 sites. The PC's DNS is forced to Mullvad's DNS inside mv0. If mv0 or the relay stops, the PC's traffic is blocked.
 
-The work runs on the Pi and the relay over SSH, in a console window where you type the sudo passwords, like Route exit.
+The work runs on the gateway and the relay over SSH, in a console window where you type the sudo passwords, like Route exit.
 The scripts below are the only source; they are sent base64-encoded, so no value can carry another command.
 """
 from __future__ import annotations
@@ -27,16 +27,16 @@ from pathlib import Path
 from . import exitpick
 
 MODES = ("separate", "nested")
-PI_KEY_FILE = "doxy-mv.conf"          # name of the uploaded Mullvad file in the Pi user's home (shredded on install)
+PI_KEY_FILE = "doxy-mv.conf"          # name of the uploaded Mullvad file in the gateway user's home (shredded on install)
 
 PI_SCRIPT = r'''#!/bin/bash
-# Hydroxy chain mode on the Pi. Runs as root.
-#   install <mullvad.conf>  store the Pi's own Mullvad WireGuard key as mv0 (does not switch; the file is shredded)
-#   endpoint                print "IP PORT" of the Pi's Mullvad server (also in /etc/doxy-mv-endpoint, no sudo needed)
-#   nested                  PC traffic: wg0 > mv0 (Mullvad WireGuard on the Pi) > ss0 (Shadowsocks to the relay) > Mullvad
+# Hydroxy chain mode on the gateway. Runs as root.
+#   install <mullvad.conf>  store the gateway's own Mullvad WireGuard key as mv0 (does not switch; the file is shredded)
+#   endpoint                print "IP PORT" of the gateway's Mullvad server (also in /etc/doxy-mv-endpoint, no sudo needed)
+#   nested                  PC traffic: wg0 > mv0 (Mullvad WireGuard on the gateway) > ss0 (Shadowsocks to the relay) > Mullvad
 #   separate                PC traffic: wg0 > ss0 > relay, which decrypts and sends it into its own Mullvad tunnel
-#   status | check          show the mode / run the Pi-side leak checks
-# Only the PC's tunnel traffic (wg0) and mv0's own packets are touched. SSH and the Pi's own traffic are not.
+#   status | check          show the mode / run the gateway-side leak checks
+# Only the PC's tunnel traffic (wg0) and mv0's own packets are touched. SSH and the gateway's own traffic are not.
 set -eu
 trap '' HUP
 R=${HYDROXY_ROOT:-}
@@ -131,7 +131,7 @@ endpoint)
   endpoint
   ;;
 nested)
-  [ -f "$MV" ] || { echo "The Pi has no Mullvad key yet. Pick the Mullvad file in Hydroxy first."; exit 1; }
+  [ -f "$MV" ] || { echo "The gateway has no Mullvad key yet. Pick the Mullvad file in Hydroxy first."; exit 1; }
   [ -f "$NFT" ] || { echo "Run setup-wireguard.sh and setup-ss-exit.sh first."; exit 1; }
   ip link show ss0 >/dev/null 2>&1 || { echo "The relay tunnel ss0 is down. Nothing changed."; exit 1; }
   [ "$(mode)" = nested ] || cp -p "$NFT" "$SAVED"
@@ -143,7 +143,7 @@ nested)
   echo nested > "$MODE_FILE"
   systemctl enable wg-quick@mv0 >/dev/null 2>&1
   systemctl restart wg-quick@mv0
-  echo "Pi: nested mode on."
+  echo "Gateway: nested mode on."
   ;;
 separate)
   systemctl disable --now wg-quick@mv0 >/dev/null 2>&1 || true
@@ -153,15 +153,15 @@ separate)
     cp -p "$SAVED" "$NFT"; nft -f "$NFT"
   fi
   echo separate > "$MODE_FILE"
-  echo "Pi: separate mode on."
+  echo "Gateway: separate mode on."
   ;;
 status)
   echo "mode: $(mode)"
-  if [ -f "$MV" ]; then echo "Pi Mullvad server: $(endpoint)"; else echo "Pi Mullvad key: not stored"; fi
+  if [ -f "$MV" ]; then echo "Gateway Mullvad server: $(endpoint)"; else echo "Gateway Mullvad key: not stored"; fi
   ;;
 check)
   echo "mode: $(mode)"
-  [ "$(mode)" = nested ] || { echo "Nested mode is off: nothing to check on the Pi."; exit 0; }
+  [ "$(mode)" = nested ] || { echo "Nested mode is off: nothing to check on the gateway."; exit 0; }
   SRC=$(sed -n 's/^Address *= *\([0-9.]*\).*/\1/p' "$MV" | head -n 1)
   fail=0
   # traffic first: a fresh mv0 only shakes hands when something is sent, so checking first gave a false FAIL
@@ -173,8 +173,8 @@ check)
   age=$(( $(date +%s) - ${hs:-0} ))
   if [ "${hs:-0}" -gt 0 ] && [ "$age" -lt 200 ]; then echo "PASS mv0 handshake ${age}s ago"; else echo "FAIL mv0 has no recent handshake"; fail=1; fi
   if echo "$out" | grep -q '"mullvad_exit_ip": *true'; then
-    echo "PASS Pi exit through mv0 is Mullvad: $(echo "$out" | sed -n 's/.*"ip": *"\([^"]*\)".*/\1/p')"
-  else echo "FAIL Pi exit through mv0 is not Mullvad"; fail=1; fi
+    echo "PASS gateway exit through mv0 is Mullvad: $(echo "$out" | sed -n 's/.*"ip": *"\([^"]*\)".*/\1/p')"
+  else echo "FAIL gateway exit through mv0 is not Mullvad"; fail=1; fi
   if ip route get "$(endpoint | cut -d' ' -f1)" mark $MARK | grep -q 'dev ss0'; then echo "PASS Mullvad packets go into the relay (ss0), not the home line"
   else echo "FAIL Mullvad packets do not route into ss0"; fail=1; fi
   if nft list chain inet doxy_wg forward | grep -q 'iifname "wg0" oifname != "mv0" drop'; then echo "PASS kill switch: PC traffic can leave only by mv0"
@@ -191,8 +191,8 @@ esac
 '''
 
 ORACLE_SCRIPT = r'''#!/bin/bash
-# Hydroxy chain mode on the Oracle relay. Runs as root.
-#   nested <ip> <port>   the relay forwards ONLY the Pi's Mullvad WireGuard packets (UDP to ip:port), from Oracle's
+# Hydroxy chain mode on the relay server. Runs as root.
+#   nested <ip> <port>   the relay forwards ONLY the gateway's Mullvad WireGuard packets (UDP to ip:port), from the relay's
 #                        own address. It cannot see sites: it carries Mullvad ciphertext. Everything else is dropped.
 #   separate             back to the setup from mullvad-exit.sh: the relay decrypts and sends traffic into its own
 #                        Mullvad tunnel, with that tunnel's kill switch.
@@ -254,7 +254,7 @@ PY
   echo nested > "$MODE_FILE"
   systemctl daemon-reload
   systemctl restart "$(relay)"
-  echo -n "Relay: nested mode on. relay service: "; systemctl is-active "$(relay)"
+  echo -n "Relay: nested mode on. Relay service: "; systemctl is-active "$(relay)"
   ;;
 separate)
   if [ "$(mode)" = nested ] || [ -f "$DROPIN" ]; then
@@ -265,7 +265,7 @@ separate)
     systemctl restart "$(relay)"
   fi
   echo separate > "$MODE_FILE"
-  echo -n "Relay: separate mode on. relay service: "; systemctl is-active "$(relay)"
+  echo -n "Relay: separate mode on. Relay service: "; systemctl is-active "$(relay)"
   ;;
 status)
   echo "mode: $(mode)"
@@ -295,9 +295,9 @@ for step in plan["steps"]:
         r = subprocess.run(argv, capture_output=True, text=True)
         m = re.search(r"^(\d{1,3}(?:\.\d{1,3}){3}) (\d{1,5})\s*$", r.stdout, re.M)
         if not m:
-            print("Could not read the Pi's Mullvad server: " + (r.stdout + r.stderr).strip()[:200]); ok = False; break
+            print("Could not read the gateway's Mullvad server: " + (r.stdout + r.stderr).strip()[:200]); ok = False; break
         endpoint = m.group(1) + " " + m.group(2)
-        print("Pi's Mullvad server: " + endpoint)
+        print("Gateway's Mullvad server: " + endpoint)
         continue
     if step.get("capture_secret"):
         # relay client keys: checked by a strict pattern, kept in memory only, never printed
@@ -376,31 +376,31 @@ def relay_ip(login: str) -> str | None:
 
 def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh", scp: str = "scp",
          link: str | None = None, sni: str = "", new_relay: bool = False) -> dict:
-    """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the Pi first.
-    new_relay first moves the Pi's link to this relay (HOP 2 switch); with link set, the link type is changed next."""
+    """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the gateway first.
+    new_relay first moves the gateway's link to this relay (HOP 2 switch); with link set, the link type is changed next."""
     from . import linktype
     if mode not in MODES:
         raise ValueError("Pick Separate or Nested.")
-    pi, relay = check_login(pi, "Pi"), check_login(relay, "relay")
+    pi, relay = check_login(pi, "Gateway"), check_login(relay, "relay")
     steps = linktype.relay_plan(pi, relay, ssh) if new_relay else []
     steps += linktype.plan(link, pi, relay, sni, ssh) if link else []
     if mode == "nested":
         if key_file:
             if not Path(key_file).is_file():
                 raise ValueError("The Mullvad file was not found.")
-            steps += [{"title": "Copy the Pi's Mullvad file to the Pi", "argv": [scp, key_file, f"{pi}:{PI_KEY_FILE}"]},
-                      {"title": "Store the Pi's Mullvad key (sudo on the Pi)",
+            steps += [{"title": "Copy the gateway's Mullvad file to the gateway", "argv": [scp, key_file, f"{pi}:{PI_KEY_FILE}"]},
+                      {"title": "Store the gateway's Mullvad key (sudo on the gateway)",
                        "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "install", PI_KEY_FILE)]}]
         steps += [
-            {"title": "Read the Pi's Mullvad server", "capture": True, "argv": [ssh, pi, "cat /etc/doxy-mv-endpoint"]},
+            {"title": "Read the gateway's Mullvad server", "capture": True, "argv": [ssh, pi, "cat /etc/doxy-mv-endpoint"]},
             {"title": "Relay: forward only Mullvad packets (sudo on the relay)",
              "argv": [ssh, "-t", relay, "{RELAY_NESTED}"]},
-            {"title": "Pi: start Mullvad inside the relay link (sudo on the Pi)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "nested")]},
-            {"title": "Pi leak checks (sudo on the Pi)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "check")], "stop_on_fail": False},
+            {"title": "Gateway: start Mullvad inside the relay link (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "nested")]},
+            {"title": "Gateway leak checks (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "check")], "stop_on_fail": False},
         ]
     else:
         steps += [
-            {"title": "Pi: stop its Mullvad tunnel (sudo on the Pi)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "separate")]},
+            {"title": "Gateway: stop its Mullvad tunnel (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "separate")]},
             {"title": "Relay: back to its own Mullvad tunnel (sudo on the relay)",
              "argv": [ssh, "-t", relay, remote(ORACLE_SCRIPT, "separate")]},
         ]
@@ -465,25 +465,25 @@ def save_settings(cfg, data: dict) -> None:
 # Who can see what, per mode. Each hop: (name, what it sees, "ok" = sees no sites | "warn" = sees sites or your IP).
 CHAIN = {
     "separate": [
-        ("This PC > Pi", "WireGuard on your LAN: encrypted. Only if the Pi tunnel is on; other Hydroxy routes may not be.", "ok"),
-        ("Pi", "your home IP, timing, size. Shadowsocks is added here.", "ok"),
-        ("Oracle", "SEES YOUR SITES: it opens the Shadowsocks layer before its own Mullvad tunnel. Also your home IP.", "warn"),
-        ("Mullvad exit", "sites and content, but only Oracle's address, not yours.", "warn"),
+        ("This PC > gateway", "WireGuard on your LAN: encrypted. Only if the WireGuard tunnel is on; other Hydroxy routes may not be.", "ok"),
+        ("Gateway", "your home IP, timing, size. Shadowsocks is added here.", "ok"),
+        ("Relay", "SEES YOUR SITES: it opens the Shadowsocks layer before its own Mullvad tunnel. Also your home IP.", "warn"),
+        ("Mullvad exit", "sites and content, but only the relay's address, not yours.", "warn"),
     ],
     "nested": [
-        ("This PC > Pi", "WireGuard on your LAN: encrypted. Only if the Pi tunnel is on; other Hydroxy routes may not be.", "ok"),
-        ("Pi", "your home IP, timing, size, and that you use Mullvad. Not your sites.", "ok"),
-        ("Oracle", "your home IP, timing, size, which Mullvad server. Not your sites: Mullvad ciphertext only.", "ok"),
-        ("Mullvad exit", "sites and content, but only Oracle's address, not yours.", "warn"),
+        ("This PC > gateway", "WireGuard on your LAN: encrypted. Only if the WireGuard tunnel is on; other Hydroxy routes may not be.", "ok"),
+        ("Gateway", "your home IP, timing, size, and that you use Mullvad. Not your sites.", "ok"),
+        ("Relay", "your home IP, timing, size, which Mullvad server. Not your sites: Mullvad ciphertext only.", "ok"),
+        ("Mullvad exit", "sites and content, but only the relay's address, not yours.", "warn"),
     ],
 }
 WARNINGS = {
-    "separate": ["If Oracle is hacked or logs, your browsing is exposed. Pick Nested to close this.",
-                 "Oracle's DNS settings decide where your lookups go."],
-    "nested": ["Nested has a kill switch: if Mullvad on the Pi or the relay drops, you have no internet (no leak).",
-               "Routes in Hydroxy that go to Oracle directly (not through the Pi tunnel) stop working in this mode."],
+    "separate": ["If relay is hacked or logs, your browsing is exposed. Pick Nested to close this.",
+                 "Relay's DNS settings decide where your lookups go."],
+    "nested": ["Nested has a kill switch: if Mullvad on the gateway or the relay drops, you have no internet (no leak).",
+               "Routes in Hydroxy that go to the relay directly (not through the WireGuard tunnel) stop working in this mode."],
 }
-COMMON = ["If the Pi tunnel is off, this chain does not protect this PC at all: check the switch.",
+COMMON = ["If the WireGuard tunnel is off, this chain does not protect this PC at all: check the switch.",
           "HTTPS still hides page content from every hop except the site. Plain HTTP is readable at the exit."]
 
 
@@ -496,7 +496,7 @@ def chain_text(mode: str, link: str = "ss") -> list[tuple[str, str]]:
 
 def exit_label(cfg) -> str:
     """The Route exit button text: where the chain comes out, by the last mode set from this PC."""
-    where = "Mullvad via the Pi (nested)" if load_settings(cfg).get("mode") == "nested" else "Mullvad via Oracle"
+    where = "Mullvad via the gateway (nested)" if load_settings(cfg).get("mode") == "nested" else "Mullvad via the relay"
     return f"ROUTE EXIT : {where}"
 
 
@@ -537,27 +537,27 @@ def open_window(app) -> None:
     window.title("Chain mode")
     window.configure(bg=BG, padx=16, pady=14)
     window.transient(app)
-    label(window, "How the Pi > Oracle > Mullvad chain is built", FG, BOLD, bg=BG).pack(anchor="w")
+    label(window, "How the gateway > relay > Mullvad chain is built", FG, BOLD, bg=BG).pack(anchor="w")
     label(window, f"Last set from this PC: {saved.get('mode', 'separate (not set from Hydroxy yet)')}", MUTED, SMALL,
           bg=BG).pack(anchor="w", pady=(2, 8))
 
     picked = tk.StringVar(window, value=saved.get("mode", "separate"))
     texts = {
-        "separate": "Separate tunnels: Oracle opens the Shadowsocks layer and can see the sites,\n"
+        "separate": "Separate tunnels: relay opens the Shadowsocks layer and can see the sites,\n"
                     "then sends them into its own Mullvad tunnel.",
-        "nested": "Nested: the Pi runs Mullvad itself, inside the link to Oracle. Oracle only carries\n"
+        "nested": "Nested: the gateway runs Mullvad itself, inside the link to the relay. Relay only carries\n"
                   "Mullvad ciphertext and cannot see the sites. DNS goes to Mullvad. Needs its own Mullvad key.",
     }
     for value in MODES:
         tk.Radiobutton(window, text=texts[value], value=value, variable=picked, bg=BG, fg=FG, justify="left",
                        selectcolor=HOVER, activebackground=BG, activeforeground=ACCENT, anchor="w").pack(fill="x", pady=2)
 
-    label(window, "Link from the Pi to Oracle", FG, BOLD, bg=BG).pack(anchor="w", pady=(8, 0))
+    label(window, "Link from the gateway to the relay", FG, BOLD, bg=BG).pack(anchor="w", pady=(8, 0))
     link = tk.StringVar(window, value=saved.get("link", "ss"))
     link_texts = {
         "ss": "Shadowsocks-2022 (default): fast, light, encrypted. Looks like random bytes to your ISP.",
         "vless": "VLESS + Reality (Xray): encrypted, and looks like a normal HTTPS visit to a big site.\n"
-                 "Same port and kill switches. Xray is installed on the relay and the Pi (free, checksum checked).",
+                 "Same port and kill switches. Xray is installed on the relay and the gateway (free, checksum checked).",
     }
     for value in linktype.LINKS:
         tk.Radiobutton(window, text=link_texts[value], value=value, variable=link, bg=BG, fg=FG, justify="left",
@@ -578,7 +578,7 @@ def open_window(app) -> None:
     draw()
 
     fields = {}
-    for key, title, value in (("pi", "HOP 1  Pi (SSH user@ip)", pi_default), ("relay", "HOP 2  Relay VPS (SSH user@ip)", relay_default),
+    for key, title, value in (("pi", "HOP 1  gateway (SSH user@ip)", pi_default), ("relay", "HOP 2  Relay VPS (SSH user@ip)", relay_default),
                               ("sni", "VLESS disguise site", saved.get("sni", "www.microsoft.com"))):
         row = tk.Frame(window, bg=BG)
         row.pack(fill="x", pady=(6, 0))
@@ -604,7 +604,7 @@ def open_window(app) -> None:
                             box.set(best)
                             note.configure(text=f"fastest: {times[best]:.0f} ms ({sum(t is not None for t in times.values())}/{len(times)} up)")
                         else:
-                            note.configure(text="none answered: turn the Pi tunnel off (relays take SSH from home only)")
+                            note.configure(text="none answered: turn the WireGuard tunnel off (relays take SSH from home only)")
                     window.after(0, show)
                 threading.Thread(target=work, daemon=True).start()
             button(row, "Auto pick", auto_pick).pack(side="left")
@@ -613,11 +613,11 @@ def open_window(app) -> None:
     key_file = tk.StringVar(window, value="")
     row = tk.Frame(window, bg=BG)
     row.pack(fill="x", pady=(6, 0))
-    label(row, "HOP 3  Pi Mullvad .conf", FG, SMALL, bg=BG, width=30).pack(side="left")
+    label(row, "HOP 3  gateway Mullvad .conf", FG, SMALL, bg=BG, width=30).pack(side="left")
     shown = label(row, "sets your exit server (a second Mullvad device, not the relay's)", MUTED, SMALL, bg=BG)
 
     def browse():
-        chosen = filedialog.askopenfilename(title="Mullvad WireGuard file for the Pi", parent=window,
+        chosen = filedialog.askopenfilename(title="Mullvad WireGuard file for the gateway", parent=window,
                                             filetypes=[("WireGuard", "*.conf"), ("All", "*.*")])
         if chosen:
             key_file.set(chosen)
@@ -625,8 +625,8 @@ def open_window(app) -> None:
     button(row, "Choose", browse).pack(side="left", padx=10)
     shown.pack(side="left")
 
-    label(window, "Turn the Pi tunnel off first if your relay only accepts SSH from your home address.\n"
-                  "A window opens for the sudo passwords. Your SSH logins to the Pi and the relay are not changed.",
+    label(window, "Turn the WireGuard tunnel off first if your relay only accepts SSH from your home address.\n"
+                  "A window opens for the sudo passwords. Your SSH logins to the gateway and the relay are not changed.",
           WARN, SMALL, bg=BG).pack(anchor="w", pady=(10, 0))
     message = label(window, "", WARN, SMALL, bg=BG)
     message.pack(anchor="w", pady=(4, 0))

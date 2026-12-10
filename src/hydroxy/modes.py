@@ -19,6 +19,18 @@ PRIMARY_ABOUT = {
              "the normal way. Apps that ignore the proxy use your normal connection.",
     "off": "Off: nothing is routed. This computer connects normally.",
 }
+NIC_ABOUT = ("NIC: a WireGuard network adapter. ON = every connection on this computer is encrypted with WireGuard "
+             "to your gateway and goes on down your chain. If the gateway stops answering, traffic is blocked, "
+             "not leaked.")
+NIC_TIP = ("NIC (network interface) = a virtual network adapter, the WireGuard tunnel itself.\n"
+           "While it is ON it captures every connection on this computer: every app, VMs on NAT, DNS and IPv6, "
+           "inbound and outbound. Each packet is encrypted with WireGuard and sent to your gateway; the gateway "
+           "sends it on down your chain (relay, VPN exit). Nothing goes around it: a kill switch blocks anything "
+           "that is not in the tunnel, and bridged VMs are cut off while it is on.\n"
+           "A tunnel cannot stop an app sending data inside it (telemetry still goes, just through your chain).")
+APP_TUN_TIP = ("TUN (proxy route): Hydroxy's TUN service. Its virtual adapter captures every program and hands it to "
+               "Hydroxy's core, which sends it over the route chosen in the TUN settings (SOCKS5, HTTP or SSH proxy "
+               "links). It does not use WireGuard by itself. Use NIC for the WireGuard tunnel.")
 ADVANCED_ON = "An advanced mode is on (see Advanced modes)."
 ADVANCED_ABOUT = ("VPN only: the VPN app alone. Stacked: Split plus the VPN app. TUN (proxy route): every program "
                   "into Hydroxy's core and its route. WireGuard tunnel: the same as Everywhere.")

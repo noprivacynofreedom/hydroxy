@@ -28,7 +28,7 @@ def lessons(nodes, links, vpn_on: bool, limit: int = 4) -> list[Lesson]:
     for k in lit:
         if k.b == "net" and k.a == "warp":
             add(k.a, k.b, "Cloudflare sees which sites you visit, and anything that is not HTTPS, in the clear.",
-                "Route the Pi on through the VPN (Pi > VPN) so the end of the chain is the VPN, not Cloudflare.")
+                "Route the gateway on through the VPN (gateway > VPN) so the end of the chain is the VPN, not Cloudflare.")
         elif k.b == "net" and k.a == "core":
             add(k.a, k.b, "Your internet provider and every site see this traffic and where it comes from.",
                 "Put it on a route (your server or the VPN), or take the program off the direct list.")
@@ -45,8 +45,8 @@ def lessons(nodes, links, vpn_on: bool, limit: int = 4) -> list[Lesson]:
             add(k.a, k.b, "Plain web (HTTP) traffic can be read by every machine it passes through.",
                 "Use HTTPS only: turn on HTTPS-only mode in your browser.")
     if ("pi", "warp") in pairs and not vpn_on:
-        found.append(Lesson("This PC → Cloudflare WARP", "Cloudflare sees the Pi's home address going in, and a WARP device ID.",
-                            "Run the Pi's own connection through a VPN too, so Cloudflare never sees your home address."))
+        found.append(Lesson("This PC → Cloudflare WARP", "Cloudflare sees the gateway's home address going in, and a WARP device ID.",
+                            "Run the gateway's own connection through a VPN too, so Cloudflare never sees your home address."))
     if lit and not vpn_on:
         found.append(Lesson("Your browser", "Without a VPN, WebRTC, DNS and IPv6 can show your real address to a site, "
                             "even through a proxy. Time zone, fonts and screen size can name you too.",

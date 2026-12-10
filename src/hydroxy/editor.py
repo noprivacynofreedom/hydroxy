@@ -169,10 +169,10 @@ def _vpn_card(app) -> None:
         warp = (app.live.ip or {}).get("warp", "")
         state = {"on": "on at the last IP check", "plus": "on at the last IP check", "off": "OFF at the last IP check"}.get(
             warp, "not checked: press Run full check on Home")
-        _row(card, "Cloudflare WARP (runs on the Pi)", state)
+        _row(card, "Cloudflare WARP (runs on the gateway)", state)
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(2, 0))
-        button(row, "How to check WARP on the Pi", lambda: app.do_action("guide_pi_warp")).pack(side="left")
+        button(row, "How to check WARP on the gateway", lambda: app.do_action("guide_pi_warp")).pack(side="left")
     _row(card, "TUN mode (whole-PC capture)", "not available: needs administrator rights or a service")
     label(card, "The VPN on this PC has its own tab.", MUTED, SMALL).pack(anchor="w", pady=(6, 0))
 
@@ -192,7 +192,7 @@ def _routing_view(app) -> None:
     if not path.is_file():
         card = app._card()
         label(card, "No setup yet", FG, BOLD).pack(anchor="w")
-        what = ("Creates PI-DIRECT and PI-WARP from your SSH tunnel ports, plus your direct rules."
+        what = ("Creates PI-DIRECT and PI-WARP from your SSH proxy link ports, plus your direct rules."
                 if app.cfg.has_gateway else "Creates an empty setup. Then add your own servers or import a WireGuard file.")
         label(card, f"{what} After that, everything is edited here.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 8))
         button(card, "Create my setup", lambda: _commit(app, lambda: routing.first_setup(app.cfg)),

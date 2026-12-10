@@ -69,7 +69,7 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(mon.mode, "nested")
         self.assertEqual(mon.hops["pc"].up[-1], 2000)       # wg0 rx = from this PC
         self.assertEqual(mon.hops["pc"].down[-1], 10000)
-        self.assertEqual(mon.hops["oracle"].up[-1], 2000)   # ss0 tx = toward Oracle
+        self.assertEqual(mon.hops["oracle"].up[-1], 2000)   # ss0 tx = toward relay
         self.assertEqual(mon.hops["oracle"].status, "up")
         self.assertEqual(mon.hops["mullvad"].status, "up")
         self.assertEqual(mon.hops["mullvad"].latency_ms, 41.5)

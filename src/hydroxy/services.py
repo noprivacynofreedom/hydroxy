@@ -2,7 +2,7 @@
 
 Two kinds of checks:
 - local: reads this PC only (ports, services, processes, registry). No packets leave the PC.
-- network: sends requests through your own routes (SSH tunnel, WARP, Clash) to a
+- network: sends requests through your own routes (SSH proxy link, WARP, Clash) to a
   Cloudflare trace page. Runs only when you press "Network tests".
 
 Probes are injected through NetFns so tests run without any traffic.
@@ -57,7 +57,7 @@ def local_checks(cfg: Config, facts) -> list[CheckResult]:
     ]
     if cfg.has_gateway:
         results.append(CheckResult(
-            id="warp_route", title="Pi Cloudflare WARP route", ok=None,
+            id="warp_route", title="Gateway Cloudflare WARP route", ok=None,
             detail="Not checked. Press Network tests to check it.",
         ))
     return results

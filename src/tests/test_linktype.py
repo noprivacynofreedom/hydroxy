@@ -22,7 +22,7 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(titles[0].startswith("Relay: install"))
         self.assertEqual(steps[2]["capture_secret"], "vless")
         self.assertEqual(steps[3]["stdin_secret"], "vless")
-        self.assertTrue(titles[-1].startswith("Pi:"))
+        self.assertTrue(titles[-1].startswith("Gateway:"))
         # the keys never go on a command line
         self.assertNotIn("HYDROXYVLESS", " ".join(" ".join(s["argv"]) for s in steps))
 
@@ -38,7 +38,7 @@ class PlanTests(unittest.TestCase):
     def test_chain_plan_changes_the_link_first(self):
         p = chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None, link="vless")
         self.assertTrue(p["steps"][0]["title"].startswith("Relay: install"))
-        self.assertIn("Pi: start Mullvad", " ".join(s["title"] for s in p["steps"]))
+        self.assertIn("Gateway: start Mullvad", " ".join(s["title"] for s in p["steps"]))
         plain = chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None)
         self.assertFalse(any(s.get("capture_secret") for s in plain["steps"]))
 
@@ -53,7 +53,7 @@ class PlanTests(unittest.TestCase):
         titles = [s["title"] for s in p["steps"]]
         self.assertTrue(titles[0].startswith("New relay"))
         self.assertEqual(p["steps"][1]["capture_secret"], "ss")
-        self.assertTrue(titles[3].startswith("Pi: point the link"))
+        self.assertTrue(titles[3].startswith("Gateway: point the link"))
         self.assertTrue(titles[4].startswith("Relay: install"))
         self.assertNotIn("HYDROXYSS", " ".join(" ".join(s["argv"]) for s in p["steps"]))
         with self.assertRaises(ValueError):

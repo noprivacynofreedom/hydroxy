@@ -1,8 +1,8 @@
-"""Proof for the Oracle relay step: what the exit IP seen through the relay must show.
+"""Proof for the relay server step: what the exit IP seen through the relay must show.
 
 Pure rules, no network. The caller measures the exit IP through the relay (when the relay hop is on) and passes it in.
 Nothing here claims more than the measurement shows: it can prove the relay is not in the path or that the exit is
-not Oracle's own address, but it cannot prove the address belongs to Mullvad. That needs a Mullvad lookup, which
+not the relay's own address, but it cannot prove the address belongs to Mullvad. That needs a Mullvad lookup, which
 this module does not make.
 """
 from __future__ import annotations
@@ -28,19 +28,19 @@ def relay_facts(cfg) -> tuple[bool, str, bool]:
 
 
 def oracle_step(exit_ip: str | None, oracle_ip: str, home_ip: str | None, relay_on: bool) -> Hop:
-    """One row for the Hop test: Oracle relay -> exit. status is up, down or unknown."""
-    title = "Oracle relay → exit"
+    """One row for the Hop test: relay server -> exit. status is up, down or unknown."""
+    title = "Relay relay → exit"
     if not relay_on:
         return Hop("oracle_exit", title, "unknown", None,
-                   "Not tested: the Oracle relay hop is off or not named in your settings.")
+                   "Not tested: the relay server hop is off or not named in your settings.")
     if not exit_ip:
         return Hop("oracle_exit", title, "unknown", None,
-                   "Not tested: no exit address has been measured through the Oracle relay yet.")
+                   "Not tested: no exit address has been measured through the relay server yet.")
     if exit_ip == oracle_ip:
         return Hop("oracle_exit", title, "down", exit_ip,
-                   "The exit is Oracle's own address, so the Mullvad leg is not being used.")
+                   "The exit is the relay's own address, so the Mullvad leg is not being used.")
     if home_ip and exit_ip == home_ip:
         return Hop("oracle_exit", title, "down", exit_ip,
                    "The exit is your home address, so the relay is not in the path.")
     return Hop("oracle_exit", title, "up", exit_ip,
-               "The exit is neither Oracle's nor your home address. Mullvad itself is not checked by this test.")
+               "The exit is neither the relay's nor your home address. Mullvad itself is not checked by this test.")

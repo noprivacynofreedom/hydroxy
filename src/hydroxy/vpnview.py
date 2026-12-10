@@ -15,7 +15,7 @@ ANY_CITY = "Any city"
 SWITCH_ROWS = [
     ("lockdown", "Kill switch (lockdown mode)", "Blocks all internet whenever the VPN is disconnected.", ("on", "off")),
     ("autoconnect", "Connect automatically", "The VPN connects when it starts.", ("on", "off")),
-    ("lan", "Local network sharing", "Must be allowed, or the tunnel to your Pi stops working.", ("allow", "block")),
+    ("lan", "Local network sharing", "Must be allowed, or the tunnel to your gateway stops working.", ("allow", "block")),
     ("quantum", "Quantum-resistant keys", "Stronger key exchange for the VPN tunnel.", ("on", "off")),
     ("daita", "DAITA", "Adds cover traffic against traffic-pattern analysis. Costs some speed.", ("on", "off")),
 ]

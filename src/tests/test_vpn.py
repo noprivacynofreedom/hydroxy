@@ -151,7 +151,7 @@ class VpnExposureTests(unittest.TestCase):
         rows = {r.observer: r.cells for r in exposure.matrix(direct)}
         self.assertEqual(rows["Internet provider"][1][0], "unknown")
         via_pi = exposure.Facts(running=True, direct=False, ssh_leg=True, warp="on", mullvad=True)
-        self.assertIn("The VPN does not cover traffic through the Pi", [f.title for f in exposure.findings(via_pi)])
+        self.assertIn("The VPN does not cover traffic through the gateway", [f.title for f in exposure.findings(via_pi)])
 
 
 if __name__ == "__main__":

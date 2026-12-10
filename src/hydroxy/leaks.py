@@ -43,8 +43,8 @@ def dns_test(resolvers: list[str], allowed: list[str]) -> LeakResult:
     bad = [r for r in resolvers if r not in allowed_set]
     if bad:
         return LeakResult("dns", title, "fail",
-                          f"{OS} asks {', '.join(bad)} for names, which is not your Pi or router, so lookups may bypass your route.")
-    return LeakResult("dns", title, "pass", "Name lookups go only to your Pi or router.")
+                          f"{OS} asks {', '.join(bad)} for names, which is not your gateway or router, so lookups may bypass your route.")
+    return LeakResult("dns", title, "pass", "Name lookups go only to your gateway or router.")
 
 
 def ipv6_test(ipv6_reachable: bool | None) -> LeakResult:

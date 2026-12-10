@@ -44,7 +44,7 @@ class CaptionTests(unittest.TestCase):
     def test_the_caption_says_machine_type_and_udp_truthfully(self):
         icons = layouts.machines(setup(["PI-DIRECT", "Office box", "Web proxy"]),
                                  ["PI-DIRECT", "Office box", "Web proxy"])
-        self.assertEqual(icons, [("pi", "Raspberry Pi\nSOCKS5 · no UDP"),
+        self.assertEqual(icons, [("pi", "gateway\nSOCKS5 · no UDP"),
                                  ("rdp", "Windows (RDP)\nSOCKS5 · no UDP"), ("server", "Server\nHTTP · no UDP")])
         wg = {"name": "W1", "type": "wireguard", "server": "x", "port": 1}
         data = {"servers": [wg, {**wg, "name": "W2"}, SERVERS[4]]}

@@ -134,7 +134,7 @@ class IndividualChecksTests(unittest.TestCase):
     def test_ssh_tunnel_fails_with_explanation_and_action(self):
         r = check_ssh_tunnel(self.cfg, FakeFacts())
         self.assertFalse(r.ok)
-        self.assertIn("SSH tunnel", r.explanation)
+        self.assertIn("SSH proxy link", r.explanation)
         self.assertEqual(r.action, "start_ssh_tunnel")
 
     def test_ssh_tunnel_requires_ssh_owner_not_just_any_process(self):

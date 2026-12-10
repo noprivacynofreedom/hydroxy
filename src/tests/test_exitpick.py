@@ -41,7 +41,7 @@ class PickTests(unittest.TestCase):
 
 @unittest.skipUnless(BASH, "no bash")
 class ScriptTests(unittest.TestCase):
-    """The Oracle script against a fake machine: stand-in nft, systemctl, curl and sleep."""
+    """The relay script against a fake machine: stand-in nft, systemctl, curl and sleep."""
 
     def run_script(self, curl_status: int):
         folder = tempfile.TemporaryDirectory()

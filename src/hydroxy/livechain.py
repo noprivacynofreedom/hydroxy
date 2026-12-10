@@ -1,14 +1,14 @@
-"""Live chain: a real-time view of the Pi > Oracle > Mullvad chain.
+"""Live chain: a real-time view of the gateway > relay > Mullvad chain.
 
 A row of hops you click, an info panel for the clicked hop, an up/down traffic graph and an event log.
 
 Where the numbers come from, and what each one exposes:
-- One SSH stream to the Pi (key login only, on your LAN) reads the byte counters of wg0 (PC link), ss0 (link to
-  Oracle) and mv0 (the Pi's own Mullvad tunnel, nested mode) once a second, and the round trip through mv0 to
+- One SSH stream to the gateway (key login only, on your LAN) reads the byte counters of wg0 (PC link), ss0 (link to
+  relay) and mv0 (the gateway's own Mullvad tunnel, nested mode) once a second, and the round trip through mv0 to
   Mullvad's DNS. Read-only, no sudo. Nothing leaves your LAN.
-- A ping from this PC to the Pi's tunnel address (10.10.0.1). Stays inside the tunnel.
-- The exit check (am.i.mullvad.net) and the DNS leak check run ONLY while the Pi tunnel is on, so they go through the
-  chain and the site sees the Mullvad exit, never your home, the Pi or Oracle. They are skipped otherwise.
+- A ping from this PC to the gateway's tunnel address (10.10.0.1). Stays inside the tunnel.
+- The exit check (am.i.mullvad.net) and the DNS leak check run ONLY while the WireGuard tunnel is on, so they go through the
+  chain and the site sees the Mullvad exit, never your home, the gateway or relay. They are skipped otherwise.
 IP addresses are masked everywhere (panel, log) unless you press Show, which is for this window only.
 """
 from __future__ import annotations
@@ -34,34 +34,34 @@ PING_EVERY_S = 5
 IP_RE = re.compile(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")
 
 HOPS = ("pc", "pi", "oracle", "mullvad", "internet")
-NAMES = {"pc": "This PC", "pi": "Pi", "oracle": "Oracle relay", "mullvad": "Mullvad", "internet": "Internet"}
+NAMES = {"pc": "This PC", "pi": "Gateway", "oracle": "Relay relay", "mullvad": "Mullvad", "internet": "Internet"}
 LINK = {"pc": "wg0", "pi": "wg0", "oracle": "ss0", "mullvad": "mv0"}     # whose counters a hop shows
 ENCRYPTION = {
-    "pc": "WireGuard to the Pi (ChaCha20-Poly1305)",
+    "pc": "WireGuard to the gateway (ChaCha20-Poly1305)",
     "pi": "WireGuard in, Shadowsocks-2022 out (AES-256-GCM)",
     "oracle": {"separate": "opens Shadowsocks, then WireGuard to Mullvad",
                "nested": "Shadowsocks-2022 around Mullvad WireGuard it cannot open"},
-    "mullvad": {"separate": "WireGuard from Oracle", "nested": "WireGuard from the Pi, end to end"},
+    "mullvad": {"separate": "WireGuard from the relay", "nested": "WireGuard from the gateway, end to end"},
     "internet": "whatever the site uses (HTTPS hides content)",
 }
 
 # Entry and exit protection of each hop, and whether the hop can read your traffic (opens it).
 SECURITY = {
     "separate": {
-        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the Pi", "yes: your computer"),
-        "pi": ("WireGuard from this PC", "Shadowsocks-2022 to Oracle", "yes: your own Pi, at home"),
-        "oracle": ("Shadowsocks-2022 from the Pi", "WireGuard to Mullvad",
-                   "YES: HOLE. Oracle unwraps your traffic, then re-wraps it for Mullvad"),
-        "mullvad": ("WireGuard from Oracle", "none: plain internet (site HTTPS only)", "yes: it is the exit"),
+        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the gateway", "yes: your computer"),
+        "pi": ("WireGuard from this PC", "Shadowsocks-2022 to the relay", "yes: your own gateway, at home"),
+        "oracle": ("Shadowsocks-2022 from the gateway", "WireGuard to Mullvad",
+                   "YES: HOLE. Relay unwraps your traffic, then re-wraps it for Mullvad"),
+        "mullvad": ("WireGuard from the relay", "none: plain internet (site HTTPS only)", "yes: it is the exit"),
         "internet": ("from the Mullvad exit", "-", "the site sees what you send it"),
     },
     "nested": {
-        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the Pi", "yes: your computer"),
-        "pi": ("WireGuard from this PC", "Mullvad WireGuard, inside Shadowsocks-2022 to Oracle",
-               "yes: your own Pi re-seals it in Mullvad"),
+        "pc": ("your apps (HTTPS where the site uses it)", "WireGuard to the gateway", "yes: your computer"),
+        "pi": ("WireGuard from this PC", "Mullvad WireGuard, inside Shadowsocks-2022 to the relay",
+               "yes: your own gateway re-seals it in Mullvad"),
         "oracle": ("Shadowsocks-2022 around sealed Mullvad WireGuard", "the same sealed Mullvad WireGuard",
                    "no: it only carries Mullvad ciphertext"),
-        "mullvad": ("WireGuard from the Pi, sealed through Oracle", "none: plain internet (site HTTPS only)",
+        "mullvad": ("WireGuard from the gateway, sealed through the relay", "none: plain internet (site HTTPS only)",
                     "yes: it is the exit"),
         "internet": ("from the Mullvad exit", "-", "the site sees what you send it"),
     },
@@ -71,19 +71,19 @@ SECURITY = {
 def verdict(mon) -> tuple[str, str]:
     """One line on the whole chain: ("ok" | "warn" | "bad", text)."""
     if mon.tunnel != "on":
-        return "bad", f"NOT PROTECTED: the Pi tunnel is {mon.tunnel}, so this PC does not use the chain"
+        return "bad", f"NOT PROTECTED: the WireGuard tunnel is {mon.tunnel}, so this PC does not use the chain"
     if mon.mode == "separate":
-        return "bad", "HOLE AT ORACLE: the tunnel stops there and starts again. Switch Chain mode to Nested"
+        return "bad", "HOLE AT RELAY: the tunnel stops there and starts again. Switch Chain mode to Nested"
     if mon.hops["mullvad"].status == "down" or mon.hops["oracle"].status == "down":
         return "warn", "BLOCKED BY THE KILL SWITCH: a hop is down, nothing leaks, nothing gets through"
     if mon.hops["internet"].status == "down":
         return "bad", "CHECK FAILED: " + (mon.hops["internet"].note or "the exit is not Mullvad")
     if mon.hops["internet"].status == "up" and mon.dns_state.startswith("pass"):
-        return "ok", "SEALED PAST YOUR HOME: opened only on your own Pi and at the Mullvad exit. DNS: Mullvad"
+        return "ok", "SEALED PAST YOUR HOME: opened only on your own gateway and at the Mullvad exit. DNS: Mullvad"
     return "warn", "NESTED, NOT YET PROVEN: waiting for the exit and DNS checks"
 
 
-# Read-only loop on the Pi: counters every second, the Mullvad round trip every 5 s. No sudo, no secrets.
+# Read-only loop on the gateway: counters every second, the Mullvad round trip every 5 s. No sudo, no secrets.
 PI_STREAM = r'''
 up=$(cut -d. -f1 /proc/uptime); echo "UP $up"
 [ -r /etc/doxy-mv-endpoint ] && echo "MVEP $(cat /etc/doxy-mv-endpoint)"
@@ -145,7 +145,7 @@ class Hop:
 
 
 class Monitor:
-    """Collects the live data. Pure enough to test: feed() takes the Pi's lines, the probes are injectable."""
+    """Collects the live data. Pure enough to test: feed() takes the gateway's lines, the probes are injectable."""
 
     def __init__(self, pi_login: str | None, relay_host: str, gateway_host: str, clock=time.time,
                  tunnel_state=None, fetch=None, ping=None):
@@ -154,7 +154,7 @@ class Monitor:
         self.hops["pi"].address = gateway_host
         self.hops["oracle"].address = relay_host
         self.mode = chainmode.MODES[0]
-        self.link = "ss"            # Pi > Oracle link: ss or vless (linktype.py)
+        self.link = "ss"            # gateway > relay link: ss or vless (linktype.py)
         self.events: deque = deque(maxlen=200)
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -187,7 +187,7 @@ class Monitor:
                 self.event(f"{NAMES[key]}: {hop.status} > {status}" + (f" ({note})" if note else ""))
         hop.status, hop.note = status, note
 
-    # ----- the Pi stream -----
+    # ----- the gateway stream -----
     def feed(self, line: str) -> None:
         parts = line.split()
         if not parts:
@@ -203,7 +203,7 @@ class Monitor:
             self.mode = parts[1]
         elif parts[0] == "LINK" and len(parts) == 2 and parts[1] in linktype.LINKS:
             if parts[1] != self.link:
-                self.event(f"Link to Oracle is {linktype.NAMES[parts[1]]}")
+                self.event(f"Link to the relay is {linktype.NAMES[parts[1]]}")
             self.link = parts[1]
         elif parts[0] == "MVRTT" and len(parts) == 2:
             try:
@@ -231,7 +231,7 @@ class Monitor:
         drx, dtx = max(0, r - before[0]) / dt, max(0, t - before[1]) / dt
         if drx > 0:
             self._seen_rx[name] = now
-        # wg0 on the Pi: rx = from this PC (up), tx = to this PC (down). ss0 / mv0: tx = away from you (up).
+        # wg0 on the gateway: rx = from this PC (up), tx = to this PC (down). ss0 / mv0: tx = away from you (up).
         for key in [k for k, v in LINK.items() if v == name]:
             hop = self.hops[key]
             hop.up.append(drx if name == "wg0" else dtx)
@@ -249,26 +249,26 @@ class Monitor:
     def _judge(self, now: float) -> None:
         self._set("pi", "up", "")
         self._set("oracle", *{"up": ("up", ""), "down": ("down", "no packets back from the relay for 35 s"),
-                              "off": ("down", "ss0 is not running on the Pi"), "unknown": ("unknown", "")}
+                              "off": ("down", "ss0 is not running on the gateway"), "unknown": ("unknown", "")}
                   [self._alive("ss0", now)])
         if self.mode == "nested":
             state = self._alive("mv0", now)
-            self._set("mullvad", *{"up": ("up", "Pi's own tunnel"), "down": ("down", "no packets back from Mullvad"),
-                                   "off": ("down", "mv0 is not running on the Pi"), "unknown": ("unknown", "")}[state])
+            self._set("mullvad", *{"up": ("up", "Gateway's own tunnel"), "down": ("down", "no packets back from Mullvad"),
+                                   "off": ("down", "mv0 is not running on the gateway"), "unknown": ("unknown", "")}[state])
 
     def pi_gone(self, why: str) -> None:
         self._set("pi", "down", why)
         for key in ("oracle", "mullvad"):
-            self._set(key, "unknown", "no data from the Pi")
+            self._set(key, "unknown", "no data from the gateway")
 
     # ----- the probes on this PC -----
     def probe_once(self, now: float, last: dict) -> None:
         state = self.tunnel_state()
         if state != self.tunnel:
-            self.event(f"Pi tunnel: {state}")
+            self.event(f"Gateway tunnel: {state}")
         self.tunnel = state
         self._set("pc", "up" if state == "on" else ("off" if state in ("off", "stopped") else "down"),
-                  "" if state == "on" else f"Pi tunnel is {state}: checks through the chain are paused")
+                  "" if state == "on" else f"Gateway tunnel is {state}: checks through the chain are paused")
         if now - last.get("ping", 0) >= PING_EVERY_S:
             last["ping"] = now
             self.hops["pc"].latency_ms = self.ping("10.10.0.1") if state == "on" else None
@@ -300,7 +300,7 @@ class Monitor:
         elif info.get("mullvad_exit_ip"):
             self._set("internet", "up", "exit is Mullvad")
             if self.mode == "separate":
-                self._set("mullvad", "up", "Oracle's tunnel (seen from the exit check)")
+                self._set("mullvad", "up", "Relay's tunnel (seen from the exit check)")
         else:
             self._set("internet", "down", "LEAK: the exit is not Mullvad")
 
@@ -323,7 +323,7 @@ class Monitor:
         if self.pi_login:
             threading.Thread(target=self._stream_loop, daemon=True).start()
         else:
-            self.pi_gone("set gateway_user in config.json for live data from the Pi")
+            self.pi_gone("set gateway_user in config.json for live data from the gateway")
 
     def close(self) -> None:
         self.stop.set()
@@ -348,7 +348,7 @@ class Monitor:
                      "-o", "ServerAliveInterval=5", self.pi_login, "bash -c " + shlex.quote(PI_STREAM)],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                self.event("Pi: live stream started")
+                self.event("Gateway: live stream started")
                 last_line = ""
                 for line in self._proc.stdout:
                     if self.stop.is_set():
@@ -401,7 +401,7 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
         ("Latency", f"{hop.latency_ms:.0f} ms" if hop.latency_ms is not None else "-"),
         ("Up / down", f"{rate(hop.up[-1]) if hop.up else '-'} / {rate(hop.down[-1]) if hop.down else '-'}"),
         ("Uptime", uptime_text(now - hop.since if hop.since else None) if key != "pi" or not mon.pi_boot
-         else uptime_text(now - mon.pi_boot) + " (Pi booted)"),
+         else uptime_text(now - mon.pi_boot) + " (gateway booted)"),
         ("Encryption", enc),
         ("Entry", SECURITY[mon.mode][key][0]),
         ("Exit", SECURITY[mon.mode][key][1]),
@@ -409,12 +409,12 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
         ("Can see", sees),
     ]
     if key == "pc":
-        rows.insert(1, ("Pi tunnel", mon.tunnel))
+        rows.insert(1, ("Gateway tunnel", mon.tunnel))
     if key == "internet":
         rows += [("Exit place", mon.exit_place or "-"), ("DNS", mon.dns_state)]
     if key == "mullvad" and mon.mode == "nested":
         rows[2] = ("Latency", (f"{hop.latency_ms:.0f} ms" if hop.latency_ms is not None else "-")
-                   + " (Pi > Oracle > Mullvad DNS)")
+                   + " (gateway > relay > Mullvad DNS)")
     return [(name, linktype.words(value, mon.link)) for name, value in rows]
 
 
@@ -581,7 +581,7 @@ def build(win, app, events: bool = True):
         if picked.get() == "internet":
             graph.create_text(w / 2, h / 2, font=MONO_S, fill=c["muted"], text="no counters at the exit: see the card")
         elif not hop.up:
-            graph.create_text(w / 2, h / 2, font=MONO_S, fill=c["muted"], text="waiting for the Pi's counters")
+            graph.create_text(w / 2, h / 2, font=MONO_S, fill=c["muted"], text="waiting for the gateway's counters")
 
     shown_events = [0]
 
@@ -598,7 +598,7 @@ def build(win, app, events: bool = True):
             shown_events[0] = len(items)
 
     def refresh(full=False):
-        mode_label.configure(text=f"mode: {mon.mode}   pi tunnel: {mon.tunnel}")
+        mode_label.configure(text=f"mode: {mon.mode}   WireGuard tunnel: {mon.tunnel}")
         level, words = verdict(mon)
         verdict_bar.configure(text=("[OK] " if level == "ok" else "[!] ") + words,
                               fg={"ok": c["ok"], "warn": c["warn"], "bad": c["bad"]}[level])
@@ -617,7 +617,7 @@ def build(win, app, events: bool = True):
             return
 
     show.trace_add("write", lambda *_: refresh(full=True))
-    tk.Label(win, text="Checks through the chain run only while the Pi tunnel is on. Addresses masked unless shown.",
+    tk.Label(win, text="Checks through the chain run only while the WireGuard tunnel is on. Addresses masked unless shown.",
              fg=c["muted"], bg=c["stage"], font=MONO_S).pack(anchor="w", pady=(6, 0))
     tick()
     return mon

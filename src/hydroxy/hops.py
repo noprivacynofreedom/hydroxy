@@ -367,7 +367,7 @@ def route_in_use(live_route: str, data: dict, setup: dict | None) -> str:
 
 def route_choices(data: dict) -> list[tuple[str, str]]:
     """(name, words) for each hop that can be the route in use. The words say what it goes THROUGH, so a route
-    through the Pi to Oracle never reads like the Pi route or the Oracle machine alone."""
+    through the gateway to the relay never reads like the gateway route or the relay machine alone."""
     out = []
     for h in data["hops"]:
         if not h["enabled"]:
