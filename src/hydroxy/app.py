@@ -782,13 +782,18 @@ class App(tk.Tk):
     def _build_chrome(self) -> None:
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x", padx=20, pady=(16, 8))
-        self.heading = _label(top, "Hydroxy", FG, TITLE, bg=BG)
+        self.heading = _label(top, "Hydroxy", FG, ("Segoe UI Semibold", 24), bg=BG)
         self.heading.pack(side="left")
-        # so it is always clear which copy is running
-        _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
+        # the version; a click shows which build is running, and hides it again
+        version = _label(top, f"v{VERSION}", MUTED, SMALL, bg=BG)
+        version.pack(side="left", padx=(10, 0), pady=(10, 0))
+        version.configure(cursor="hand2")
+        version.bind("<Button-1>", lambda _e: version.configure(
+            text=f"v{VERSION}" if "build" in version.cget("text") else f"v{VERSION} · build {BUILD}"))
+        Tip(version, "Click to show or hide the build time.")
 
         self.summary = _label(top, "", MUTED, SMALL, bg=BG)      # beside the name, where the status used to be
-        self.summary.pack(side="left", padx=(16, 0), pady=(6, 0))
+        self.summary.pack(side="left", padx=(16, 0), pady=(10, 0))
 
         self.header_slot = tk.Frame(self, bg=BG)    # under the name: the Overview puts STATUS_CORE here
         self.header_slot.pack(fill="x", padx=20)
