@@ -1968,8 +1968,10 @@ class HomeView:
                 spark = tk.Canvas(row, width=SPARK_W, height=18, bg=CARD, highlightthickness=0)
                 spark.pack(side="right", padx=(8, 0))
                 self.route_sparks[name] = spark
-                ping = button(row, "Ping", lambda n=name: self.ping(n))
-                ping.configure(pady=2)
+                ping = button(row, "☎", lambda n=name: self.ping(n))    # a phone: ping this route
+                ping.configure(pady=0, padx=8, font=("Segoe UI Symbol", 12))
+                from .app import Tip
+                Tip(ping, "Ping this route: the full route to a website and back.")
                 ping.pack(side="right")
                 value = label(row, "", MUTED, SMALL, width=22)
                 value.pack(side="right", padx=8)
