@@ -411,8 +411,8 @@ class HomeView:
         row.pack(fill="x", pady=(8, 0))
         label(row, "Map", FG, BOLD).pack(side="left", padx=(0, 10))
         self.view_btns = {}
-        path = "This PC > Hydroxy > gateway > Cloudflare WARP" if self.app.cfg.has_gateway else "This PC > Hydroxy > your route"
-        label(row, f"{path} > VPN > Internet. What carries traffic is lit; the rest is grey and says disconnected.",
+        path = "This PC > Hydroxy > Gateway > your hops" if self.app.cfg.has_gateway else "This PC > Hydroxy > your route"
+        label(row, f"{path} > VPN exit > Internet. What carries traffic is lit; the rest is grey and says disconnected.",
               MUTED, SMALL).pack(side="left")
         self.preview_note = label(card, "", WARN, SMALL)
         self.preview_note.pack(anchor="w")

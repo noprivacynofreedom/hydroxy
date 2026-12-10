@@ -35,9 +35,11 @@ class PlanTests(unittest.TestCase):
     def test_route_exit_label_follows_the_mode(self):
         class Cfg:
             data_dir = tempfile.mkdtemp()
-        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : Mullvad via the relay")
+        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : not set: your last hop is the exit")
+        chainmode.save_settings(Cfg, {"mode": "separate"})
+        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : VPN exit via the relay")
         chainmode.save_settings(Cfg, {"mode": "nested"})
-        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : Mullvad via the gateway (nested)")
+        self.assertEqual(chainmode.exit_label(Cfg), "ROUTE EXIT : VPN exit via the gateway (nested)")
         shutil.rmtree(Cfg.data_dir)
 
     def test_separate_warns_that_oracle_sees_sites_and_nested_does_not(self):

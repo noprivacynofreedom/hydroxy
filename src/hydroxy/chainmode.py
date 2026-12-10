@@ -496,7 +496,9 @@ def chain_text(mode: str, link: str = "ss") -> list[tuple[str, str]]:
 
 def exit_label(cfg) -> str:
     """The Route exit button text: where the chain comes out, by the last mode set from this PC."""
-    where = "Mullvad via the gateway (nested)" if load_settings(cfg).get("mode") == "nested" else "Mullvad via the relay"
+    mode = load_settings(cfg).get("mode")
+    where = {"nested": "VPN exit via the gateway (nested)", "separate": "VPN exit via the relay"}.get(
+        mode, "not set: your last hop is the exit")
     return f"ROUTE EXIT : {where}"
 
 

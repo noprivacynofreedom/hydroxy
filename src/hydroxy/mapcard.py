@@ -113,8 +113,9 @@ def unproven_nodes(nodes: list, links: list) -> list[str]:
     keys = {n.key for n in nodes}
     out = []
     for link in links:
-        if link.status != "off" and link.tag_state == "unknown" and link.b in keys and link.b not in leaks \
-                and link.b not in out:
+        skipped = link.tag.split("\n")[0] == "SKIPPED"        # a stop the traffic goes past, not through
+        if link.status != "off" and link.tag_state == "unknown" and not skipped and link.b in keys \
+                and link.b not in leaks and link.b not in out:
             out.append(link.b)
     return out
 

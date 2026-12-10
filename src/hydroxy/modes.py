@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .system import OS
 
-MODES = {"proxy": "Split", "vpn": "VPN only", "both": "Stacked", "off": "Off"}
+MODES = {"proxy": "Split", "vpn": "VPN only", "both": "Split + VPN app", "off": "Off"}
 
 # The three everyday modes on the Overview. Everywhere is the full WireGuard tunnel (wgpc.py); Split and Off are
 # the "proxy" and "off" modes below.
@@ -32,13 +32,14 @@ APP_TUN_TIP = ("TUN (proxy route): Hydroxy's TUN service. Its virtual adapter ca
                "Hydroxy's core, which sends it over the route chosen in the TUN settings (SOCKS5, HTTP or SSH proxy "
                "links). It does not use WireGuard by itself. Use NIC for the WireGuard tunnel.")
 ADVANCED_ON = "An advanced mode is on (see Advanced modes)."
-ADVANCED_ABOUT = ("VPN only: the VPN app alone. Stacked: Split plus the VPN app. TUN (proxy route): every program "
-                  "into Hydroxy's core and its route. WireGuard tunnel: the same as Everywhere.")
+ADVANCED_ABOUT = ("TUN (proxy route): Hydroxy's TUN service on another route (SOCKS5, HTTP or SSH proxy link), not "
+                  "WireGuard; NIC uses the same service with WireGuard. Strict mode: TUN with no exceptions. With the "
+                  "VPN app set up: VPN only (the VPN app alone) and Split + VPN app.")
 
 ABOUT = {
     "proxy": f"Split: apps that use the {OS} proxy go through Hydroxy and your route; rules send some sites the normal way.",
     "vpn": f"The {OS} proxy is off, so this PC's traffic goes through the VPN. Hydroxy's route is not used.",
-    "both": "Stacked: the VPN and your proxy route run together as one line, This PC > your route > VPN "
+    "both": "Split + VPN app: the VPN and your proxy route run together as one line, This PC > your route > VPN "
             f"> internet. Apps that use the {OS} proxy follow that line; the PC's VPN covers everything else.",
     "off": "Neither. This PC connects normally.",
 }
