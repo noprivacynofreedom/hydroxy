@@ -83,8 +83,9 @@ class Tip:
     def show(self, _event=None):
         if self.win or not self.text:
             return
-        x = self.widget.winfo_rootx()
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        # beside the widget, not under it: a tip never covers the row below
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() + 8
+        y = self.widget.winfo_rooty()
         self.win = tk.Toplevel(self.widget)
         self.win.wm_overrideredirect(True)
         self.win.wm_geometry(f"+{x}+{y}")

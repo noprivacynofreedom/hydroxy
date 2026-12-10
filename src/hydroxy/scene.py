@@ -41,7 +41,7 @@ REST_MS = 250          # nothing to animate: just look again now and then
 PITCH = math.radians(24)
 CAMERA = 17.0
 SIZE_FOR = 290         # shapes are sized as for a map this tall, whatever the map's real height
-HEIGHT = 300           # the map itself: only as tall as what is drawn on it
+HEIGHT = 350           # the map itself: only as tall as what is drawn on it
 ORIGIN_Y = 136         # where the middle of the row sits, in pixels from the top
 VPN_EXTRA = 94         # the map grows downwards only while the VPN is connected
 VPN_Y = -1.85
@@ -775,6 +775,24 @@ class SceneView(tk.Canvas):
         self._view_key = None   # a lock or the eye may have changed shape: place everything again
         self._move()
 
+    def set_caption(self, text: str) -> None:
+        """A quiet line of words drawn inside the map, along its bottom left."""
+        self._caption = text
+        self._place_caption()
+
+    def _place_caption(self) -> None:
+        text = getattr(self, "_caption", "")
+        bottom = max(self.winfo_height(), int(self.cget("height"))) - 8
+        found = self.find_withtag("caption")
+        wide = max(200, self.winfo_width() - 24)      # long words wrap instead of running off the map
+        if found:                       # moved, never drawn again: the drawing is reused
+            self.coords(found[0], 12, bottom)
+            self.itemconfigure(found[0], text=text, width=wide)
+        elif text:
+            self.create_text(12, bottom, anchor="sw", text=text, fill=_shade(MUTED, 0.6), font=VALUE,
+                             width=wide, tags=("caption",))
+            self.tag_lower("caption")
+
     def set_animated(self, on: bool) -> None:
         """Off holds the picture still and removes the moving packets. Colours stay live."""
         self.moving = on
@@ -830,18 +848,21 @@ class SceneView(tk.Canvas):
         self._shown_tris = {}
         self._floor_lines = []
         step = 0.8
-        for a in range(-9, 10):
+        # a floor under the whole map: wide and deep, fading gently towards the edges and the back
+        def floor_fade(x, z):
+            return GRID_STRENGTH * max(0.18, 1.0 - (abs(x) / 15.0) ** 2 - max(0.0, z) * 0.06)
+        for a in range(-17, 18):
             x = a * step
-            for b in range(-3, 4):  # short pieces, so each can fade on its own
+            for b in range(-6, 9):  # short pieces, so each can fade on its own
                 z = b * step
-                fade = GRID_STRENGTH * max(0.0, 1.0 - (abs(x) / 8.0) ** 2 - max(0.0, z) * 0.14)
+                fade = floor_fade(x, z)
                 self._floor_lines.append((self.create_line(0, 0, 0, 0, fill=_shade(GRID_COLOUR, fade)),
                                           (x, -1.35, z), (x, -1.35, z + step)))
-        for b in range(-3, 5):
+        for b in range(-6, 10):
             z = b * step
-            for a in range(-9, 9):
+            for a in range(-17, 17):
                 x = a * step
-                fade = GRID_STRENGTH * max(0.0, 1.0 - ((x + step / 2) / 8.0) ** 2 - max(0.0, z) * 0.14)
+                fade = floor_fade(x + step / 2, z)
                 self._floor_lines.append((self.create_line(0, 0, 0, 0, fill=_shade(GRID_COLOUR, fade)),
                                           (x, -1.35, z), (x + step, -1.35, z)))
         self._link_items = []
@@ -928,6 +949,8 @@ class SceneView(tk.Canvas):
         view_key = (width, height)
         still = view_key == self._view_key  # nothing but the shapes and packets can have moved
         self._view_key = view_key
+        if not still:
+            self._place_caption()
         for item, a, b in [] if still else self._floor_lines:
             (x1, y1, _), (x2, y2, _) = (see((p[0] * stretch, p[1], p[2])) for p in (a, b))
             self.coords(item, x1, y1, x2, y2)

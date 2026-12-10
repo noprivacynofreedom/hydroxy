@@ -363,11 +363,11 @@ class HomeView:
         card = self.app._card()
         from .app import Tip
         from .ui import PillPair
-        bar = tk.Frame(card, bg=HOVER, padx=10, pady=6)
+        bar = tk.Frame(card, bg=CARD, pady=2)
         bar.pack(fill="x")
 
         def opt(name: str, left: str, right: str, command, tip: str, on_side: str = "left"):
-            title = label(bar, name, FG, BOLD, bg=HOVER)
+            title = label(bar, name, FG, BOLD)
             title.pack(side="left", padx=(0, 6))
             pill = PillPair(bar, left, right, command, on_side=on_side)
             pill.pack(side="left", padx=(0, 26))
@@ -402,9 +402,8 @@ class HomeView:
         self.map_slot.pack(fill="x", pady=(8, 0))
         tab = card_title(self.map_slot, "02 // CHAIN_MAP", "LIVE")
         tab.pack(anchor="w")
-        label(tab, self._map_caption, MUTED, SMALL).pack(side="left", padx=(16, 0))
-        self._after_map = []          # the IP row goes right under the map, full width
         self.scene = scene.SceneView(self.map_slot)
+        self.scene.set_caption(self._map_caption)
         self.scene.pack(fill="x", pady=(8, 4))
         self.chain_view = None
         self.scene.set_animated(self.app.map_animate)
@@ -457,9 +456,15 @@ class HomeView:
         """Addresses on the map, and tests run from each point on the route."""
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(6, 0))
-        label(row, "Look closer", FG, BOLD).pack(side="left", padx=(0, 10))
-        self.addr_btn = Switch(row, self.toggle_addresses, label_w=190)
-        self.addr_btn.pack(side="left", padx=1)
+        closer = tk.Frame(self._top_row, bg=CARD)     # Look closer sits with the other ON / OFF switches
+        closer.pack(side="left", padx=(16, 0))
+        closer_label = label(closer, "Look closer", FG, BOLD)
+        closer_label.pack(side="left", padx=(0, 8))
+        self.addr_btn = Switch(closer, self.toggle_addresses, label_w=12, quiet=True)
+        self.addr_btn.pack(side="left")
+        from .app import Tip
+        for widget in (closer_label, self.addr_btn):
+            Tip(widget, "ON: the map shows each stop's address and the tests below can be run from it.")
         for text, fn in (("Test from this PC", self.test_from_pc), ("Test from the gateway", self.test_from_pi),
                          ("UDP / WebRTC leak test", self.test_udp), ("MTU check", self.test_mtu), ("What TUN blocks and carries", self.tun_details),
                          ("Check router exposure", self.check_router),
@@ -808,8 +813,10 @@ class HomeView:
         self.primary_btns = {}
         nic_label = label(top, "NIC", FG, BOLD)
         nic_label.pack(side="left", padx=(0, 8))
-        self.pi_sw = Switch(top, self.toggle_nic, label_w=190)
+        self.pi_sw = Switch(top, self.toggle_nic, label_w=12, quiet=True)
         self.pi_sw.pack(side="left")
+        self.nic_words = label(top, "", WARN, SMALL)      # only when there is more to say than ON / OFF
+        self.nic_words.pack(side="left", padx=(6, 0))
         for widget in (nic_label, self.pi_sw):
             Tip(widget, modes.NIC_TIP)
         from . import nic
@@ -820,6 +827,9 @@ class HomeView:
         self.more_btn.pack(side="right")
         Tip(self.more_btn, "Other ways to connect: TUN (proxy route), Strict mode, and the VPN app's modes.")
         self._top_row = top
+        second = tk.Frame(card, bg=CARD)
+        second.pack(fill="x", pady=(6, 0))
+        self._second_row = second
         self.primary_help = label(card, "", MUTED, SMALL, wraplength=840)   # not shown: NIC explains itself on hover
         # Advanced modes: hidden until asked for.
         self.adv = tk.Frame(card, bg=CARD)
@@ -849,13 +859,16 @@ class HomeView:
             self.tun_sw = Switch(grid, self.toggle_tun, label_w=120)       # kept for refresh(), never shown
             self.strict_sw = Switch(grid, self.toggle_strict, label_w=70)
             self.tun_only_btn = label(grid, "", FG, SMALL)
-        if self.app.cfg.mullvad_enabled:
-            for key, hint, tip in (("vpn", "the VPN app alone, no route", modes.ABOUT["vpn"]),
-                                   ("both", "System proxy route, then the VPN app", modes.ABOUT["both"])):
-                b = button(grid, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
+        self._vpn_modes = None
+        if self.app.cfg.mullvad_enabled:          # the VPN app's modes: on the second row, beside Mode
+            box = tk.Frame(second, bg=CARD)
+            box.pack(side="right")
+            self._vpn_modes = box
+            for key in ("vpn", "both"):
+                b = button(box, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
+                b.pack(side="left", padx=1)
+                Tip(b, modes.ABOUT[key])
                 self.connection_btns[key] = b
-                adv_row(row, "", b, hint, tip)
-                row += 1
         self._strict_test = False
         self._tun: dict = {}
         if getattr(self.app, "show_more_modes", False):
@@ -863,7 +876,7 @@ class HomeView:
 
         # System proxy and its Mode, on the same line as NIC (hidden together while NIC is on)
         row = tk.Frame(top, bg=CARD)
-        row.pack(side="left", padx=(28, 0))
+        row.pack(side="left", padx=(16, 0))
         self.proxy_row = row
         proxy_label = label(row, "System proxy", FG, BOLD)
         proxy_label.pack(side="left")
@@ -876,23 +889,28 @@ class HomeView:
         self.proxy_text = label(row, "", MUTED, SMALL)          # kept for its words; shown on hover only
         self._proxy_shown = False          # the address is hidden until the owner reveals it; never saved
         self.proxy_eye = button(row, "show", self.toggle_proxy_address)
-        self.proxy_eye.pack(side="left", padx=(0, 18))
+        self.proxy_eye.pack(side="left")
         Tip(self.proxy_eye, "Show the address the system proxy points at for 60 s.")
-        mode_label_w = label(row, "Mode", FG, BOLD)
+        mode_box = tk.Frame(self._second_row, bg=CARD)
+        mode_box.pack(side="left")
+        self.mode_box = mode_box
+        mode_label_w = label(mode_box, "Mode", FG, BOLD)
         mode_label_w.pack(side="left", padx=(0, 6))
         self.mode_btns = {}
         for mode in api.MODES:
-            b = button(row, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
+            b = button(mode_box, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
             Tip(b, MODE_TIPS.get(mode, ""))
             b.pack(side="left", padx=1)
             self.mode_btns[mode] = b
         self.vpn_sw = None
         if self.app.cfg.mullvad_enabled:
-            top = self._bar                     # VPN EXIT sits in the top bar, just inside Advanced modes
-            self.vpn_sw = Switch(top, self.toggle_mullvad, label_w=12, quiet=True, bg=HOVER)
-            self.vpn_sw.pack(side="right", padx=(0, 12))
-            self.vpn_label = label(top, "VPN EXIT", FG, BOLD, bg=HOVER)
-            self.vpn_label.pack(side="right", padx=(0, 6))
+            box = tk.Frame(self._top_row, bg=CARD)   # VPN EXIT: with the other ON / OFF switches
+            box.pack(side="left", padx=(16, 0))
+            self.vpn_box = box
+            self.vpn_label = label(box, "VPN EXIT", FG, BOLD)
+            self.vpn_label.pack(side="left", padx=(0, 8))
+            self.vpn_sw = Switch(box, self.toggle_mullvad, label_w=12, quiet=True)
+            self.vpn_sw.pack(side="left")
             for widget in (self.vpn_sw, self.vpn_label):
                 Tip(widget, "The VPN app on this computer: ON connects it, OFF disconnects it. Not needed when your "
                             "chain already ends in a VPN on the gateway or relay.")
@@ -905,10 +923,10 @@ class HomeView:
                 row=10, column=2, sticky="w", padx=(12, 0))
             for widget in (self.vpn_entry_sw, self.vpn_entry_label):
                 Tip(widget, "Multihop in the VPN app: traffic enters at one VPN server and leaves at another.")
-            self.vpn_where = label(self._bar, "", MUTED, SMALL, bg=HOVER)   # where the VPN exits: hidden until clicked
+            self.vpn_where = label(box, "", MUTED, SMALL)   # where the VPN exits: hidden until clicked
             self.vpn_where.configure(cursor="hand2")
             self.vpn_where.bind("<Button-1>", lambda _e: self._toggle_map_eye())
-            self.vpn_where.pack(side="right", padx=10)
+            self.vpn_where.pack(side="left", padx=10)
             self._vpn_asked = False
             self._vpn_ours = False      # True once this window connected it; False means it was already up
         self.mode_help = label(card, "", MUTED, SMALL)          # not shown: the Mode words are on hover
@@ -1170,12 +1188,12 @@ class HomeView:
             grid.columnconfigure(index % 4, weight=1, uniform="site")
             tile = tk.Frame(grid, bg=HOVER, padx=6 if compact else 10, pady=3 if compact else 7, cursor="hand2")
             tile.grid(row=index // 4, column=index % 4, sticky="nsew", padx=2, pady=2)
-            title = label(tile, name, FG, BOLD, bg=HOVER)
-            title.pack(anchor="w")
-            result = label(tile, "not tested", MUTED, SMALL, bg=HOVER)
-            result.pack(anchor="w")
-            speed = tk.Canvas(tile, height=3, width=10, bg=HOVER, highlightthickness=0)
-            speed.pack(fill="x", pady=(4, 0))
+            title = label(tile, name, FG, SMALL if compact else BOLD, bg=HOVER)
+            title.pack(side="left" if compact else "top", anchor="w")
+            result = label(tile, "—" if compact else "not tested", MUTED, SMALL, bg=HOVER)
+            result.pack(side="right" if compact else "top", anchor="e" if compact else "w", padx=(6, 0) if compact else 0)
+            speed = tk.Canvas(tile, height=2 if compact else 3, width=10, bg=HOVER, highlightthickness=0)
+            speed.pack(side="bottom" if compact else "top", fill="x", pady=(2, 0) if compact else (4, 0))
             self.site_bars[name] = speed
             for widget in (tile, title, result):
                 widget.bind("<Button-1>", lambda e, n=name, u=url: self.test_site(n, u))
@@ -1603,11 +1621,13 @@ class HomeView:
         self._nic_hidden = nic_on
         if nic_on:
             self.proxy_row.pack_forget()
+            self.mode_box.pack_forget()
             self.nic_note.pack(anchor="w", pady=(6, 0), after=self._top_row)
             self.adv_grid.pack_forget()
         else:
             self.nic_note.pack_forget()
-            self.proxy_row.pack(side="left", padx=(28, 0), after=self.pi_sw)
+            self.proxy_row.pack(side="left", padx=(16, 0), after=self.nic_words)
+            self.mode_box.pack(side="left", **({"before": self._vpn_modes} if self._vpn_modes else {}))
             self.adv_grid.pack(anchor="w", pady=(8, 0))
 
     def _nic_takes_the_proxy(self) -> None:
@@ -1779,7 +1799,11 @@ class HomeView:
         self._drive("tun", self.tun_sw, {"on": "on", "off": "off", "not-installed": "off", "starting": "starting",
                                          "stopping": "stopping"}.get(tun_shown, "bad"))
         self._hide_for_nic(self.app.pi.state in ("on", "no-pi", "starting") or self.app.pi.want == "on")
-        self.pi_sw.set(*self.app.pi.words())
+        state, words = self.app.pi.words()[:2]
+        # the switch already shows ON / OFF; only say more when there is more to say
+        extra = "" if words.strip().upper() in ("ON", "OFF") else words
+        self.pi_sw.set(state, extra)
+        self.nic_words.configure(text=extra)
         self.auto_btn.set("on" if live.auto_ping else "off",
                           f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
         self._auto_ping()
@@ -2109,16 +2133,13 @@ class HomeView:
     def _place_vpn(self, visible: bool) -> None:
         """The Windows VPN switch is hidden while TUN is on: the VPN cannot share the tunnel (and in the final route
         WireGuard lives on the gateway, not on this PC)."""
-        shown = bool(self.vpn_sw.winfo_manager())
+        shown = bool(self.vpn_box.winfo_manager())
         if visible == shown:
             return
         if visible:
-            self.vpn_sw.pack(side="right", padx=(0, 12), after=self.more_btn)
-            self.vpn_label.pack(side="right", padx=(0, 6), after=self.vpn_sw)
-            self.vpn_where.pack(side="right", padx=10)
+            self.vpn_box.pack(side="left", padx=(16, 0))
         else:
-            for widget in (self.vpn_sw, self.vpn_label, self.vpn_where):
-                widget.pack_forget()
+            self.vpn_box.pack_forget()
 
     def _show_vpn_where(self, state: str) -> None:
         if state != "connected":
