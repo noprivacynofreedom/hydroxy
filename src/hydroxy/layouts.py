@@ -17,7 +17,7 @@ ONE_ROW = 5          # shapes that fit on one row with lines you can see between
 SHORT = {"local": "stays on PC", "locked": "encrypted", "open": "can be seen", "plain": "unencrypted",
          "unknown": "not proven", "": "not in use"}
 TYPE_WORDS = {"socks5": "SOCKS5", "http": "HTTP", "wireguard": "WireGuard"}
-MACHINE_WORDS = {"pi": "gateway", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
+MACHINE_WORDS = {"pi": "Gateway", "rdp": "Windows (RDP)", "server": "Server", "cloud": "Cloud"}
 
 
 TUN_ACTIVE = ("on", "starting", "route-down", "core-down", "error", "unknown")   # service states that draw TUN
@@ -260,7 +260,10 @@ def _stops(hops: list[str], has_gateway: bool = True) -> list[tuple[str, str, st
         return []
     if has_gateway and (len(names) == 1 and names[0].upper() in ROUTE_PARTS or not names or names == ["DIRECT"]):
         pi, warp = ROUTE_PARTS.get(names[0].upper(), (False, False)) if names else (False, False)
-        return [("pi", "gateway", "pi", pi), ("warp", "Cloudflare WARP", "cloud", warp)]
+        stops = [("pi", "Gateway", "pi", pi)]
+        if warp:                       # Cloudflare WARP is an optional hop: only drawn when the route uses it
+            stops.append(("warp", "Cloudflare WARP", "cloud", warp))
+        return stops
     return [(f"hop{i}", name, "", True) for i, name in enumerate(names)]
 
 

@@ -254,8 +254,8 @@ class AdviceTests(unittest.TestCase):
 class TopologyTests(unittest.TestCase):
     def test_the_topology_view_draws_every_machine_grey_ones_included(self):
         nodes, links = one(show_all=True)
-        self.assertEqual([n.key for n in nodes], ["pc", "core", "pi", "warp", "vpn", "net"])
-        self.assertEqual(len(links), 5)          # one line between every neighbour
+        self.assertEqual([n.key for n in nodes], ["pc", "core", "pi", "vpn", "net"])   # WARP only when used
+        self.assertEqual(len(links), 4)          # one line between every neighbour
 
 
 class EditRouteTests(test_home.DashboardTests):

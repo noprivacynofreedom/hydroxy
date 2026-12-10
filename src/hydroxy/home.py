@@ -1490,6 +1490,14 @@ class HomeView:
             return self.app.data.get("mullvad") in ("connected", "connecting")
         return text.strip().lower().endswith("on")
 
+    def _route_kinds(self) -> dict:
+        """{hop name: protocol} for your own hops, so a route says what it really is."""
+        try:
+            data = hops.load(hops.path_of(self.app.cfg))
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+        return {h["name"]: hops.LABELS.get(h.get("protocol", ""), "") for h in data.get("hops", [])}
+
     def toggle_nic(self):
         """NIC ON | OFF. With Hydroxy's TUN service: the service's adapter, sending everything through the core's
         WireGuard to the gateway (per-app rules keep working). Without it: the plain WireGuard adapter."""
@@ -1736,7 +1744,7 @@ class HomeView:
                 use = button(row, "Use", lambda n=name: self.choose(n))
                 use.configure(width=7, pady=2)
                 use.pack(side="left")
-                label(row, name, FG, FONT_ROW, width=18).pack(side="left", padx=8)
+                label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=30).pack(side="left", padx=8)
                 ping = button(row, "Ping", lambda n=name: self.ping(n))
                 ping.configure(pady=2)
                 ping.pack(side="right")

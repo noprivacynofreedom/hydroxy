@@ -129,6 +129,19 @@ def save(path: Path, data: dict) -> None:
     os.replace(temp, path)
 
 
+# Built-in route names, shown by their role and protocol.
+DISPLAY = {"PI-DIRECT": "Gateway · SSH proxy link", "PI-WARP": "Gateway + Cloudflare WARP · SSH proxy link",
+           "DIRECT": "Direct (no route)"}
+
+
+def display(name: str, kinds: dict | None = None) -> str:
+    """A route's name for people: built-in names by role, your own hops with their protocol."""
+    if name in DISPLAY:
+        return DISPLAY[name]
+    kind = (kinds or {}).get(name, "")
+    return f"{name} · {kind}" if kind and kind.lower() not in name.lower() else name
+
+
 def first_setup(cfg: Config) -> dict:
     """Starting point: any existing direct rules, plus (with gateway_host set) the two local ports of the SSH proxy link."""
     rules: list[str] = []
