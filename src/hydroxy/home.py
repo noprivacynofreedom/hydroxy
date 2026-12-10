@@ -470,12 +470,15 @@ class HomeView:
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
         self._ip(tk.Frame(card, bg=CARD))      # never packed: the words are drawn inside the map
+        # the tests: right under the map, on the right, below its traffic line
+        self._tests_box = tk.Frame(card, bg=CARD)
+        self._tests_box.pack(fill="x", pady=(2, 0))
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
         self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
         self.advice_text.pack(anchor="w", pady=(4, 0))
-        self.proto_text = label(card, "", MUTED, SMALL)
-        self.proto_text.pack(anchor="w")
+        self.proto_text = label(self._tests_box, "", MUTED, SMALL)
+        self.proto_text.pack(anchor="e")
         self._test_panel(card)
         self._exceptions_panel(card)
         if not IS_WINDOWS:                     # exceptions are part of TUN
@@ -515,8 +518,8 @@ class HomeView:
 
     def _test_panel(self, card):
         """Addresses on the map, and tests run from each point on the route."""
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", pady=(6, 0))
+        row = tk.Frame(self._tests_box, bg=CARD)
+        row.pack(anchor="e", pady=(4, 0))
         closer = tk.Frame(self._sites_box, bg=CARD)     # Look closer: under the site checks, on the right
         closer.pack(anchor="e", pady=(6, 0))
         closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD)
@@ -533,11 +536,11 @@ class HomeView:
             if fn == self.test_from_pi and not self.app.cfg.has_gateway:
                 continue
             button(row, text, fn).pack(side="left", padx=1)
-        self.hop_text = label(card, "Addresses show for a minute, only on this screen, and are never saved. "
+        self.hop_text = label(self._tests_box, "Addresses show for a minute, only on this screen, and are never saved. "
                               + ("Tests: this PC, and the gateway over SSH with read-only commands."
                                  if self.app.cfg.has_gateway else "Tests run from this computer only."), MUTED, SMALL)
-        self.hop_text.configure(justify="left", anchor="w")
-        self.hop_text.pack(anchor="w", pady=(4, 0))
+        self.hop_text.configure(justify="right", anchor="e")
+        self.hop_text.pack(anchor="e", pady=(4, 0))
 
     def _exceptions_panel(self, card):
         """Programs that may skip the tunnel. Listed here, made real only by the service's own Windows step."""
