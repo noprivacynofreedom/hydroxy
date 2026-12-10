@@ -133,7 +133,7 @@ systemctl restart "wg-quick@$WG_IF"
 
 # What the PC needs. DNS goes inside the tunnel to 1.1.1.1, so the PC's lookups leave from the Pi, not the PC.
 OWNER=${SUDO_USER:-root}
-OUT=$(getent passwd "$OWNER" | cut -d: -f6)/doxy-pc.conf
+OUT=$(getent passwd "$OWNER" | cut -d: -f6)/hydroxy-pc.conf
 cat > "$OUT" <<EOF
 [Interface]
 PrivateKey = $PC_PRIV
@@ -159,4 +159,4 @@ echo -n "listening:        "; ss -lunH "sport = :$PORT" | awk '{print $4}' | sed
 echo -n "firewall table:   "; nft list tables | grep -c doxy_wg | sed 's/1/loaded/; s/0/MISSING/'
 echo
 echo "PC settings are in: $OUT   (keys inside: treat like a password)"
-echo "On the PC:   scp $OWNER@$LAN_IP:doxy-pc.conf .   then delete it on the Pi:  shred -u $OUT"
+echo "On the PC:   scp $OWNER@$LAN_IP:hydroxy-pc.conf .   then delete it on the Pi:  shred -u $OUT"
