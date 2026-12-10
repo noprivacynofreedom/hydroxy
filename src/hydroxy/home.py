@@ -268,24 +268,26 @@ class HomeView:
             child.destroy()
         self._status_sites = tk.Frame(parent, bg=BG)       # the site checks: their own box at the top
         self._status_sites.pack(fill="x")
-        top = tk.Frame(slot, bg=BG)
-        top.pack(anchor="e")
-        card_title(top, "00 // STATUS_CORE", "LIVE", bg=BG).pack(side="right")
+        # under the name: the title with its next-step button beside it, then its lines, names and answers in columns
+        block = tk.Frame(slot, bg=BG)
+        block.pack(anchor="w")
+        title_row = tk.Frame(block, bg=BG)
+        title_row.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        card_title(title_row, "00 // STATUS_CORE", "LIVE", bg=BG).pack(side="left")
+        next_line = tk.Frame(title_row, bg=BG)
+        next_line.pack(side="left", padx=(14, 0))
         self.core_rows = {}
-        next_line = tk.Frame(top, bg=BG)
-        next_line.pack(side="right", padx=(0, 14))
-        lines = tk.Frame(slot, bg=BG)                # names in one column, answers in the next
-        lines.pack(anchor="e")
-        for index, (key, name) in enumerate((("safe", "Safe end to end?"), ("exit", "Comes out at"),
-                                             ("next", "Do next"))):
-            line = tk.Frame(lines, bg=BG)
-            line.grid(row=index, column=0, sticky="w", pady=1)
+        for index, (key, name) in enumerate((("safe", "Safe end to end?"), ("exit", "Comes out at")), start=1):
+            line = tk.Frame(block, bg=BG)
+            line.grid(row=index, column=0, sticky="w")
             tk.Label(line, text="> ", fg=OK, bg=BG, font=MONO).pack(side="left")
             label(line, name, MUTED, SMALL, bg=BG).pack(side="left", padx=(0, 14))
-            value = label(lines, "-", FG, BOLD, wraplength=700, bg=BG)
+            value = label(block, "-", FG, BOLD, wraplength=900, bg=BG)
             value.grid(row=index, column=1, sticky="w")
             self.core_rows[key] = (line, value)
+        self.core_rows["next"] = (next_line, label(next_line, "", FG, BOLD, bg=BG))   # the button says it
         self.next_btn = button(next_line, "", lambda: None, primary=True)   # the next step: beside the title
+        self.next_btn.configure(font=SMALL, padx=10, pady=1)
         self._status_core_refresh()
 
     def _status_core_refresh(self):

@@ -787,11 +787,11 @@ class App(tk.Tk):
         # so it is always clear which copy is running
         _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
 
-        self.header_slot = tk.Frame(top, bg=BG)     # top right: the Overview puts STATUS_CORE here
-        self.header_slot.pack(side="right", anchor="n")
         self.summary = _label(top, "", MUTED, SMALL, bg=BG)      # beside the name, where the status used to be
         self.summary.pack(side="left", padx=(16, 0), pady=(6, 0))
 
+        self.header_slot = tk.Frame(self, bg=BG)    # under the name: the Overview puts STATUS_CORE here
+        self.header_slot.pack(fill="x", padx=20)
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x", padx=16, pady=(10, 4))
         self.sub_bar = tk.Frame(self, bg=BG)
