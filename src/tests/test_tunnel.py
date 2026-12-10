@@ -49,11 +49,11 @@ class TunnelButtonTests(test_startup.WindowBase):
         return self.win.tunnel_btn.cget("text"), str(self.win.tunnel_btn.cget("state"))
 
     def test_both_ports_means_on_and_nothing_to_press(self):
-        self.assertEqual(self.show([1080, 1082]), ("Tunnel: on", "disabled"))
+        self.assertEqual(self.show([1080, 1082]), ("SSH proxy link: on", "disabled"))
 
     def test_a_missing_port_offers_to_start_it(self):
-        self.assertEqual(self.show([1080]), ("Start tunnel", "normal"))
-        self.assertEqual(self.show([]), ("Start tunnel", "normal"))
+        self.assertEqual(self.show([1080]), ("Start SSH proxy link", "normal"))
+        self.assertEqual(self.show([]), ("Start SSH proxy link", "normal"))
 
     def test_pressing_it_asks_first(self):
         self.show([])

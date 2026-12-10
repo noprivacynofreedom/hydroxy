@@ -770,11 +770,12 @@ class App(tk.Tk):
         self.check_btn.pack(side="right")
         self.core_btn = _button(top, "Start core", self._core_toggle)
         self.core_btn.pack(side="right", padx=8)
-        self.tunnel_btn = _button(top, "Tunnel: checking", lambda: self.do_action("start_ssh_tunnel"))
+        self.tunnel_btn = _button(top, "SSH proxy link: checking", lambda: self.do_action("start_ssh_tunnel"))
         self.tunnel_btn.configure(state="disabled")
         if sys.platform == "win32" and self.cfg.tunnel_task:    # only with a tunnel task of your own
             self.tunnel_btn.pack(side="right")
-        Tip(self.tunnel_btn, "The SSH proxy link to your gateway. PI-DIRECT and PI-WARP need it.")
+        Tip(self.tunnel_btn, "An encrypted SSH connection to your gateway that carries proxy apps only (not the whole "
+                            "computer: that is NIC). The SSH proxy routes need it.")
         self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
         self.status_dot.pack(side="left", padx=(22, 8))
         words = tk.Frame(top, bg=BG)
@@ -870,7 +871,7 @@ class App(tk.Tk):
         ports = self.data.get("ssh_ports")
         if ports is not None:   # None: not looked yet
             up = {self.cfg.socks_port, self.cfg.warp_forward_port} <= set(ports)
-            self.tunnel_btn.configure(text="Tunnel: on" if up else "Start tunnel",
+            self.tunnel_btn.configure(text="SSH proxy link: on" if up else "Start SSH proxy link",
                                       state="disabled" if up else "normal")
 
     def run_full_check(self) -> None:

@@ -108,7 +108,12 @@ def route_is_wireguard(path: Path = SETTINGS) -> bool:
 
 def state(read_tun=None, read_wg=None, path: Path = SETTINGS) -> str:
     """NIC's state in the WireGuard tunnel's words: "on" | "off" | "starting" | "stopping" | "no-pi" | "unknown"."""
+    from . import wgpc
     if available() or read_tun is not None:
+        # the plain WireGuard adapter may be the one that is up (switched on before the service existed)
+        plain = (read_wg or (wgpc.read if wgpc.script_path() is not None else (lambda: {"state": "off"})))()["state"]
+        if plain not in ("off", "unknown"):
+            return plain
         tun = (read_tun or tunservice.read)()["state"]
         if tun in ("off", "not-installed"):
             return "off"
@@ -116,5 +121,4 @@ def state(read_tun=None, read_wg=None, path: Path = SETTINGS) -> str:
             return "off"                     # TUN is on, but over another route: not NIC
         return {"on": "on", "starting": "starting", "stopping": "stopping",
                 "route-down": "no-pi", "core-down": "no-pi"}.get(tun, "unknown")
-    from . import wgpc
     return (read_wg or wgpc.read)()["state"]

@@ -80,7 +80,7 @@ class ActionTests(unittest.TestCase):
             seen.update(args=args, **options)
             return SimpleNamespace(returncode=0, stdout="")
         self.assertTrue(tunservice.start(run)[0])
-        self.assertEqual(seen["args"], ["sc.exe", "start", "droxy-tun"])
+        self.assertEqual(seen["args"], ["sc.exe", "start", tunservice.SERVICE])
         self.assertNotIn("shell", seen)
 
     def test_start_reports_refusal_and_already_running(self):

@@ -74,7 +74,7 @@ def start(run=subprocess.run) -> tuple[bool, str]:
         return False, f"Could not ask Windows to start it: {error}"
     text = (done.stdout or "").strip().splitlines()
     if done.returncode == 0:
-        return True, "Starting. The state shows On once the tunnel adapter is up."
+        return True, "Starting NIC. It shows ON once the adapter is up and the gateway answers."
     if done.returncode == 1056:
         return True, "It is already running."
     return False, next((line.strip() for line in text if line.strip()), f"Windows refused (code {done.returncode}).")

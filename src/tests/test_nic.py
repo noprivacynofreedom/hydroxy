@@ -47,11 +47,13 @@ class SettingsTests(unittest.TestCase):
             path.write_text(json.dumps(wanted))
             self.assertTrue(nic.in_place(wanted, path))
             self.assertTrue(nic.route_is_wireguard(path))
-            self.assertEqual(nic.state(read_tun=lambda: {"state": "on"}, path=path), "on")
-            self.assertEqual(nic.state(read_tun=lambda: {"state": "route-down"}, path=path), "no-pi")
-            self.assertEqual(nic.state(read_tun=lambda: {"state": "off"}, path=path), "off")
+            self.assertEqual(nic.state(read_wg=lambda: {"state": "off"}, read_tun=lambda: {"state": "on"}, path=path), "on")
+            self.assertEqual(nic.state(read_wg=lambda: {"state": "off"}, read_tun=lambda: {"state": "route-down"}, path=path), "no-pi")
+            self.assertEqual(nic.state(read_wg=lambda: {"state": "off"}, read_tun=lambda: {"state": "off"}, path=path), "off")
             path.write_text(json.dumps({"route": "W", "servers": [{"name": "W", "type": "socks5"}]}))
-            self.assertEqual(nic.state(read_tun=lambda: {"state": "on"}, path=path), "off")   # TUN, but not WireGuard
+            self.assertEqual(nic.state(read_wg=lambda: {"state": "off"}, read_tun=lambda: {"state": "on"}, path=path), "off")   # TUN, but not WireGuard
+            # the plain WireGuard adapter is up: that is NIC too
+            self.assertEqual(nic.state(read_wg=lambda: {"state": "on"}, read_tun=lambda: {"state": "off"}, path=path), "on")
 
 
 class ApplyTests(unittest.TestCase):

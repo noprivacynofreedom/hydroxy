@@ -194,6 +194,16 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
 ACTIVITY_ROWS = 4
 
 
+def nic_gateway_name(app) -> str:
+    """The name of your gateway's WireGuard hop, for the map while NIC is on."""
+    from . import nic
+    try:
+        hop = nic.gateway_hop(hops.load(hops.path_of(app.cfg)), app.cfg.gateway_host)
+    except (OSError, ValueError, KeyError, TypeError):
+        hop = None
+    return hop["name"] if hop else "Gateway"
+
+
 class HomeView:
     def __init__(self, app):
         self.app = app
@@ -1523,8 +1533,9 @@ class HomeView:
         """NIC ON | OFF. With Hydroxy's TUN service: the service's adapter, sending everything through the core's
         WireGuard to the gateway (per-app rules keep working). Without it: the plain WireGuard adapter."""
         from . import nic
-        if not nic.available():
-            self.toggle_pi()
+        plain_up = self.app.pi.state not in (None, "off") and tunservice.read()["state"] in ("off", "not-installed")
+        if not nic.available() or plain_up:
+            self.toggle_pi()                  # the plain WireGuard adapter (or it is the one that is up now)
             return
         tun = tunservice.read()
         if tun["state"] not in ("off", "not-installed") or getattr(self.app, "_nic_wait", None):
@@ -1920,6 +1931,11 @@ class HomeView:
         self.scene.flights = self._flights
         self._draw_activity()
         tun = getattr(self, "_tun", None) or tunservice.read()
+        if self.app.pi.state in ("on", "no-pi") and tun.get("state") in ("off", "not-installed"):
+            # NIC on the plain WireGuard adapter: every connection goes straight to the gateway, past the core
+            gateway = nic_gateway_name(self.app)
+            tun = {"state": "on" if self.app.pi.state == "on" else "route-down", "route": gateway}
+            route_hops = hops_list = [gateway]
         lane = live.meter.lanes.get("proxy", (0.0, 0.0, 0)) if running else (0.0, 0.0, 0)
         tags = exposure.link_tags(self._facts())
         nodes, links = layouts.unified(
