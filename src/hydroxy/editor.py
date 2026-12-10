@@ -170,7 +170,8 @@ def settings_view(app) -> None:
 
 def _vpn_card(app) -> None:
     card = _section(app, "Other layers")
-    if app.cfg.has_gateway:
+    from . import services
+    if app.cfg.has_gateway and (app.cfg.warp_on_gateway or services.ssh_and_warp_in_use(app.cfg)[1]):
         warp = (app.live.ip or {}).get("warp", "")
         state = {"on": "on at the last IP check", "plus": "on at the last IP check", "off": "OFF at the last IP check"}.get(
             warp, "not checked: press Run full check on Home")
@@ -351,7 +352,7 @@ def _route_card(app, data: dict) -> None:
 def _split_card(app, data: dict) -> None:
     card = _section(app, "Different route for some apps or websites", "Add route rule",
                     lambda: _route_rule_dialog(app, data))
-    label(card, "Keep WARP as the route in use, and send what needs speed through PI-DIRECT here.",
+    label(card, "Keep one route in use for everything, and send what needs another route (for speed, say) here.",
           MUTED, SMALL).pack(anchor="w", pady=(6, 0))
     entries = data.get("route_rules", [])
     for index, entry in enumerate(entries):

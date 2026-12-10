@@ -939,6 +939,15 @@ class App(tk.Tk):
             up = {self.cfg.socks_port, self.cfg.warp_forward_port} <= set(ports)
             self.tunnel_btn.configure(text="SSH proxy link: on" if up else "Start SSH proxy link",
                                       state="disabled" if up else "normal")
+        # The SSH proxy link only matters to a route that uses it (split routing over the gateway's SSH link).
+        # WireGuard is NIC's job, so without such a route the button is hidden.
+        if sys.platform == "win32" and self.cfg.tunnel_task:
+            wanted = self._route_needs_link()
+            if wanted != bool(self.tunnel_btn.winfo_manager()):
+                if wanted:
+                    self.tunnel_btn.pack(side="right", after=self.core_btn)
+                else:
+                    self.tunnel_btn.pack_forget()
 
     def run_full_check(self) -> None:
         if self.tab != "home":

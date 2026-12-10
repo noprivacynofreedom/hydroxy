@@ -679,6 +679,10 @@ class HomeView:
             return out
         self.app._run("hoptest-pc", work, lambda r: self._show_results("From this PC", r))
 
+    def _warp_in_use(self) -> bool:
+        from . import services
+        return bool(self.app.cfg.warp_on_gateway or services.ssh_and_warp_in_use(self.app.cfg)[1])
+
     def test_from_pi(self):
         cfg = self.app.cfg
         login = hoptest.pi_target(cfg.gateway_user, cfg.gateway_host)
@@ -687,7 +691,7 @@ class HomeView:
                             "Only read-only commands are run, over key login, and nothing is changed on the gateway.")
             return
         self._busy_text("Testing from the gateway over SSH (read-only commands)...")
-        self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"]),
+        self.app._run("hoptest-pi", lambda: hoptest.from_pi(login, ["1.1.1.1"], warp=self._warp_in_use()),
                       lambda r: self._show_results("From the gateway", r))
 
     def tun_details(self):
@@ -1311,7 +1315,7 @@ class HomeView:
             row.pack_forget()
             auto_box.pack_forget()
             if name == in_list:              # AUTO PING: on the route in use, just before its ping icon
-                auto_box.pack(side="right", padx=(0, 18), after=ping)
+                auto_box.pack(side="left", padx=(6, 8), before=ping)
             arrow = ("  ▴" if self._routes_open else "  ▾") if name == in_list else ""
             title.configure(text=words + arrow)
         order = [in_list] + ([n for n in self._route_rows if n != in_list] if self._routes_open else [])
@@ -2091,14 +2095,14 @@ class HomeView:
                 ping = ping_icon(row, lambda n=name: self.ping(n))
                 from .app import Tip
                 Tip(ping, "Ping this route. " + PING_WORDS)
-                # on the right, from the right edge in: the numbers, a half-length bar, the delay blocks,
-                # the ping icon, then AUTO PING (shown on the route in use only)
+                # right after the name: AUTO PING (route in use only), the ping icon and the delay blocks;
+                # then the bar takes the free space, and the numbers sit at the right end
+                ping.pack(side="left", padx=(4, 6))
+                spark.pack(side="left", padx=(0, 14))
                 value = label(row, "", MUTED, SMALL, width=22)
                 value.pack(side="right", padx=(8, 0))
-                bar = tk.Canvas(row, height=8, width=BAR_W, bg=HOVER, highlightthickness=0)
-                bar.pack(side="right")
-                spark.pack(side="right", padx=(0, 14))
-                ping.pack(side="right", padx=(0, 6))
+                bar = tk.Canvas(row, height=8, bg=HOVER, highlightthickness=0)
+                bar.pack(side="left", fill="x", expand=True)
                 auto_box, auto_sw = self._auto_switch(row)
                 self._auto_btns.append(auto_sw)
                 bar.configure(cursor="hand2")

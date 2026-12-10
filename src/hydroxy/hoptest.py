@@ -298,11 +298,11 @@ def pi_dns(login: str, runner=subprocess.run) -> Result:
     return _pi(login, "Gateway DNS", ["getent", "hosts", "example.com"], judge, runner)
 
 
-def from_pi(login: str, targets: list[str], runner=subprocess.run) -> list[Result]:
+def from_pi(login: str, targets: list[str], runner=subprocess.run, warp: bool = True) -> list[Result]:
     out = [pi_gateway(login, runner)]
     out += [pi_ping(login, t, f"Gateway ping {t}", runner) for t in targets if valid_target(t)]
     out += [pi_trace(login, targets[0], runner)] if targets else []
-    out += [pi_dns(login, runner), pi_warp(login, runner), pi_plain(login, runner)]
+    out += [pi_dns(login, runner)] + ([pi_warp(login, runner)] if warp else []) + [pi_plain(login, runner)]
     return out
 
 

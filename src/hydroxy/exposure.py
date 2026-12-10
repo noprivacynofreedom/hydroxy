@@ -116,7 +116,7 @@ def link_tags(f: Facts) -> dict[str, tuple[str, str]]:
         exit_tag = plain_words
     else:
         exit_tag = {"on": ("✓ GOES THROUGH WARP\nCloudflare can see the sites", "hidden"),
-                    "off": ("▲ WARP IS OFF HERE\nprovider can see which sites", "seen")}.get(
+                    "off": ("▲ PLAIN AT THE EXIT\nits provider can see which sites", "seen")}.get(
             f.warp, ("? EXIT NOT CHECKED YET\npress Run full check", "unknown"))
     failed = [title for title, status, _ in f.leaks if status == "fail" and not title.startswith("Port forwards")]
     if failed:   # a test found a leak: the exit leg says so, in red, until the test passes
