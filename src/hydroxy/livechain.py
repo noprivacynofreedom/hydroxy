@@ -271,7 +271,8 @@ class Monitor:
                   "" if state == "on" else f"Gateway tunnel is {state}: checks through the chain are paused")
         if now - last.get("ping", 0) >= PING_EVERY_S:
             last["ping"] = now
-            self.hops["pc"].latency_ms = self.ping("10.10.0.1") if state == "on" else None
+            from . import wgpc
+            self.hops["pc"].latency_ms = self.ping(wgpc.GATEWAY) if state == "on" else None
             self.hops["pi"].latency_ms = self.hops["pc"].latency_ms
         if state != "on":          # never test from the bare home line: that would show your home address
             return
@@ -362,8 +363,9 @@ class Monitor:
 
 
 def _tunnel_state() -> str:
-    from . import wgpc
-    return wgpc.read()["state"] if os.name == "nt" else "unknown"
+    """NIC's state: the TUN service over WireGuard, or the plain WireGuard adapter (Windows and Linux)."""
+    from . import nic
+    return nic.state()
 
 
 def _fetch_json(url: str):
@@ -375,6 +377,17 @@ def _fetch_json(url: str):
 
 
 def _ping_ms(host: str) -> float | None:
+    """Round trip to the gateway inside the tunnel. With NIC on the TUN service, the core answers ping itself (so
+    nothing leaves outside the route), so the time of a TCP connection to the gateway's SSH port is used instead."""
+    from . import nic
+    if nic.available():
+        import socket
+        started = time.perf_counter()
+        try:
+            socket.create_connection((host, 22), timeout=2).close()
+        except OSError:
+            return None
+        return (time.perf_counter() - started) * 1000
     args = ["ping.exe", "-n", "1", "-w", "1500", host] if os.name == "nt" else ["ping", "-c", "1", "-W", "2", host]
     try:
         out = subprocess.run(args, capture_output=True, text=True, timeout=5,

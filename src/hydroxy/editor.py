@@ -410,7 +410,7 @@ def _block_card(app, data: dict) -> None:
 
 
 def _rules_card(app, data: dict) -> None:
-    card = _section(app, "Direct rules (these skip the proxy)", "Add rule", lambda: _rule_dialog(app, data))
+    card = _section(app, "Direct rules (System proxy only: they skip your route. NIC never skips)", "Add rule", lambda: _rule_dialog(app, data))
     for rule in data["direct_rules"]:
         kind, _, value = rule.partition(",")
         rest = [r for r in data["direct_rules"] if r != rule]

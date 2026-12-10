@@ -824,7 +824,7 @@ class HomeView:
         self._proxy_shown = False          # the address is hidden until the owner reveals it; never saved
         self.proxy_eye = button(row, "show", self.toggle_proxy_address)
         self.proxy_eye.pack(side="left", padx=(0, 22))
-        label(row, "Mode", FG, BOLD).pack(side="left", padx=(0, 8))
+        label(row, "Mode (System proxy only)", FG, BOLD).pack(side="left", padx=(0, 8))
         self.mode_btns = {}
         for mode in api.MODES:
             b = button(row, mode_label(mode, ""), lambda m=mode: self.set_mode(m))
@@ -1490,6 +1490,27 @@ class HomeView:
             return self.app.data.get("mullvad") in ("connected", "connecting")
         return text.strip().lower().endswith("on")
 
+    def _with_delays(self, nodes: list) -> list:
+        """Delay from this PC on each stop the live chain has measured: the gateway, the VPN exit (gateway + its
+        Mullvad leg) and the internet (a full request to a website). A stop without a measurement says nothing."""
+        import dataclasses
+        mon = getattr(self.app, "_live_chain_monitor", None)
+        if mon is None or getattr(mon, "tunnel", "") != "on":
+            return nodes
+        gateway = mon.hops["pc"].latency_ms
+        exit_leg = mon.hops["mullvad"].latency_ms
+        site = mon.hops["internet"].latency_ms
+        first_hop = next((n.key for n in nodes if n.kind == "hop"), None)
+        out = []
+        for n in nodes:
+            if n.key == first_hop and gateway is not None:
+                n = dataclasses.replace(n, value=f"{gateway:.0f} ms from this PC")
+            elif n.kind == "net" and site is not None:
+                via = f" · VPN exit {gateway + exit_leg:.0f} ms" if gateway is not None and exit_leg is not None else ""
+                n = dataclasses.replace(n, value=f"site {site:.0f} ms{via}")
+            out.append(n)
+        return out
+
     def _route_kinds(self) -> dict:
         """{hop name: protocol} for your own hops, so a route says what it really is."""
         try:
@@ -1915,6 +1936,7 @@ class HomeView:
                 result = hops.node_check(live.pings.get(n.title)) if n.kind == "hop" and n.title in live.pings else None
                 checked.append(dataclasses.replace(n, value=result[0], status=result[1]) if result else n)
             nodes = checked
+        nodes = self._with_delays(nodes)
         self.scene.on_node = self.map_click
         self.scene.is_editing = lambda: bool(self.editing)
         stops = "the gateway or Cloudflare WARP to put it on or off your route; click " if self.app.cfg.has_gateway else ""
