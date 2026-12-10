@@ -786,14 +786,6 @@ class App(tk.Tk):
         self.heading.pack(side="left")
         # so it is always clear which copy is running
         _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
-        self.status_dot = tk.Label(top, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
-        self.status_dot.pack(side="left", padx=(22, 8))
-        words = tk.Frame(top, bg=BG)
-        words.pack(side="left")
-        self.status_title = _label(words, "", FG, BOLD, bg=BG)
-        self.status_title.pack(anchor="w")
-        self.status_detail = _label(words, "", MUTED, SMALL, bg=BG)
-        self.status_detail.pack(anchor="w")
 
         self.summary = _label(self, "", MUTED, SMALL, bg=BG)
         self.summary.pack(fill="x", padx=20)
@@ -828,6 +820,15 @@ class App(tk.Tk):
             self.tunnel_btn.pack(side="right")
         Tip(self.tunnel_btn, "An encrypted SSH connection to your gateway that carries proxy apps only (not the whole "
                             "computer: that is NIC). The SSH proxy routes need it.")
+        # the connection's status: on the tab row too, just left of the main buttons
+        words = tk.Frame(bar, bg=BG)
+        words.pack(side="right", padx=(0, 16))
+        self.status_title = _label(words, "", FG, BOLD, bg=BG)
+        self.status_title.pack(anchor="w")
+        self.status_detail = _label(words, "", MUTED, SMALL, bg=BG)
+        self.status_detail.pack(anchor="w")
+        self.status_dot = tk.Label(bar, text="●", bg=BG, fg=MUTED, font=("Segoe UI", 18))
+        self.status_dot.pack(side="right", padx=(0, 8))
 
         wrap = tk.Frame(self, bg=BG)
         wrap.pack(fill="both", expand=True, padx=16)
