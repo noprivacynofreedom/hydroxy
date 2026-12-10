@@ -411,28 +411,6 @@ class HomeView:
         from .ui import PillPair
         bar = tk.Frame(card, bg=CARD, pady=2)
         bar.pack(fill="x")
-
-        def opt(name: str, left: str, right: str, command, tip: str, on_side: str = "left"):
-            title = label(bar, name, NYX_ACCENT, MONO_BOLD)
-            title.pack(side="left", padx=(0, 6))
-            pill = PillPair(bar, left, right, command, on_side=on_side)
-            pill.pack(side="left", padx=(0, 26))
-            for widget in (title, pill):
-                Tip(widget, tip)
-            return pill
-
-        self.map_view = opt("VIEW", "MAP", "CHAIN", self.toggle_map_view,
-                            "MAP: the 3D map. CHAIN: the flat live chain with each hop's numbers.", on_side="right")
-        self.map_view.set("off", "VIEW: 3D MAP")
-        self.editing = False
-        self.edit_sw = opt("EDIT MAP", "ON", "OFF", self.toggle_editing,
-                           "ON: click a machine on the map to put it on your route or take it off.")
-        self.edit_sw.set("off", "EDIT ROUTE ON MAP")
-        self.grey_sw = opt("UNUSED", "SHOW", "HIDE", self.toggle_grey,
-                           "SHOW: stops your route does not use are drawn grey. HIDE: they are left out.")
-        self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
-        self.motion_btn = opt("LIVE", "ON", "OFF", self.toggle_motion,
-                              "ON: moving traffic, lightning and sparks. OFF: one still frame (saves a little CPU).")
         self._bar = bar
         # under the bar: the controls on the left, the site checks beside them on the right
         upper = tk.Frame(card, bg=CARD)
@@ -456,7 +434,29 @@ class HomeView:
         self._leaks_open = False
         self.leak_eye = button(head, "\U0001f441  leaks & ports", self.toggle_leaks)
         self.leak_eye.configure(font=("Segoe UI Symbol", 9), padx=6, pady=0)
-        self.leak_eye.pack(side="left", padx=(14, 0))
+        self.leak_eye.pack(side="left", padx=(14, 22))
+        # the map's own switches sit in its top row too
+        def opt(name: str, left: str, right: str, command, tip: str, on_side: str = "left"):
+            title = label(head, name, NYX_ACCENT, MONO_BOLD, bg=scene.STAGE)
+            title.pack(side="left", padx=(0, 6))
+            pill = PillPair(head, left, right, command, on_side=on_side)
+            pill.pack(side="left", padx=(0, 18))
+            for widget in (title, pill):
+                Tip(widget, tip)
+            return pill
+
+        self.map_view = opt("VIEW", "MAP", "CHAIN", self.toggle_map_view,
+                            "MAP: the 3D map. CHAIN: the flat live chain with each hop's numbers.", on_side="right")
+        self.map_view.set("off", "VIEW: 3D MAP")
+        self.editing = False
+        self.edit_sw = opt("EDIT MAP", "ON", "OFF", self.toggle_editing,
+                           "ON: click a machine on the map to put it on your route or take it off.")
+        self.edit_sw.set("off", "EDIT ROUTE ON MAP")
+        self.grey_sw = opt("UNUSED", "SHOW", "HIDE", self.toggle_grey,
+                           "SHOW: stops your route does not use are drawn grey. HIDE: they are left out.")
+        self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
+        self.motion_btn = opt("LIVE", "ON", "OFF", self.toggle_motion,
+                              "ON: moving traffic, lightning and sparks. OFF: one still frame (saves a little CPU).")
         # IP info on the same line, at the other end: one line, an eye to reveal it and a refresh to check again
         from .app import Tip
         icon = ("Segoe UI Symbol", 11)
@@ -537,11 +537,11 @@ class HomeView:
         """Addresses on the map, and tests run from each point on the route."""
         row = tk.Frame(self._tests_box, bg=CARD)
         row.pack(anchor="e", pady=(4, 0))
-        closer = tk.Frame(self._sites_box, bg=CARD)     # Look closer: under the site checks, on the right
-        closer.pack(anchor="e", pady=(6, 0))
-        closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD)
+        closer = tk.Frame(self._leaks_head, bg=scene.STAGE)     # Look closer: in the map's top row
+        closer.pack(side="left")
+        closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD, bg=scene.STAGE)
         closer_label.pack(side="left", padx=(0, 8))
-        self.addr_btn = Switch(closer, self.toggle_addresses, label_w=12, quiet=True)
+        self.addr_btn = Switch(closer, self.toggle_addresses, label_w=12, quiet=True, bg=scene.STAGE)
         self.addr_btn.pack(side="left")
         from .app import Tip
         for widget in (closer_label, self.addr_btn):
