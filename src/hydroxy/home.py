@@ -422,8 +422,23 @@ class HomeView:
         self._sites(sites, compact=True)
         self.map_slot = tk.Frame(card, bg=CARD)
         self.map_slot.pack(fill="x", pady=(8, 0))
-        tab = card_title(self.map_slot, "02 // CHAIN_MAP", "LIVE")
-        tab.pack(anchor="w")
+        head = tk.Frame(self.map_slot, bg=CARD)
+        head.pack(fill="x")
+        tab = card_title(head, "02 // CHAIN_MAP", "LIVE")
+        tab.pack(side="left")
+        # IP info on the same line, at the other end: one line, an eye to reveal it and a refresh to check again
+        from .app import Tip
+        icon = ("Segoe UI Symbol", 11)
+        self.ip_check_icon = button(head, "\u21bb", self.check_ip)
+        self.ip_check_icon.configure(font=icon, padx=6, pady=0)
+        self.ip_check_icon.pack(side="right")
+        Tip(self.ip_check_icon, "Check: ask Cloudflare, through Hydroxy, which address it sees.")
+        self.ip_eye = button(head, "\U0001f441", self.toggle_ip)
+        self.ip_eye.configure(font=icon, padx=6, pady=0)
+        self.ip_eye.pack(side="right", padx=(0, 4))
+        Tip(self.ip_eye, "Show or hide the address for this screen. It is never saved.")
+        self.ip_line = label(head, "", MUTED, FONT_MONO)
+        self.ip_line.pack(side="right", padx=(0, 10))
         self.scene = scene.SceneView(self.map_slot)
         self.scene.set_caption(self._map_caption)
         self.scene.pack(fill="x", pady=(8, 4))
@@ -431,7 +446,6 @@ class HomeView:
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
         self._ip(tk.Frame(card, bg=CARD))      # never packed: the words are drawn inside the map
-        self.scene.on_ip(self.toggle_ip, self.check_ip)
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
         self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
@@ -1968,20 +1982,20 @@ class HomeView:
     def _refresh_ip(self):
         live = self.app.live
         self.reveal_btn.configure(text="Hide" if live.ip_shown else "Reveal")
+        hidden = lambda value: value if live.ip_shown else "••••"
         if live.ip is None:
-            text = "Not checked. Check asks Cloudflare through Hydroxy which address it sees."
+            text, line = "Not checked. Check asks Cloudflare through Hydroxy which address it sees.", "IP not checked"
         elif not live.ip:
-            text = "The check failed: nothing came back through Hydroxy."
+            text, line = "The check failed: nothing came back through Hydroxy.", "IP check failed"
         else:
-            hidden = lambda value: value if live.ip_shown else "••••••••"
             warp = live.ip.get("warp", "unknown")
-            text = (f"Exit IP   {hidden(live.ip.get('ip', 'unknown'))}\n"
-                    f"Country   {hidden(live.ip.get('loc', 'unknown'))}\n"
-                    f"Data centre   {hidden(live.ip.get('colo', 'unknown'))}\n"
-                    f"WARP   {'on' if warp in ('on', 'plus') else warp}")
+            warp = "on" if warp in ("on", "plus") else warp
+            ip, loc, colo = (hidden(live.ip.get(k, "unknown")) for k in ("ip", "loc", "colo"))
+            text = f"Exit IP   {ip}\nCountry   {loc}\nData centre   {colo}\nWARP   {warp}"
+            line = f"IP {ip} · {loc} · {colo} · WARP {warp}"
         self.ip_text.configure(text=text)
-        short = "not checked" if live.ip is None else "check failed" if not live.ip else text
-        self.scene.set_ip(f"IP INFO\n{short}", "hide" if live.ip_shown else "reveal")
+        self.ip_line.configure(text=line)
+        self.ip_eye.configure(fg=ACCENT if live.ip_shown else FG)
 
     def _refresh_routes(self, running: bool):
         live = self.app.live
