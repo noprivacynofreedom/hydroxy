@@ -32,6 +32,9 @@ def build(out: Path = OUT, icons: Path = HERE / "icons") -> Path:
         for script in ("hydroxy-wg.ps1", "hydroxy-wg.sh"):
             if (scripts / script).is_file():
                 shutil.copy(scripts / script, package / script)
+        gateway = HERE.parent / "tools" / "pi" / "setup-wireguard.sh"   # for "Set it up for me" in the setup window
+        if gateway.is_file():
+            shutil.copy(gateway, package / gateway.name)
         (Path(stage) / "__main__.py").write_text(LAUNCHER, encoding="utf-8")
         (package / "build_info.py").write_text(f"BUILD = '{time.strftime('%d %b %H:%M')}'\n", encoding="utf-8")
         out.parent.mkdir(parents=True, exist_ok=True)

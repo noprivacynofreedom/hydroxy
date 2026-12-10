@@ -1,5 +1,6 @@
 """First-run setup: what it saves and which WireGuard files it accepts."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +59,31 @@ class WireGuardFileTests(unittest.TestCase):
             src.write_text("hello")
             with self.assertRaises(ValueError):
                 firstrun.import_wireguard(src, home=Path(folder))
+
+
+class DetectAndSetupTests(unittest.TestCase):
+    def test_each_hop_says_what_is_in_place(self):
+        def closed(*_a, **_k):
+            raise OSError("no")
+        with tempfile.TemporaryDirectory() as folder:
+            rows = firstrun.detect("192.168.1.10", "off", home=Path(folder), connect=closed)
+            self.assertEqual([r[1] for r in rows], ["missing", "unknown", "unknown"])
+            (Path(folder) / "hydroxy-pc.conf").write_text("x")
+            rows = firstrun.detect("192.168.1.10", "on", home=Path(folder), connect=lambda *a, **k: open(os.devnull))
+            self.assertEqual([r[1] for r in rows], ["ok", "ok", "ok"])
+        self.assertEqual(firstrun.detect("", "off")[0][1], "missing")
+
+    def test_the_setup_plan_runs_the_script_over_ssh_and_fetches_the_file(self):
+        plan = firstrun.setup_plan("admin@192.168.1.10", "echo hi", home=Path("H"))
+        argv = [step["argv"] for step in plan["steps"]]
+        self.assertEqual(argv[0][:3], ["ssh", "-t", "admin@192.168.1.10"])
+        self.assertIn("sudo bash", argv[0][3])
+        self.assertEqual(argv[1], ["scp", "admin@192.168.1.10:hydroxy-pc.conf", str(Path("H") / "hydroxy-pc.conf")])
+        with self.assertRaises(ValueError):
+            firstrun.setup_plan("admin@host; rm -rf /", "echo")
+
+    def test_the_gateway_script_travels_with_the_app(self):
+        self.assertIn("WireGuard", firstrun.gateway_script() or "")
 
 
 if __name__ == "__main__":
