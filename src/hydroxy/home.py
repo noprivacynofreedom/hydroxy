@@ -422,9 +422,9 @@ class HomeView:
         self._sites(sites, compact=True)
         self.map_slot = tk.Frame(card, bg=CARD)
         self.map_slot.pack(fill="x", pady=(8, 0))
-        head = tk.Frame(self.map_slot, bg=CARD)
+        head = tk.Frame(self.map_slot, bg=scene.STAGE, padx=12, pady=6)   # inside the map: same background
         head.pack(fill="x")
-        tab = card_title(head, "02 // CHAIN_MAP", "LIVE")
+        tab = card_title(head, "02 // CHAIN_MAP", "LIVE", bg=scene.STAGE)
         tab.pack(side="left")
         # IP info on the same line, at the other end: one line, an eye to reveal it and a refresh to check again
         from .app import Tip
@@ -437,11 +437,11 @@ class HomeView:
         self.ip_eye.configure(font=icon, padx=6, pady=0)
         self.ip_eye.pack(side="right", padx=(0, 4))
         Tip(self.ip_eye, "Show or hide the address for this screen. It is never saved.")
-        self.ip_line = label(head, "", MUTED, FONT_MONO)
+        self.ip_line = label(head, "", MUTED, FONT_MONO, bg=scene.STAGE)
         self.ip_line.pack(side="right", padx=(0, 10))
         self.scene = scene.SceneView(self.map_slot)
         self.scene.set_caption(self._map_caption)
-        self.scene.pack(fill="x", pady=(8, 4))
+        self.scene.pack(fill="x", pady=(0, 4))
         self.chain_view = None
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
@@ -477,7 +477,7 @@ class HomeView:
         else:
             self.chain_view.destroy()
             self.chain_view = None
-            self.scene.pack(fill="x", pady=(8, 4))
+            self.scene.pack(fill="x", pady=(0, 4))
             self.map_view.set("off", "VIEW: 3D MAP")
 
     def _view_picker(self, card):
