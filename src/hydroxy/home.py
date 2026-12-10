@@ -886,8 +886,8 @@ class HomeView:
     def _controls(self, card):
         self.connection_btns = {}
         self.connection_help = None
-        top = tk.Frame(card, bg=CARD)
-        top.pack(fill="x", pady=(8, 0))
+        top = tk.Frame(self._bar, bg=CARD)          # the ON / OFF switches: in the top bar, beside MODE
+        top.pack(side="left")
         # NIC: the WireGuard network adapter. Every connection on this computer is captured by it and encrypted
         # with WireGuard to the gateway (wgpc.py). One ON | OFF switch, like System proxy below.
         from .app import Tip
@@ -941,19 +941,17 @@ class HomeView:
             self.strict_sw = Switch(grid, self.toggle_strict, label_w=70)
             self.tun_only_btn = label(grid, "", FG, SMALL)
         self._vpn_modes = None
-        if self.app.cfg.mullvad_enabled:          # the VPN app's modes: on the second row, beside Mode
-            box = tk.Frame(second, bg=CARD)
-            box.pack(side="right")
-            self._vpn_modes = box
-            for key in ("vpn", "both"):
-                b = button(box, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
-                b.pack(side="left", padx=1)
-                Tip(b, modes.ABOUT[key])
+        if self.app.cfg.mullvad_enabled:          # the VPN app's modes: in Advanced modes
+            for key, hint in (("vpn", "the VPN app alone, no route"),
+                              ("both", "System proxy route, then the VPN app")):
+                b = button(grid, modes.MODES[key], lambda k=key: self.app.set_connection_mode(k))
                 self.connection_btns[key] = b
+                adv_row(row, "", b, hint, modes.ABOUT[key])
+                row += 1
         self._strict_test = False
         self._tun: dict = {}
         if getattr(self.app, "show_more_modes", False):
-            self.adv.pack(fill="x", after=self._top_row)
+            self.adv.pack(fill="x", before=self._second_row)
 
         # System proxy and its Mode, on the same line as NIC (hidden together while NIC is on)
         row = tk.Frame(top, bg=CARD)
@@ -1019,7 +1017,7 @@ class HomeView:
     def toggle_more(self):
         self.app.show_more_modes = not getattr(self.app, "show_more_modes", False)
         if self.app.show_more_modes:
-            self.adv.pack(fill="x", after=self._top_row)
+            self.adv.pack(fill="x", before=self._second_row)
         else:
             self.adv.pack_forget()
         self.refresh()
@@ -1757,7 +1755,7 @@ class HomeView:
         if nic_on:
             self.proxy_row.pack_forget()
             self.mode_box.pack_forget()
-            self.nic_note.pack(anchor="w", pady=(6, 0), after=self._top_row)
+            self.nic_note.pack(anchor="w", pady=(6, 0), before=self._second_row)
             self.adv_grid.pack_forget()
         else:
             self.nic_note.pack_forget()
