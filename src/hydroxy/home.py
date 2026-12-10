@@ -900,7 +900,7 @@ class HomeView:
         row = tk.Frame(top, bg=CARD)
         row.pack(side="left", padx=(16, 0))
         self.proxy_row = row
-        proxy_label = label(row, "System proxy", FG, BOLD)
+        proxy_label = label(row, "SYS PRX", FG, BOLD)
         proxy_label.pack(side="left")
         # a switch: it shows only what Windows reports, and a spinner while a change is on its way
         self.proxy_sw = Switch(row, self.flip_proxy, label_w=12, quiet=True)
