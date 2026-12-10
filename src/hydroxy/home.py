@@ -450,6 +450,13 @@ class HomeView:
         head.pack(fill="x")
         tab = card_title(head, "02 // CHAIN_MAP", "LIVE", bg=scene.STAGE)
         tab.pack(side="left")
+        # leaks, weak spots and open ports: inside the map under its name, shown with the eye
+        self._leaks_head = head
+        self._leaks_box = tk.Frame(self.map_slot, bg=scene.STAGE, padx=12, pady=2)
+        self._leaks_open = False
+        self.leak_eye = button(head, "\U0001f441  leaks & ports", self.toggle_leaks)
+        self.leak_eye.configure(font=("Segoe UI Symbol", 9), padx=6, pady=0)
+        self.leak_eye.pack(side="left", padx=(14, 0))
         # IP info on the same line, at the other end: one line, an eye to reveal it and a refresh to check again
         from .app import Tip
         icon = ("Segoe UI Symbol", 11)
@@ -473,12 +480,13 @@ class HomeView:
         # the tests: right under the map, on the right, below its traffic line
         self._tests_box = tk.Frame(card, bg=CARD)
         self._tests_box.pack(fill="x", pady=(2, 0))
-        self.chain_steps = label(card, "", MUTED, SMALL)
+        box = self._leaks_box
+        self.chain_steps = label(box, "", MUTED, SMALL, bg=scene.STAGE)
         self.chain_steps.pack(anchor="w")
-        self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
+        self.advice_text = label(box, "", WARN, SMALL, wraplength=1100, bg=scene.STAGE)   # weak spots and fixes
         self.advice_text.pack(anchor="w", pady=(4, 0))
-        self.proto_text = label(self._tests_box, "", MUTED, SMALL)
-        self.proto_text.pack(anchor="e")
+        self.proto_text = label(box, "", MUTED, SMALL, bg=scene.STAGE)
+        self.proto_text.pack(anchor="w", pady=(4, 0))
         self._test_panel(card)
         self._exceptions_panel(card)
         if not IS_WINDOWS:                     # exceptions are part of TUN
@@ -492,6 +500,15 @@ class HomeView:
         self.legend = tk.Canvas(foot, height=18, bg=CARD, highlightthickness=0)
         self.legend.pack(anchor="w")
         self._draw_key(self.legend)
+
+    def toggle_leaks(self) -> None:
+        """Show or hide the encryption steps, weak spots and open ports inside the map, under its name."""
+        self._leaks_open = not self._leaks_open
+        if self._leaks_open:
+            self._leaks_box.pack(fill="x", after=self._leaks_head)
+        else:
+            self._leaks_box.pack_forget()
+        self.leak_eye.configure(fg=ACCENT if self._leaks_open else FG)
 
     def toggle_map_view(self):
         """Switch the map card between the 3D route map and the flat Live chain (gateway > relay > Mullvad)."""
