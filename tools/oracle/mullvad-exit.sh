@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: make the Oracle relay exit through Mullvad.
+# Hydroxy: make the Oracle relay exit through Mullvad.
 #   sudo bash mullvad-exit.sh /path/to/mullvad-wireguard.conf
 # Only the Shadowsocks service's own outgoing connections go through Mullvad. SSH to the VM stays direct.
 # Fail closed: if the Mullvad link is down, the relay's outgoing traffic is dropped, never sent from Oracle's own address,
@@ -90,7 +90,7 @@ nft -c -f "$NFT"
 
 cat > /etc/systemd/system/doxy-mv-fw.service <<EOF
 [Unit]
-Description=Doxy Mullvad kill switch
+Description=Hydroxy Mullvad kill switch
 Before=network-pre.target wg-quick@$IF.service doxy-ss.service
 [Service]
 Type=oneshot

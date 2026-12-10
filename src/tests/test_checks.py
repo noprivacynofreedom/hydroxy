@@ -3,14 +3,14 @@ import struct
 import threading
 import unittest
 
-from proxy_gui.checks import (
+from hydroxy.checks import (
     ProbeError, check_clash_core, check_clash_port,
     check_ssh_tunnel, check_system_proxy, check_warp_route, parse_trace_warp,
     socks5_http_get,
 )
-from proxy_gui.config import Config
-from proxy_gui.audit import Listener
-from proxy_gui.system import SSH
+from hydroxy.config import Config
+from hydroxy.audit import Listener
+from hydroxy.system import SSH
 
 
 class FakeFacts:
@@ -123,7 +123,7 @@ class SocksProbeTests(unittest.TestCase):
 
 class IndividualChecksTests(unittest.TestCase):
     def setUp(self):
-        self.cfg = Config(pi_host="192.168.1.10").validate()
+        self.cfg = Config(gateway_host="192.168.1.10").validate()
 
     def test_ssh_tunnel_ok_when_ssh_owns_both_ports(self):
         r = check_ssh_tunnel(self.cfg, healthy_facts(self.cfg))
@@ -146,8 +146,8 @@ class IndividualChecksTests(unittest.TestCase):
 
     def test_warp_route_ok_via_socks(self):
         port = fake_socks_server(b"warp=on\n")
-        cfg = Config(pi_host="192.168.1.10", warp_forward_port=port).validate()
-        from proxy_gui.checks import default_trace_fetcher
+        cfg = Config(gateway_host="192.168.1.10", warp_forward_port=port).validate()
+        from hydroxy.checks import default_trace_fetcher
         r = check_warp_route(cfg, default_trace_fetcher(cfg))
         self.assertTrue(r.ok)
         self.assertIn("warp=on", r.detail)
@@ -169,7 +169,7 @@ class IndividualChecksTests(unittest.TestCase):
         r = check_clash_port(self.cfg, FakeFacts())
         self.assertFalse(r.ok)
         self.assertIsNone(r.action)
-        self.assertIn("Doxy", r.title)
+        self.assertIn("Hydroxy", r.title)
 
     def test_clash_core(self):
         self.assertTrue(check_clash_core(self.cfg, healthy_facts(self.cfg)).ok)

@@ -1,6 +1,6 @@
 import unittest
 
-from proxy_gui.audit import (
+from hydroxy.audit import (
     attach_process_names, build_report, classify_scope, flag_for_scope, parse_netstat,
 )
 

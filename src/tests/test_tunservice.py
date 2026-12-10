@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from proxy_gui import tunservice
+from hydroxy import tunservice
 
 
 def snapshot(directory, **fields):

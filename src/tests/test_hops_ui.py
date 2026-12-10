@@ -4,8 +4,8 @@ import unittest
 from tkinter import ttk
 from unittest import mock
 
-from proxy_gui import editor, hops
-from proxy_gui.ui import Switch
+from hydroxy import editor, hops
+from hydroxy.ui import Switch
 from tests.test_editor import SetupFormTests as Base, walk
 
 KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
@@ -64,7 +64,7 @@ class HopCardTests(Base):
         self.assertEqual((saved["active"], saved["hops"][0]["enabled"]), ("DIRECT", False))
 
     def test_route_in_use_lists_the_hops_and_choosing_one_saves_it_in_the_hop_file(self):
-        from proxy_gui import routing
+        from hydroxy import routing
         self.add(["Oracle", "Shadowsocks", "203.0.113.5", "8388", "1280", None, "aes-256-gcm", SECRET])
         before = routing.load(routing.setup_path(self.win.cfg))["active"]
         radios = [r for r in walk(self.win.inner, tk.Radiobutton) if "goes through" in str(r.cget("text"))

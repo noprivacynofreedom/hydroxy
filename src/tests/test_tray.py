@@ -1,4 +1,4 @@
-"""Auto-start, hide to tray, exit, and the rule that the core never outlives Doxy.
+"""Auto-start, hide to tray, exit, and the rule that the core never outlives Hydroxy.
 
 Nothing here shows a window or a tray icon.
 """
@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import startup, tray
-from proxy_gui.install import ICON_CHOICES
+from hydroxy import startup, tray
+from hydroxy.install import ICON_CHOICES
 from tests import test_startup
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,7 +49,7 @@ class StartAndExitTests(test_startup.WindowBase):
         self.win.tray = None
 
     def test_without_a_tray_x_never_hides_the_window_for_good(self):
-        with mock.patch("proxy_gui.app.messagebox.askokcancel", return_value=False) as ask, \
+        with mock.patch("hydroxy.app.messagebox.askokcancel", return_value=False) as ask, \
                 mock.patch.object(self.win, "exit_app") as exit_app:
             self.win.close()
         ask.assert_called_once()
@@ -94,7 +94,7 @@ class StartAndExitTests(test_startup.WindowBase):
         with mock.patch.object(self.win, "_proxy_points_here", return_value=False), \
                 mock.patch.object(self.win.core, "stop", boom), \
                 mock.patch.object(self.win.core, "force_stop", lambda: calls.append("force stop")), \
-                mock.patch("proxy_gui.app.threading.Timer", FakeTimer), \
+                mock.patch("hydroxy.app.threading.Timer", FakeTimer), \
                 mock.patch.object(self.win, "destroy", lambda: calls.append("destroy")):
             self.win.exit_app()
         self.assertEqual(calls, ["timer started", "force stop", "destroy"])
@@ -128,7 +128,7 @@ class WindowsTrayTests(unittest.TestCase):
             ctypes.windll.user32.PostMessageW(ctypes.c_void_p(item.hwnd), tray.WM_TRAY,
                                               ctypes.c_size_t(1), ctypes.c_ssize_t(tray.WM_LBUTTONUP))
             self.assertEqual(events.get(timeout=3), "show")
-            item.set_icon(ROOT / "icons" / "doxy-orange.ico")
+            item.set_icon(ROOT / "icons" / "hydroxy-orange.ico")
             item.notice("t", "")
         finally:
             item.stop()
@@ -136,12 +136,12 @@ class WindowsTrayTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
-class CoreDiesWithDoxyTests(unittest.TestCase):
+class CoreDiesWithHydroxyTests(unittest.TestCase):
     def test_child_ends_when_the_parent_is_ended_without_cleanup(self):
         parent_code = textwrap.dedent("""
             import os, subprocess, sys, time
             sys.path.insert(0, sys.argv[1])
-            from proxy_gui import winjob
+            from hydroxy import winjob
             child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], creationflags=0x08000000)
             print(child.pid, winjob.end_with_this_process(child), flush=True)
             time.sleep(1)

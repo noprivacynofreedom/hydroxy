@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from proxy_gui import exposure, home, hoptest, layouts, routercheck, tunservice
+from hydroxy import exposure, home, hoptest, layouts, routercheck, tunservice
 from tests import test_home, test_map_layout
 from tests.test_tun_map import tun
 
@@ -124,7 +124,7 @@ class TimerTests(test_home.DashboardTests):
 
 class TunDetailTests(test_home.DashboardTests):
     def test_programs_are_counted_by_internet_connections_only(self):
-        from proxy_gui import perapp
+        from hydroxy import perapp
         c = perapp.Conn
         conns = [c(1, "93.184.216.34", 443), c(1, "93.184.216.35", 443), c(2, "142.250.1.1", 443),
                  c(3, "192.168.1.10", 22), c(3, "127.0.0.1", 7897), c(4, "not-an-ip", 1)]
@@ -228,7 +228,7 @@ class OneMapTests(unittest.TestCase):
 
 class AdviceTests(unittest.TestCase):
     def teach(self, **kw):
-        from proxy_gui import advice
+        from hydroxy import advice
         nodes, links = one(**kw)
         return advice.lessons(nodes, links, bool(kw.get("vpn")))
 

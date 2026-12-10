@@ -7,12 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui import chainmode, linktype
+from hydroxy import chainmode, linktype
 
 BASH = shutil.which("bash") if os.name != "nt" else None
 UUID = "0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b"
 PUB = "B" * 43
-LINE = f"DOXYVLESS {UUID} {PUB} 0123abcd www.microsoft.com"
+LINE = f"HYDROXYVLESS {UUID} {PUB} 0123abcd www.microsoft.com"
 
 
 class PlanTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(steps[3]["stdin_secret"], "vless")
         self.assertTrue(titles[-1].startswith("Pi:"))
         # the keys never go on a command line
-        self.assertNotIn("DOXYVLESS", " ".join(" ".join(s["argv"]) for s in steps))
+        self.assertNotIn("HYDROXYVLESS", " ".join(" ".join(s["argv"]) for s in steps))
 
     def test_back_to_shadowsocks_and_refusals(self):
         steps = linktype.plan("ss", "pi@192.168.1.10", "ubuntu@203.0.113.5")
@@ -43,7 +43,7 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(any(s.get("capture_secret") for s in plain["steps"]))
 
     def test_runner_pattern_reads_only_a_good_line(self):
-        pattern = re.search(r'"vless": r"(\^DOXYVLESS.*?)",', chainmode.RUNNER).group(1)
+        pattern = re.search(r'"vless": r"(\^HYDROXYVLESS.*?)",', chainmode.RUNNER).group(1)
         self.assertTrue(re.search(pattern, LINE + "\n", re.M))
         self.assertFalse(re.search(pattern, LINE.replace(UUID, "x; reboot"), re.M))
         self.assertRegex(LINE, linktype.CLIENT_RE)
@@ -55,7 +55,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(p["steps"][1]["capture_secret"], "ss")
         self.assertTrue(titles[3].startswith("Pi: point the link"))
         self.assertTrue(titles[4].startswith("Relay: install"))
-        self.assertNotIn("DOXYSS", " ".join(" ".join(s["argv"]) for s in p["steps"]))
+        self.assertNotIn("HYDROXYSS", " ".join(" ".join(s["argv"]) for s in p["steps"]))
         with self.assertRaises(ValueError):
             linktype.relay_plan("pi@192.168.1.10", "ubuntu@relay.example.com")
 
@@ -107,7 +107,7 @@ class ScriptTests(unittest.TestCase):
                         f'echo "Hash32: x" ;;\n uuid) echo {UUID} ;;\nesac\n')
         for f in [*bin_.iterdir(), xray]:
             f.chmod(0o755)
-        self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "DOXY_ROOT": str(self.root), "SUDO_USER": "u"}
+        self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "HYDROXY_ROOT": str(self.root), "SUDO_USER": "u"}
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -168,7 +168,7 @@ class ScriptTests(unittest.TestCase):
         r = self.run_script(linktype.ORACLE_LINK_SCRIPT, "export")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         line = (self.root / "home/u/.doxy-ss-client").read_text()
-        self.assertTrue(re.match(re.search(r'"ss": r"(\^DOXYSS.*?)",', chainmode.RUNNER).group(1), line))
+        self.assertTrue(re.match(re.search(r'"ss": r"(\^HYDROXYSS.*?)",', chainmode.RUNNER).group(1), line))
         pi_conf = self.root / "etc/doxy-ss/config.json"
         pi_conf.write_text(json.dumps({"server": "203.0.113.5", "server_port": 1, "method": "x", "password": "y",
                                        "locals": [{"protocol": "tun"}]}))
@@ -184,7 +184,7 @@ class ScriptTests(unittest.TestCase):
     def test_pi_takes_the_keys_once_and_builds_the_same_tunnel(self):
         (self.root / "etc/doxy-ss/config.json").write_text(json.dumps({"server": "203.0.113.5", "server_port": 40123}))
         client = self.root / "home/u/.doxy-vless-client"
-        client.write_text("DOXYVLESS bad\n")
+        client.write_text("HYDROXYVLESS bad\n")
         r = self.run_script(linktype.PI_LINK_SCRIPT, "use", "vless")
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse(client.exists())

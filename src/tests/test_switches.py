@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from proxy_gui import home, switchstate, tunservice, ui
+from hydroxy import home, switchstate, tunservice, ui
 from tests import test_home
 
 
@@ -81,7 +81,7 @@ class SwitchTests(test_home.DashboardTests):
         with mock.patch.object(tunservice, "_foreground") as front:
             tunservice.stop_elevated(shell, hwnd=1234)
         front.assert_called_once_with(1234)
-        self.assertEqual(seen[0][0], 1234)         # the prompt belongs to Doxy's window
+        self.assertEqual(seen[0][0], 1234)         # the prompt belongs to Hydroxy's window
 
     def test_the_proxy_switch_follows_windows_and_waits_after_a_click(self):
         view = self.win.view

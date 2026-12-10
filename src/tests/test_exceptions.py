@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import exceptions, home, layouts, tunservice
+from hydroxy import exceptions, home, layouts, tunservice
 from tests import test_home, test_map_layout
 from tests.test_tun_map import tun, scene
 
@@ -61,10 +61,10 @@ class ServiceStepTests(unittest.TestCase):
     def test_apply_goes_through_the_administrator_prompt_with_a_quoted_path(self):
         seen = []
         shell = lambda *a: seen.append(a) or 42
-        ok, _ = tunservice.apply_elevated(Path(r"C:\Doxy data\tun-proposal.json"), shell)
+        ok, _ = tunservice.apply_elevated(Path(r"C:\Hydroxy data\tun-proposal.json"), shell)
         self.assertTrue(ok)
         self.assertEqual(seen[0][1], "runas")
-        self.assertEqual(seen[0][3], 'apply --file "C:\\Doxy data\\tun-proposal.json"')
+        self.assertEqual(seen[0][3], 'apply --file "C:\\Hydroxy data\\tun-proposal.json"')
         self.assertFalse(tunservice.apply_elevated(Path(r"C:\x.json"), lambda *a: 5)[0])
         self.assertFalse(tunservice.apply_elevated(Path('C:\\x"; calc; ".json'), shell)[0])
 

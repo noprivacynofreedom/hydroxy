@@ -1,7 +1,7 @@
 """Rolling delay and loss per route, and which routes auto ping may probe."""
 import unittest
 
-from proxy_gui import home
+from hydroxy import home
 
 
 class RollingTests(unittest.TestCase):

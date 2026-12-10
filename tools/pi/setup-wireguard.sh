@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: WireGuard server on the Raspberry Pi (PC -> Pi, UDP + DNS inside one encrypted tunnel).
+# Hydroxy: WireGuard server on the Raspberry Pi (PC -> Pi, UDP + DNS inside one encrypted tunnel).
 #   sudo bash setup-wireguard.sh                     set up (keys are kept; refuses once the Oracle relay is set up)
 #   sudo bash setup-wireguard.sh --upstream IFACE    force the interface traffic leaves through
 #   sudo bash setup-wireguard.sh --remove            take everything back out

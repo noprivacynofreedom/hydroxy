@@ -5,7 +5,7 @@ import unittest
 
 import tkinter as tk
 
-from proxy_gui import autoroute, autoui, home, routing
+from hydroxy import autoroute, autoui, home, routing
 
 SETUP = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080},
                      {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": 1082},

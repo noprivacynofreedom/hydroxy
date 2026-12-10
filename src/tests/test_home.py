@@ -9,8 +9,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from proxy_gui import api, app, home
-from proxy_gui.core import redact
+from hydroxy import api, app, home
+from hydroxy.core import redact
 from tests import test_startup
 
 PROXIES = {"ROUTE": {"type": "Selector", "now": "PI-WARP", "all": ["PI-WARP", "PI-DIRECT", "DIRECT"]}}
@@ -168,13 +168,13 @@ class DashboardTests(test_startup.WindowBase):
     def test_the_map_follows_the_windows_proxy_switch(self):
         ours = f"127.0.0.1:{self.win.cfg.clash_mixed_port}"
         self.snapshot()
-        self.win.map_grey = False      # unused stops hidden: the straight-out line has no Doxy on it
+        self.win.map_grey = False      # unused stops hidden: the straight-out line has no Hydroxy on it
         for state, bypass in (((False, ""), True), ((True, ours), False), ((False, ""), True)):
             with mock.patch.object(self.win.facts, "system_proxy", return_value=state), \
                     mock.patch.object(self.win, "state", return_value="normal"), \
                     mock.patch.object(home, "poll"), mock.patch.object(self.win, "after"):
                 self.win._live_tick()   # the once-a-second tick reads the switch itself
-            self.assertEqual(self.map_link("pc", "core") is None, bypass, state)   # straight out: Doxy is not on the map
+            self.assertEqual(self.map_link("pc", "core") is None, bypass, state)   # straight out: Hydroxy is not on the map
 
     def test_unused_stops_stay_on_the_map_greyed_out_by_default(self):
         self.snapshot()
@@ -190,7 +190,7 @@ class DashboardTests(test_startup.WindowBase):
         self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
         self.win.proxy_state = (False, "")
         self.win.update_header()
-        self.assertEqual(self.win.status_title.cget("text"), "Doxy works, but your PC isn't using it")
+        self.assertEqual(self.win.status_title.cget("text"), "Hydroxy works, but your PC isn't using it")
         self.win.proxy_state = (True, f"127.0.0.1:{self.win.cfg.clash_mixed_port}")
         self.win.update_header()
         self.assertNotIn("isn't using it", self.win.status_title.cget("text"))
@@ -205,7 +205,7 @@ class DashboardTests(test_startup.WindowBase):
         self.snapshot()
         self.win.live.sites = {"a": {"ok": True, "ms": 5, "detail": "HTTP 204"}}
         self.assertEqual(self.header((False, ""), "connected"), ("Your PC is using the VPN", app.OK))
-        self.assertIn("Doxy's route is not used", self.win.status_detail.cget("text"))
+        self.assertIn("Hydroxy's route is not used", self.win.status_detail.cget("text"))
         self.assertNotEqual(self.header((False, ""), "disconnected")[1], app.OK)
         self.assertNotEqual(self.header((False, ""), "connecting")[1], app.OK)
         self.assertNotEqual(self.header((True, "10.0.0.1:9"), "connected")[0], "Your PC is using the VPN")

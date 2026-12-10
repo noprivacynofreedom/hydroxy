@@ -7,8 +7,8 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import app
-from proxy_gui.install import ICON_CHOICES, choose_icon, chosen_icon, icon_file
+from hydroxy import app
+from hydroxy.install import ICON_CHOICES, choose_icon, chosen_icon, icon_file
 from tests import test_startup
 from tests.test_editor import walk
 
@@ -46,7 +46,7 @@ class IconChoiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             packed = zipfile.ZipFile(module.build(Path(folder) / "t.pyzw")).namelist()
         for name in ICON_CHOICES:
-            self.assertIn(f"proxy_gui/doxy-{name}.ico", packed)
+            self.assertIn(f"hydroxy/hydroxy-{name}.ico", packed)
 
 
 class IconPickerTests(test_startup.WindowBase):

@@ -4,7 +4,7 @@ import math
 import unittest
 from unittest import mock
 
-from proxy_gui import exposure, home, scene
+from hydroxy import exposure, home, scene
 from tests import test_startup
 
 WIDTHS = (900, 1100, 1400, 1860)
@@ -13,7 +13,7 @@ BUSY = {"direct": (900.0, 90.0, 13)}
 SCENES = {   # name: (lanes, hops, build_state options)
     "proxy on": ({}, ["PI-WARP"], {}),
     "proxy on, direct list in use": (BUSY, ["PI-WARP"], {}),
-    "proxy off, nothing using Doxy": ({}, ["PI-WARP"], {"pc_path": "normal"}),
+    "proxy off, nothing using Hydroxy": ({}, ["PI-WARP"], {"pc_path": "normal"}),
     "owner's screenshot: skip route, proxy off": (BUSY, [], {"pc_path": "normal"}),
     "owner's screenshot with the VPN": (BUSY, [], {"pc_path": "normal", "vpn": True}),
     "VPN + proxy, multihop, addresses shown": (BUSY, ["PI-WARP"], {"vpn": SERVERS, "eye": "shown"}),
@@ -117,7 +117,7 @@ class LayoutTests(test_startup.WindowBase):
             for link, strands, _, _ in self.view._link_items:
                 c = self.view.coords(strands[0])
                 long = sum(math.dist(c[i:i + 2], c[i + 2:i + 4]) for i in range(0, len(c) - 2, 2))
-                if not link.b.startswith("vpn") or link.a != "core":   # Doxy's short drop into the VPN
+                if not link.b.startswith("vpn") or link.a != "core":   # Hydroxy's short drop into the VPN
                     self.assertGreater(long, 44, (name, width, link.a, link.b))
 
     def test_every_line_in_use_says_what_it_is(self):
@@ -125,7 +125,7 @@ class LayoutTests(test_startup.WindowBase):
             _, links = self.made(name)
             mute = [(k.a, k.b) for k in links
                     if k.status != "off" and not k.tag and not (k.a == "core" and k.b.startswith("vpn"))]
-            self.assertEqual(mute, [], name)   # Doxy's line into the VPN is explained on the VPN's way out
+            self.assertEqual(mute, [], name)   # Hydroxy's line into the VPN is explained on the VPN's way out
 
     def test_with_no_route_droxy_goes_straight_along_the_row(self):
         if self.scenes:
@@ -149,7 +149,7 @@ class LayoutTests(test_startup.WindowBase):
         if self.scenes:
             self.skipTest("about the built-in setups")
         wrong = []
-        for name in ("proxy on", "proxy off, nothing using Doxy"):
+        for name in ("proxy on", "proxy off, nothing using Hydroxy"):
             self.draw(name, 1400)
             node = next(n for n in self.view.nodes if n.key == "core")
             for clock in (0.0, 1.7, 4.2, 9.9, 13.3):

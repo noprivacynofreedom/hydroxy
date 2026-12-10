@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import home, pacing, scene
+from hydroxy import home, pacing, scene
 from tests import test_home
 
 

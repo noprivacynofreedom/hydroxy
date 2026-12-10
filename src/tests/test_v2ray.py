@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import editor, hops, hopsui, routing, v2ray
-from proxy_gui.config import Config
-from proxy_gui.core import CoreManager
+from hydroxy import editor, hops, hopsui, routing, v2ray
+from hydroxy.config import Config
+from hydroxy.core import CoreManager
 from tests import test_startup
 from tests.test_hops import build, seal, unseal
 

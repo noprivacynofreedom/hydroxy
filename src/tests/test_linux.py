@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from proxy_gui import linux, routing
-from proxy_gui.config import Config
-from proxy_gui.services import local_checks
+from hydroxy import linux, routing
+from hydroxy.config import Config
+from hydroxy.services import local_checks
 from tests.test_checks import healthy_facts
 
 
@@ -40,10 +40,10 @@ class ParserTests(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
         (root / "41").mkdir()
-        (root / "41" / "cmdline").write_bytes(b"/usr/bin/python3.12\0/opt/doxy/Doxy.pyzw\0")
+        (root / "41" / "cmdline").write_bytes(b"/usr/bin/python3.12\0/opt/doxy/Hydroxy.pyzw\0")
         (root / "self").mkdir()
         self.assertEqual(linux.command_lines({"python3"}, root),
-                         [{"pid": 41, "name": "python3", "cmd": "/usr/bin/python3.12 /opt/doxy/Doxy.pyzw"}])
+                         [{"pid": 41, "name": "python3", "cmd": "/usr/bin/python3.12 /opt/doxy/Hydroxy.pyzw"}])
 
     def test_service_state(self):
         answer = lambda text: lambda args: text
@@ -72,8 +72,8 @@ class ProxyTests(unittest.TestCase):
 
 class MenuEntryTests(unittest.TestCase):
     def test_paths_with_spaces_are_quoted(self):
-        text = linux.desktop_entry("/usr/bin/python3", "/home/me/My Apps/Doxy.pyzw", "/home/me/My Apps", "")
-        self.assertIn('Exec="/usr/bin/python3" "/home/me/My Apps/Doxy.pyzw"\n', text)
+        text = linux.desktop_entry("/usr/bin/python3", "/home/me/My Apps/Hydroxy.pyzw", "/home/me/My Apps", "")
+        self.assertIn('Exec="/usr/bin/python3" "/home/me/My Apps/Hydroxy.pyzw"\n', text)
         self.assertNotIn("Icon=", text)
 
 
@@ -82,7 +82,7 @@ class NewUserTests(unittest.TestCase):
 
     def test_defaults_have_no_pi_or_tunnel(self):
         cfg = Config().validate()
-        self.assertEqual((cfg.has_pi, cfg.tunnel_task, cfg.tunnel_watchdog_task, cfg.tunnel_scripts, cfg.allowed_dns),
+        self.assertEqual((cfg.has_gateway, cfg.tunnel_task, cfg.tunnel_watchdog_task, cfg.tunnel_scripts, cfg.allowed_dns),
                          (False, "", "", [], []))
 
     def test_first_setup_is_direct_only(self):

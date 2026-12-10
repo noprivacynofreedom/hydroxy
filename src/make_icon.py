@@ -1,4 +1,4 @@
-"""Draw the Doxy icon: one circle at the top with a line down from it, in each of the colour choices.
+"""Draw the Hydroxy icon: one circle at the top with a line down from it, in each of the colour choices.
 
     python make_icon.py icons        (writes one .ico per colour into that folder)
 
@@ -88,7 +88,7 @@ def main():
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
     for name in COLOURS:
-        (folder / f"doxy-{name}.ico").write_bytes(ico(name))
+        (folder / f"hydroxy-{name}.ico").write_bytes(ico(name))
         print("wrote", name)
 
 

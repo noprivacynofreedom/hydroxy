@@ -1,9 +1,9 @@
 # Set up your own server
 
-Doxy is only the app on your computer. It comes with **no server, no account and no key**. Until you add a server of
-your own, your traffic goes straight out as if Doxy were not there.
+Hydroxy is only the app on your computer. It comes with **no server, no account and no key**. Until you add a server of
+your own, your traffic goes straight out as if Hydroxy were not there.
 
-These steps have not been run end to end with Doxy. If one fails, check the official project's instructions, linked
+These steps have not been run end to end with Hydroxy. If one fails, check the official project's instructions, linked
 under each option.
 
 ## What you need
@@ -45,7 +45,7 @@ sudo systemctl status shadowsocks-libev
 
 Open port 8388, TCP and UDP.
 
-**In Doxy:** Route tab, **Add hop**, Protocol **Shadowsocks**, Server = your server's IP, Port `8388`, Cipher
+**In Hydroxy:** Route tab, **Add hop**, Protocol **Shadowsocks**, Server = your server's IP, Port `8388`, Cipher
 `chacha20-ietf-poly1305`, Key = your password.
 
 Official project: <https://github.com/shadowsocks/shadowsocks-libev>
@@ -105,7 +105,7 @@ Open TCP port 443. Then write your link on one line:
 vless://YOUR_UUID@YOUR_SERVER_IP:443?security=reality&pbk=YOUR_PUBLIC_KEY&sid=YOUR_SHORT_ID&sni=YOUR_SITE&flow=xtls-rprx-vision&type=tcp#MyServer
 ```
 
-**In Doxy:** Route tab, **Paste V2Ray link**.
+**In Hydroxy:** Route tab, **Paste V2Ray link**.
 
 Official project: <https://github.com/XTLS/Xray-install> and <https://github.com/XTLS/REALITY>
 
@@ -154,7 +154,7 @@ Endpoint = YOUR_SERVER_IP:51820
 AllowedIPs = 0.0.0.0/0
 ```
 
-**In Doxy:** Route tab, **Import WireGuard file**. Delete `client.conf` afterwards, because it holds your key.
+**In Hydroxy:** Route tab, **Import WireGuard file**. Delete `client.conf` afterwards, because it holds your key.
 
 Official project: <https://www.wireguard.com/quickstart/>
 

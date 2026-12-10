@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import home, hops, routing, tunservice
-from proxy_gui.config import Config
-from proxy_gui.core import CoreManager
+from hydroxy import home, hops, routing, tunservice
+from hydroxy.config import Config
+from hydroxy.core import CoreManager
 
 SETUP = {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
          "chains": [], "active": "DIRECT", "direct_rules": []}

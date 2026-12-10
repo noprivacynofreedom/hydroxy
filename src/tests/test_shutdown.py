@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import procs, shutdown
-from proxy_gui.audit import Listener
-from proxy_gui.config import Config
-from proxy_gui.system import SSH
+from hydroxy import procs, shutdown
+from hydroxy.audit import Listener
+from hydroxy.config import Config
+from hydroxy.system import SSH
 from tests import test_startup
 
 
@@ -44,7 +44,7 @@ def ssh_on(port):
 
 class FindTests(unittest.TestCase):
     def look(self, tun="off", pi="off", facts=None, run=None, **more):
-        return shutdown.find(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), tun_read=lambda: {"state": tun}, pi_read=lambda: {"state": pi},
+        return shutdown.find(Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), tun_read=lambda: {"state": tun}, pi_read=lambda: {"state": pi},
                              facts=facts or Facts(), run=run or answers(), **more)
 
     def test_reports_each_thing_that_is_running(self):
@@ -71,7 +71,7 @@ class FindTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def test_one_command_in_a_safe_order_with_full_paths(self):
-        text = shutdown.admin_params(found(tun=True, pi=True, tunnel=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]),
+        text = shutdown.admin_params(found(tun=True, pi=True, tunnel=True), Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]),
                                      Path(r"C:\d o\doxy-wg.ps1"), root=r"C:\Windows")
         order = [text.index(part) for part in (
             r'-File "C:\d o\doxy-wg.ps1" down -Elevated', 'droxy-tun.exe" stop <nul',
@@ -81,17 +81,17 @@ class CommandTests(unittest.TestCase):
         self.assertIn(r"C:\Windows\System32\schtasks.exe", text)
 
     def test_the_tasks_are_switched_off_or_windows_restarts_them(self):
-        text = shutdown.admin_params(found(tunnel=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\\Windows")
+        text = shutdown.admin_params(found(tunnel=True), Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\\Windows")
         for task in ("My-Watchdog", "My-Tunnel"):
             self.assertLess(text.index(f'"{task}" /DISABLE'), text.index(f'/End /TN "{task}"'))
 
     def test_taking_the_pi_tunnel_down_is_followed_by_tun_off(self):
-        with mock.patch("proxy_gui.tunservice.installed", return_value=True):
-            text = shutdown.admin_params(found(pi=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), Path("x.ps1"), root=r"C:\\Windows")
+        with mock.patch("hydroxy.tunservice.installed", return_value=True):
+            text = shutdown.admin_params(found(pi=True), Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), Path("x.ps1"), root=r"C:\\Windows")
         self.assertLess(text.index("down -Elevated"), text.index('droxy-tun.exe" stop'))
 
     def test_only_what_is_running_is_named(self):
-        text = shutdown.admin_params(found(tun=True), Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\Windows")
+        text = shutdown.admin_params(found(tun=True), Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), None, root=r"C:\Windows")
         for absent in ("schtasks", "Stop-Process", "powershell"):
             self.assertNotIn(absent, text)
 
@@ -115,14 +115,14 @@ class CommandTests(unittest.TestCase):
         reads = [found(tun=True), found(), found(tunnel=True)] + [found()] * 20
         ticks = iter(range(0, 1000))
         seen = []
-        left = shutdown.wait_gone(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: seen.append(1) or reads.pop(0),
+        left = shutdown.wait_gone(Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: seen.append(1) or reads.pop(0),
                                   sleep=lambda s: None, clock=lambda: next(ticks))
         self.assertEqual(left, found())
         self.assertGreaterEqual(len(seen), 10)
 
     def test_gives_up_after_the_time_limit(self):
         ticks = iter(range(0, 1000, 50))
-        left = shutdown.wait_gone(Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: found(tunnel=True), sleep=lambda s: None,
+        left = shutdown.wait_gone(Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"]), finder=lambda *a, **k: found(tunnel=True), sleep=lambda s: None,
                                   clock=lambda: next(ticks))
         self.assertTrue(left["tunnel"])
 
@@ -131,7 +131,7 @@ class StartAgainTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.cfg = Config(pi_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"], data_dir=self.folder.name)
+        self.cfg = Config(gateway_host="192.168.1.10", tunnel_task="My-Tunnel", tunnel_watchdog_task="My-Watchdog", tunnel_scripts=["Start-MyTunnel", "My-Watchdog"], data_dir=self.folder.name)
         self.marker = Path(self.folder.name) / shutdown.MARKER
 
     def test_only_what_doxy_switched_off_is_offered(self):
@@ -169,11 +169,11 @@ class QuitTests(test_startup.WindowBase):
     def setUp(self):
         super().setUp()
         for name, answer in (("askokcancel", True), ("askyesno", False), ("showwarning", None)):
-            patch = mock.patch(f"proxy_gui.app.messagebox.{name}", return_value=answer)
+            patch = mock.patch(f"hydroxy.app.messagebox.{name}", return_value=answer)
             setattr(self, name, patch.start())
             self.addCleanup(patch.stop)
         for target, value in (("launch", True), ("wait_gone", found())):
-            patch = mock.patch(f"proxy_gui.shutdown.{target}", return_value=value)
+            patch = mock.patch(f"hydroxy.shutdown.{target}", return_value=value)
             setattr(self, target, patch.start())
             self.addCleanup(patch.stop)
         for name in ("exit_app", "show_window"):
@@ -231,14 +231,14 @@ class QuitTests(test_startup.WindowBase):
         self.win.view._restore_proxy = self.win.view._restore_vpn = True
         self.win.quit_app()
         self.assertEqual((self.win.view._restore_proxy, self.win.view._restore_vpn), (False, False))
-        with mock.patch("proxy_gui.actions.run_action") as act:
+        with mock.patch("hydroxy.actions.run_action") as act:
             self.win.do_action("set_system_proxy_clash")
         act.assert_not_called()
         self.finish()
 
     def test_launch_offers_to_start_what_quit_switched_off(self):
-        with mock.patch("proxy_gui.shutdown.must_start_again", return_value=True), \
-                mock.patch("proxy_gui.shutdown.started_again", return_value="ok"):
+        with mock.patch("hydroxy.shutdown.must_start_again", return_value=True), \
+                mock.patch("hydroxy.shutdown.started_again", return_value="ok"):
             self.win.cfg.tunnel_task = "My-Tunnel"
             self.win._offer_tunnel_start()
         self.assertIn("/ENABLE", self.launch.call_args.args[0])

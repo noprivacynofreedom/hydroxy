@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from proxy_gui import api
+from hydroxy import api
 
 TRACE = b"fl=1\nh=1.1.1.1\nip=203.0.113.7\nts=1\nloc=NZ\ncolo=AKL\nwarp=on\n"
 

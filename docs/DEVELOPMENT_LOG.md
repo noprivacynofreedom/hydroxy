@@ -1,9 +1,9 @@
 # Development log
 
-Doxy, 1 to 2 December 2026. No personal identifiers or addresses of the owner are recorded here.
+Hydroxy, 1 to 2 December 2026. No personal identifiers or addresses of the owner are recorded here.
 
 ## Starting point
-Doxy: a stdlib-only Python tkinter app running the mihomo core, with a live map, route editor, VPN control and
+Hydroxy: a stdlib-only Python tkinter app running the mihomo core, with a live map, route editor, VPN control and
 diagnostics. Task given: harden the app (localhost only, per-run random token for actions, validate inputs, never log
 secrets, no shell string building, least privilege). Rules: nothing changes Clash, Windows services or the Pi without
 confirmation; no hiding from investigators; no plain-text router admin credentials.
@@ -23,7 +23,7 @@ confirmation; no hiding from investigators; no plain-text router admin credentia
    the route, UDP refused.
 3. **Service** (`tun/`): install, apply, stop, unblock, uninstall; LocalSystem service with limited service rights;
    status file the app reads (fresh within 3 s); core in a job object; rule re-verify every 5 s; backoff.
-4. **Doxy side:** TUN button, problem-state dialogs, TUN map, exit address as IPv4, "blocked by TUN" label.
+4. **Hydroxy side:** TUN button, problem-state dialogs, TUN map, exit address as IPv4, "blocked by TUN" label.
 5. **Install on owner's PC and verified:** state On, 22 rules counted, route works with no system proxy, fake-IP DNS,
    direct sockets bound to the real adapter blocked, UDP DNS answered by the tunnel.
 6. **Live connection numbers:** system-only controller pipe, counts and speeds only, nothing about sites.
@@ -36,7 +36,7 @@ confirmation; no hiding from investigators; no plain-text router admin credentia
 - Python tests: all pass.
 - Repo scan: no usernames, emails, keys or public addresses in tracked files. Local-only files (`config.json`,
   `data/`) are git-ignored. Example addresses in tests are documentation ranges.
-- Listening ports on the PC: Doxy's own ports are loopback only. Standard Windows ports (135, 445, 139 and others)
+- Listening ports on the PC: Hydroxy's own ports are loopback only. Standard Windows ports (135, 445, 139 and others)
   are open on the network as normal for Windows. **One unexplained item:** UDP port 53 listens on all interfaces,
   owned by an unidentified process. A permission check blocked looking up which program, so the owner should check
   it in Task Manager (Details, by PID) before relying on "no entry points".

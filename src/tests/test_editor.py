@@ -4,7 +4,7 @@ import unittest
 from tkinter import ttk
 from unittest import mock
 
-from proxy_gui import editor, routing
+from hydroxy import editor, routing
 from tests import test_startup
 
 

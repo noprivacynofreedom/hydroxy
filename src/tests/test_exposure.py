@@ -1,7 +1,7 @@
 """The exposure picture must never claim protection it cannot show evidence for."""
 import unittest
 
-from proxy_gui import exposure, scene
+from hydroxy import exposure, scene
 from tests import test_home
 
 
@@ -51,7 +51,7 @@ class FindingTests(unittest.TestCase):
                                         leaks=(("DNS", "fail", "x"),)))
         self.assertEqual(found[0].level, "readable")
         titles = [f.title for f in found]
-        for expected in ("Unencrypted connections open", "Leak test failed: DNS", "Most apps can bypass Doxy",
+        for expected in ("Unencrypted connections open", "Leak test failed: DNS", "Most apps can bypass Hydroxy",
                          "Weak or unsteady link"):
             self.assertIn(expected, titles)
 
@@ -61,7 +61,7 @@ class FindingTests(unittest.TestCase):
     def test_map_tags_follow_the_evidence(self):
         self.assertEqual(exposure.link_tags(facts())["first"][1], "hidden")
         self.assertEqual(exposure.link_tags(facts(ssh_leg=False, warp=""))["first"][1], "unknown")
-        _, links = scene.build_state(True, __import__("proxy_gui.home").home.LiveState(), ["PI-WARP"],
+        _, links = scene.build_state(True, __import__("hydroxy.home").home.LiveState(), ["PI-WARP"],
                                      exposure.link_tags(facts()))
         self.assertEqual([link.tag.split("\n")[0] for link in links],
                          ["STAYS ON THIS PC", "✓ ENCRYPTED WITH SSH", "✓ GOES THROUGH WARP"])

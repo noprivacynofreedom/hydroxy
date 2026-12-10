@@ -4,9 +4,9 @@ import sys
 import unittest
 from types import SimpleNamespace
 
-from proxy_gui.system import SSH
-from proxy_gui import addresses, exposure, hoptest, layouts
-from proxy_gui.hoptest import Result
+from hydroxy.system import SSH
+from hydroxy import addresses, exposure, hoptest, layouts
+from hydroxy.hoptest import Result
 
 
 def done(code=0, out=""):

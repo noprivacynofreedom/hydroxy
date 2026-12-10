@@ -62,7 +62,7 @@ Warning text by check (red, shown before the confirm button):
 
 - **Exit IP check** (sends a request to an outside web service):
   - Sends: one web request to a third-party site.
-  - Consequences: the site, and anyone who can read its logs, learns that your exit address made a request at this time, and that the request came from a Doxy route.
+  - Consequences: the site, and anyone who can read its logs, learns that your exit address made a request at this time, and that the request came from a Hydroxy route.
   - Vectors: the site logs your exit address; it can be correlated with other traffic at the same time; if the core is not yet restricted (step A), a failed or misrouted request can go out from your home address.
   - Action label: "Send one exit check to [site]".
 
@@ -97,7 +97,7 @@ Warning text by check (red, shown before the confirm button):
 
 Rules for all of section E:
 - No automatic repeat. Each press sends once.
-- Results stay in memory. They are not written to the log file, and they are cleared when Doxy closes.
+- Results stay in memory. They are not written to the log file, and they are cleared when Hydroxy closes.
 - The warning is the same whether the check was pressed by the owner or started by a script.
 - If the owner cancels, nothing is sent.
 

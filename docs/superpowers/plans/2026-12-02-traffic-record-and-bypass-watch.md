@@ -37,7 +37,7 @@
 
 ## File structure
 
-| File (`src/proxy_gui/`) | Responsibility |
+| File (`src/hydroxy/`) | Responsibility |
 |---|---|
 | `record.py` (new) | Pure accounting |
 | `recordstore.py` (new) | Settings, encrypted day files, expiry, delete |

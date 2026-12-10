@@ -8,9 +8,9 @@ import time
 import unittest
 from pathlib import Path
 
-from proxy_gui.checks import CheckResult  # noqa: F401  (import check keeps module graph honest)
-from proxy_gui.config import Config
-from proxy_gui.core import (
+from hydroxy.checks import CheckResult  # noqa: F401  (import check keeps module graph honest)
+from hydroxy.config import Config
+from hydroxy.core import (
     CoreManager, extract_prepend_rules, port_free, prepare_config, redact, validate_config,
 )
 
@@ -172,7 +172,7 @@ class PortTests(unittest.TestCase):
 class StopTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
+        self.cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp)
         self.others = []
 
     def tearDown(self):
@@ -209,7 +209,7 @@ class StartGuardTests(unittest.TestCase):
         self.core.write_bytes(b"MZ")
         self.profile = self.tmp / "profile.yaml"
         self.profile.write_text(PROFILE, encoding="utf-8")
-        self.cfg = Config(pi_host="192.168.1.10", data_dir=str(self.tmp / "data"), core_path=str(self.core),
+        self.cfg = Config(gateway_host="192.168.1.10", data_dir=str(self.tmp / "data"), core_path=str(self.core),
                           profile_path=str(self.profile), clash_mixed_port=unused_port())
 
     def tearDown(self):
@@ -229,13 +229,13 @@ class StartGuardTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_missing_profile_is_explained(self):
-        cfg = Config(pi_host="192.168.1.10", data_dir=self.cfg.data_dir, core_path=str(self.core), profile_path="",
+        cfg = Config(gateway_host="192.168.1.10", data_dir=self.cfg.data_dir, core_path=str(self.core), profile_path="",
                      clash_mixed_port=self.cfg.clash_mixed_port)
         mgr = CoreManager(cfg, FakeFacts(), admin_check=lambda: False)
         self.assertIn("profile_path", mgr.start())
 
     def test_port_conflict_blocks_start_and_names_owner(self):
-        from proxy_gui.audit import Listener
+        from hydroxy.audit import Listener
         popen, calls = self.spawn_spy()
         listener = Listener("TCP", "127.0.0.1", self.cfg.clash_mixed_port, 42, "verge-mihomo.exe")
         mgr = CoreManager(self.cfg, FakeFacts(listeners=[listener]), popen=popen, admin_check=lambda: False)
@@ -297,7 +297,7 @@ class ForceStopTests(unittest.TestCase):
                     raise PermissionError("access denied")
                 self.killed = True
         for fail in (False, True):
-            mgr = CoreManager(Config(pi_host="192.168.1.10", data_dir=tempfile.mkdtemp()), None, run=lambda args, **k: ran.append(args))
+            mgr = CoreManager(Config(gateway_host="192.168.1.10", data_dir=tempfile.mkdtemp()), None, run=lambda args, **k: ran.append(args))
             mgr.proc = proc = Proc(fail)
             mgr.force_stop()
             self.assertIsNone(mgr.proc)

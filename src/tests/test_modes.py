@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from proxy_gui import app, modes
+from hydroxy import app, modes
 from tests import test_startup
 
 

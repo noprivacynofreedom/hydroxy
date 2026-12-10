@@ -16,10 +16,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HOST, PATH = "www.gstatic.com", "/generate_204"
 def _pi_host() -> str:
-    """The Pi's address from config.json (pi_host), so no address is written in this file."""
+    """The Pi's address from config.json (gateway_host), so no address is written in this file."""
     try:
         import json
-        return json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("pi_host") or "192.168.1.10"
+        return json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("gateway_host") or "192.168.1.10"
     except (OSError, ValueError):
         return "192.168.1.10"
 
@@ -57,7 +57,7 @@ def web(proxy=None):
 
 def through_socks(port):
     sys.path.insert(0, str(ROOT / "src"))
-    from proxy_gui.checks import socks5_http_get
+    from hydroxy.checks import socks5_http_get
     if b" 204 " not in socks5_http_get("127.0.0.1", port, HOST, PATH, timeout=8)[:64]:
         raise OSError("unexpected reply")
 
@@ -84,25 +84,25 @@ with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Curre
 lines.append(f"      Windows proxy: {'ON' if enabled else 'off'}  {server if server.startswith('127.') else ''}")
 print(lines[-1])
 
-droxy = attempt("1. Doxy's core is listening (7897)", lambda: connect(("127.0.0.1", 7897)))
+droxy = attempt("1. Hydroxy's core is listening (7897)", lambda: connect(("127.0.0.1", 7897)))
 attempt("2. SSH tunnel ports are open (1080)", lambda: connect(("127.0.0.1", 1080)))
 pi = attempt("3. The Pi answers on the home network", lambda: connect(PI))
 names = attempt("4. This PC can look up a website name", lambda: socket.getaddrinfo(HOST, 80))
 plain = attempt("5. Internet with no proxy", web)
 direct_pi = attempt("6. Internet through PI-DIRECT (tunnel only)", lambda: through_socks(1080))
 warp = attempt("7. Internet through PI-WARP (tunnel only)", lambda: through_socks(1082))
-through = attempt("8. Internet through Doxy", lambda: web("http://127.0.0.1:7897"))
+through = attempt("8. Internet through Hydroxy", lambda: web("http://127.0.0.1:7897"))
 
 if enabled and server.endswith(":7897") and not droxy:
-    verdict = "Windows points at Doxy but nothing is listening. Turn the Windows proxy off, or start the core."
+    verdict = "Windows points at Hydroxy but nothing is listening. Turn the Windows proxy off, or start the core."
 elif not pi:
     verdict = "The Pi cannot be reached. Check the VPN's local network sharing."
 elif not (direct_pi or warp):
     verdict = "The Pi is reachable but the tunnel carries nothing. The SSH tunnel or the Pi is the problem."
 elif (direct_pi or warp) and not through:
-    verdict = "The tunnel works but Doxy does not. Send this result and the Logs tab."
+    verdict = "The tunnel works but Hydroxy does not. Send this result and the Logs tab."
 elif not plain and through:
-    verdict = "Doxy works. Only traffic WITHOUT the proxy fails: the VPN connection itself is the problem."
+    verdict = "Hydroxy works. Only traffic WITHOUT the proxy fails: the VPN connection itself is the problem."
 elif not names:
     verdict = "Name lookups fail. The VPN's DNS is the problem."
 elif plain and through:

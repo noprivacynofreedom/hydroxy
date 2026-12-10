@@ -1,8 +1,8 @@
-"""Action view: one envelope per request Doxy really makes, and nothing it did not do or cannot know."""
+"""Action view: one envelope per request Hydroxy really makes, and nothing it did not do or cannot know."""
 import unittest
 from unittest import mock
 
-from proxy_gui import activity, api, home
+from hydroxy import activity, api, home
 from tests import test_home
 from tests.test_features2 import FakeLink
 
@@ -50,15 +50,15 @@ class FlightTests(unittest.TestCase):
         req = self.log.sent("ping", "PI-WARP")
         title, detail = activity.explain(req)
         self.assertEqual(title, "Ping PI-WARP: waiting for a reply")
-        self.assertEqual(detail, "Doxy → PI-WARP → www.gstatic.com   ·   1 web request (HTTP over TCP)")
+        self.assertEqual(detail, "Hydroxy → PI-WARP → www.gstatic.com   ·   1 web request (HTTP over TCP)")
         self.log.answered(req, 132)
         self.assertEqual(activity.explain(req)[0], "Ping PI-WARP: reply in 132 ms")
         numbered = self.log.sent("compare", "DIRECT", number=2, total=5)
         self.assertEqual(activity.explain(numbered)[0], "Compare DIRECT, ping 2 of 5: waiting for a reply")
-        self.assertTrue(activity.explain(numbered)[1].startswith("Doxy → www.gstatic.com"))
+        self.assertTrue(activity.explain(numbered)[1].startswith("Hydroxy → www.gstatic.com"))
         site = self.log.sent("site", "PI-WARP", name="GitHub", host="github.com")
         self.assertEqual(activity.explain(site)[1],
-                         "Doxy → PI-WARP → github.com   ·   web request (HTTPS: encrypted, over TCP)")
+                         "Hydroxy → PI-WARP → github.com   ·   web request (HTTPS: encrypted, over TCP)")
 
     def test_it_forgets_old_ones(self):
         for _ in range(60):

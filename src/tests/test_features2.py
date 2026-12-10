@@ -5,7 +5,7 @@ import unittest
 from tkinter import ttk
 from unittest import mock
 
-from proxy_gui import api, home, routing
+from hydroxy import api, home, routing
 from tests import test_home, test_startup
 from tests.test_editor import walk
 from tests.test_routing import setup_with

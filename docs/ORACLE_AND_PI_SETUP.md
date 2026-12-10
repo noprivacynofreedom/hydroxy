@@ -1,6 +1,6 @@
 # Pi WireGuard + Oracle relay: setup and leak checklist
 
-Route being built: `PC (Doxy TUN) --WireGuard--> Pi --(WARP or home line)--> Internet`, then
+Route being built: `PC (Hydroxy TUN) --WireGuard--> Pi --(WARP or home line)--> Internet`, then
 `Pi --Shadowsocks-2022--> Oracle VM` (see [FINAL_ROUTE.md](FINAL_ROUTE.md)).
 
 ## A. Pi (tonight, step 1)
@@ -11,8 +11,8 @@ Route being built: `PC (Doxy TUN) --WireGuard--> Pi --(WARP or home line)--> Int
    `shred -u doxy-pc.conf`. The file holds keys: never paste it into chat, a screenshot or the log.
 3. Undo everything: `sudo bash setup-wireguard.sh --remove`.
 
-## B. Doxy side (step 2): core WireGuard node
-Doxy's core (mihomo) has a WireGuard outbound. From `doxy-pc.conf`:
+## B. Hydroxy side (step 2): core WireGuard node
+Hydroxy's core (mihomo) has a WireGuard outbound. From `doxy-pc.conf`:
 ```yaml
 proxies:
   - name: PI-WG
@@ -71,7 +71,7 @@ It undoes its own firewall after 3 minutes unless you open a second SSH session 
 |---|---|---|
 | Oracle DNS lookups | The relay resolves names for you in the clear until Mullvad is the exit | Fine for tonight; closed when the Mullvad stage is added |
 | Oracle sees site names | After removing Shadowsocks it sees destinations | The inner Mullvad WireGuard layer (stage later) fixes this |
-| Public IPv6 on the PC | v6 can skip a v4-only tunnel | Doxy TUN + strict mode; check with the leak test |
+| Public IPv6 on the PC | v6 can skip a v4-only tunnel | Hydroxy TUN + strict mode; check with the leak test |
 | Pi with no WARP interface | "WARP" is really your home line | The script says so; use `--upstream` |
 | `DNS = 1.1.1.1` in the PC file | Cloudflare sees the lookups | Same as WARP; swap for the Pi's own resolver later |
 | Home IP changes | You lock yourself out of Oracle | Reserved IP on Oracle side, update both firewalls |

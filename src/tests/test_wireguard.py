@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import editor, exposure, routing, wireguard
-from proxy_gui.config import Config
-from proxy_gui.core import CoreManager, redact
+from hydroxy import editor, exposure, routing, wireguard
+from hydroxy.config import Config
+from hydroxy.core import CoreManager, redact
 from tests import test_startup
 from tests.test_editor import walk
 from tests.test_routing import setup_with
@@ -96,7 +96,7 @@ class ScrubTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.core = self.tmp / "verge-mihomo.exe"
         self.core.write_bytes(b"MZ")
-        self.cfg = Config(pi_host="192.168.1.10", data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47131)
+        self.cfg = Config(gateway_host="192.168.1.10", data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47131)
         data = setup_with(active="WG")
         data["servers"].append(server())
         routing.save(routing.setup_path(self.cfg), data)
@@ -169,7 +169,7 @@ class ImportFormTests(test_startup.WindowBase):
         self.assertNotIn(PRIVATE, saved)
         self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["servers"][-1]["name"], "My VPN")
         self.assertIn("PostUp", told.call_args[0][1])
-        self.assertTrue(source.is_file())    # Doxy never deletes your file
+        self.assertTrue(source.is_file())    # Hydroxy never deletes your file
 
 
 class ExposureTests(unittest.TestCase):

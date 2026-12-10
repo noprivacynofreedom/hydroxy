@@ -1,11 +1,11 @@
-# Doxy quickstart
+# Hydroxy quickstart
 
-For anyone installing or updating Doxy on Windows. Plain steps, in order.
+For anyone installing or updating Hydroxy on Windows. Plain steps, in order.
 
 ## What you need
 - Windows 10 or 11.
 - **Python 3.10 or newer** from python.org. During setup, tick **Add python.exe to PATH**.
-- The build folder (this repo) and its `dist\Doxy.pyzw`. Build it with `python tools\make_release.py` if it's missing.
+- The build folder (this repo) and its `dist\Hydroxy.pyzw`. Build it with `python tools\make_release.py` if it's missing.
 - For a proxy route through your own server: that server set up first (see `docs\SERVER_SETUP.md`).
 
 ## 1. Install or update
@@ -13,21 +13,21 @@ Open PowerShell in the repo folder and run:
 
 ```powershell
 cd "<the repo folder>"
-.\Update-Doxy.ps1
+.\Update-Hydroxy.ps1
 ```
 
 The script shows six numbered steps, each with [OK] or [STOP]:
 1. Checks the new build and Python are there.
-2. Checks Doxy is closed. If it's open, close it and press Enter.
-3. Backs up the current `Doxy.pyzw` and `config.json` to `_old\backups\<date-time>\`.
+2. Checks Hydroxy is closed. If it's open, close it and press Enter.
+3. Backs up the current `Hydroxy.pyzw` and `config.json` to `_old\backups\<date-time>\`.
 4. Keeps only the 2 newest backups.
 5. Installs the new build and checks the copy matches it.
 6. Lists the test steps below.
 
-Your `config.json` and `data\` are never changed. If there is no `config.json` yet, Doxy starts with its built-in defaults.
+Your `config.json` and `data\` are never changed. If there is no `config.json` yet, Hydroxy starts with its built-in defaults.
 
-## 2. Start Doxy
-Start Doxy from its Desktop shortcut, or run `Doxy.pyzw` from the repo folder.
+## 2. Start Hydroxy
+Start Hydroxy from its Desktop shortcut, or run `Hydroxy.pyzw` from the repo folder.
 
 ## 3. Test the connection
 Do these in order. Stop and fix anything that fails before you rely on the connection.
@@ -39,16 +39,16 @@ Do these in order. Stop and fix anything that fails before you rely on the conne
 5. Open a website and check it loads through the route you picked.
 
 ## Go back to the previous build
-Close Doxy, then run:
+Close Hydroxy, then run:
 
 ```powershell
 cd "<the repo folder>"
-.\Update-Doxy.ps1 -Restore
+.\Update-Hydroxy.ps1 -Restore
 ```
 
-This puts back the newest backup. Then start Doxy again.
+This puts back the newest backup. Then start Hydroxy again.
 
 ## Notes
 - Don't delete `config.json` or the `data` folder. They hold your settings and routes.
-- Keep your server keys private. Doxy never shows them on screen.
+- Keep your server keys private. Hydroxy never shows them on screen.
 - Full guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Server setup: [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md).

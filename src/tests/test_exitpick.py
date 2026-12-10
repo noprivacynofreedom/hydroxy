@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui import exitpick
+from hydroxy import exitpick
 
 KEY = "A" * 43 + "="
 NEW = "B" * 43 + "="
@@ -56,7 +56,7 @@ class ScriptTests(unittest.TestCase):
         for name, text in files.items():
             (root / name).write_bytes(text.encode())
             (root / name).chmod(0o755)
-        done = subprocess.run([BASH, "-c", 'export PATH="$(cd bin && pwd):$PATH" DOXY_ROOT=.; bash set.sh "$@"',
+        done = subprocess.run([BASH, "-c", 'export PATH="$(cd bin && pwd):$PATH" HYDROXY_ROOT=.; bash set.sh "$@"',
                                "x", NEW, "203.0.113.7", "51820"], cwd=root, capture_output=True, text=True, timeout=60)
         return done, (root / "etc/wireguard/mullvad.conf").read_text(), (root / "etc/doxy/mv.nft").read_text()
 

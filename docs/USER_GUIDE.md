@@ -1,12 +1,12 @@
-# Doxy user guide
+# Hydroxy user guide
 
 Written 2 December 2026. Plain words. Technical detail is in [DOCUMENTATION.md](DOCUMENTATION.md).
 
 To install a new build, follow [QUICKSTART.md](../QUICKSTART.md) in the repo root.
 
-## What Doxy is, and what it gets you
+## What Hydroxy is, and what it gets you
 
-Doxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
+Hydroxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
 your own Raspberry Pi, and shows you where everything goes.
 
 What it achieves:
@@ -20,7 +20,7 @@ What it achieves:
 ## First time
 
 1. Install Python 3.12 with tkinter. Nothing else to install.
-2. Open Doxy from the Desktop shortcut. It starts the core if one is not running.
+2. Open Hydroxy from the Desktop shortcut. It starts the core if one is not running.
 3. The header shows **Tunnel: on** when the SSH tunnel to the Pi is up. If it says **Start tunnel**, press it.
 4. Press **Run full check**. Green means traffic got through.
 
@@ -30,7 +30,7 @@ What it achieves:
 
 | You want | Do this |
 |---|---|
-| Use Doxy | Open it. Leave **Turn the Windows proxy on when Doxy starts** ticked. |
+| Use Hydroxy | Open it. Leave **Turn the Windows proxy on when Hydroxy starts** ticked. |
 | See where traffic goes | Overview map. Lines are green only when proven. |
 | Check you are not leaking | Press **Run full check**. The exit address should be your route's, not your home's. |
 | Hide the window | Press **X**. It goes to the tray. Right-click the tray icon, **Exit**, to quit. |
@@ -47,7 +47,7 @@ On Overview, under the map, the **Look closer** row has four controls.
 |---|---|
 | **Show addresses** | Adds an address under every device on the map, in any layout. It switches itself off after a minute, is never saved or logged, and says "address not known" where it has none. |
 | **Test from this PC** | Ping and TCP connect to the Pi, a DNS lookup, and a trace to the Pi. |
-| **Test from the Pi** | Runs fixed read-only commands on the Pi over SSH: ping to its router and to the internet, DNS, and a check that the Pi's own link toward its router is inside WARP. Nothing is installed or changed. Needs `"pi_user": "<login name>"` in `config.json`. |
+| **Test from the Pi** | Runs fixed read-only commands on the Pi over SSH: ping to its router and to the internet, DNS, and a check that the Pi's own link toward its router is inside WARP. Nothing is installed or changed. Needs `"gateway_user": "<login name>"` in `config.json`. |
 | **UDP / WebRTC leak test** | Sends a STUN request by UDP straight from this PC, the way a browser's WebRTC does. A reply showing an address other than your route's exit is a leak. With TUN on, UDP is refused, so no reply is the correct result. |
 
 The line under the map shows how many TCP and UDP connections are open now.
@@ -64,18 +64,18 @@ inside WARP by design; the test shows this as information, not as a failure.
 
 - **Check router exposure** (Look closer): asks the router over UPnP which ports it forwards in from the internet. It is read-only, uses no password and only contacts private addresses. A forward you have not accepted is shown as a failure. **Accept router as normal** stores the current forwards as the ones you set up yourself, so later new ones are flagged. UPnP cannot show the firewall level or the DMZ switch; check those in the router pages.
 - **Kill switch on the map:** with TUN on the link reads "KILL SWITCH ON". If the service gives no fresh answer it reads "KILL SWITCH UNSURE".
-- **Timed leak test:** every five minutes, while a route with a known exit is in use and you are not in game mode, Doxy runs the UDP / WebRTC test quietly. A failure turns the exit link red until a later run passes.
+- **Timed leak test:** every five minutes, while a route with a known exit is in use and you are not in game mode, Hydroxy runs the UDP / WebRTC test quietly. A failure turns the exit link red until a later run passes.
 
 ### The map and the switches
 
-- **One map:** This PC > Doxy > Raspberry Pi > Cloudflare WARP > VPN > Internet, always in that order. What carries traffic is lit and animated; everything else is grey and says disconnected. A chain of servers shows one stop each, and a multihop VPN reads "multihop" (click the eye for the server names).
-- **Switches:** TUN, System proxy, VPN, Animations, Auto ping and Show addresses are switches. A switch shows only what the backend reports. After a click it shows STARTING or STOPPING with a spinner until the backend confirms; if the change does not arrive it says DID NOT START or DID NOT STOP for 15 seconds. The Windows administrator prompt for TUN opens in front of Doxy.
-- **Envelopes:** each envelope is one request Doxy made. A red envelope at the start of the route means Doxy sent a request and got no reply (it cannot tell where it stopped). Envelopes appear only while Doxy is carrying traffic.
+- **One map:** This PC > Hydroxy > Raspberry Pi > Cloudflare WARP > VPN > Internet, always in that order. What carries traffic is lit and animated; everything else is grey and says disconnected. A chain of servers shows one stop each, and a multihop VPN reads "multihop" (click the eye for the server names).
+- **Switches:** TUN, System proxy, VPN, Animations, Auto ping and Show addresses are switches. A switch shows only what the backend reports. After a click it shows STARTING or STOPPING with a spinner until the backend confirms; if the change does not arrive it says DID NOT START or DID NOT STOP for 15 seconds. The Windows administrator prompt for TUN opens in front of Hydroxy.
+- **Envelopes:** each envelope is one request Hydroxy made. A red envelope at the start of the route means Hydroxy sent a request and got no reply (it cannot tell where it stopped). Envelopes appear only while Hydroxy is carrying traffic.
 - **What TUN blocks and carries:** the button under Look closer lists what the service blocks (direct internet, DNS outside the tunnel, UDP, IPv6), what it allows, and which programs hold internet connections now.
 
 ## TUN mode
 
-TUN is a separate Windows service called `droxy-tun`. It is a program Doxy installs once, with your approval.
+TUN is a separate Windows service called `droxy-tun`. It is a program Hydroxy installs once, with your approval.
 
 **Install (once).** In a normal PowerShell:
 
@@ -98,18 +98,18 @@ codes with the ones Claude gave you, then type the confirmation it asks for.
 
 Turning TUN **off** needs the Windows administrator prompt again. That is on purpose.
 
-**What the map shows.** With TUN on the map reads: All programs → TUN adapter → Doxy TUN → your route → Internet.
+**What the map shows.** With TUN on the map reads: All programs → TUN adapter → Hydroxy TUN → your route → Internet.
 After the next service update it also shows how many connections are open and the download and upload speed. Until
 then it says "no live numbers". It never invents numbers.
 
 **The Windows proxy switch.** Overview shows **On** and **Off** side by side, with the real Windows setting lit
-and a sentence beside it: Doxy, off, or another proxy (then neither is lit and the address is shown). Pressing the
+and a sentence beside it: Hydroxy, off, or another proxy (then neither is lit and the address is shown). Pressing the
 state already set does nothing. **TUN and the proxy:** TUN already captures every program, and programs that follow the
-Windows proxy would reach Doxy's own core, whose direct route TUN blocks (this is why Steam failed). So turning TUN
-on turns the Windows proxy off if Doxy had it on, tells you first, and turns it back on when TUN is off. If you press
+Windows proxy would reach Hydroxy's own core, whose direct route TUN blocks (this is why Steam failed). So turning TUN
+on turns the Windows proxy off if Hydroxy had it on, tells you first, and turns it back on when TUN is off. If you press
 the proxy switch yourself in between, your choice wins and nothing is restored.
 
-**Direct is blocked under TUN.** If you pick the DIRECT route while TUN is on, Doxy shows "blocked by TUN". That is
+**Direct is blocked under TUN.** If you pick the DIRECT route while TUN is on, Hydroxy shows "blocked by TUN". That is
 correct: the whole point is that nothing goes around the tunnel.
 
 > Screenshot: TUN on, with the map (add yours here)
@@ -120,14 +120,14 @@ Overview, "Program exceptions": **Add program...** picks an .exe (full path only
 
 ## TUN service: install, update, remove
 
-The service runs as LocalSystem. Every elevated step is performed by the operator, never by Doxy or an assistant.
+The service runs as LocalSystem. Every elevated step is performed by the operator, never by Hydroxy or an assistant.
 Each step is gated by an integrity check and a typed confirmation.
 
 **Prerequisites**
 - Windows 11, Administrator rights available through the UAC prompt.
 - A built service binary at `tun\dist\droxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
 - An approved route in `tun\settings.proposal.json` (server, port, home ranges, direct programs).
-- Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Doxy has its own.
+- Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Hydroxy has its own.
 - No other proxy or TUN software holding port 7897 or the adapter name.
 
 **Install**
@@ -141,10 +141,10 @@ Each step is gated by an integrity check and a typed confirmation.
 5. The installer creates `C:\Program Files\Droxy` and `C:\ProgramData\Droxy`, sets Administrators as owner with
    protected ACLs, registers the `droxy-tun` service with a restricted security descriptor (the operator may start
    and read it, not stop, reconfigure or delete it), and refuses to run if the data folder already exists.
-6. Verify: Doxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
+6. Verify: Hydroxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
    (adapter up, core alive, blocking rules counted, route answering).
 
-**Update everything in one step.** Exit Doxy from the tray, then run in an ordinary PowerShell:
+**Update everything in one step.** Exit Hydroxy from the tray, then run in an ordinary PowerShell:
 
 ```powershell
 & "REDACTED\tools\update-all.ps1"
@@ -155,9 +155,9 @@ uninstall and install through the usual administrator prompts. It prints the bui
 must show the same code. `apply-update.ps1` alone updates only the app, never the service.
 
 **Update (replace the binary)**
-1. Turn TUN off in Doxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
+1. Turn TUN off in Hydroxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
 2. `& "REDACTED\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
-3. Rebuilding Doxy itself does not require this; only changes under `tun\` do.
+3. Rebuilding Hydroxy itself does not require this; only changes under `tun\` do.
 
 **Apply a settings change without reinstalling:** `& "REDACTED\tun\manage.ps1" -Action apply` (UAC prompt, summary, confirmation).
 
@@ -187,18 +187,18 @@ editing files. Open **Setup** (the Route tab), press **Create my setup** once if
    - SSH: user name and password.
 3. **Chain through (detour)** says which other hop this one is reached through. For your target route set Shadowsocks
    to nothing, and set the Mullvad WireGuard hop to go through the Shadowsocks hop: your traffic is then wrapped in
-   Shadowsocks on its way out, with the Mullvad tunnel inside it. Doxy refuses loops and refuses to remove or
+   Shadowsocks on its way out, with the Mullvad tunnel inside it. Hydroxy refuses loops and refuses to remove or
    switch off a hop that another hop goes through.
 4. Each row has an **ON | OFF** box, **▲ ▼** to reorder, **Edit**, **Remove**, **Use** (make this node the route in
    use) and **Ping / Handshake**.
-5. Press **Apply and restart core**. Doxy builds the core's setup from your hops. The map on the Overview tab is
+5. Press **Apply and restart core**. Hydroxy builds the core's setup from your hops. The map on the Overview tab is
    drawn from the same hops, in order, from this PC outward.
 
 **Presets.** At the top of the hop card, pick a preset and press **Use preset**. It switches the hops ON or OFF and
 sets the route in one step, then offers to restart the core, so the core and the Overview map change together.
 **Gaming: Direct** is built in: every hop OFF and traffic goes straight out. To make your own, set the hops the way you
 want, press **Save current as preset** and name it (for example "Full lab chain"). A preset stores names only, never a
-key. Doxy refuses a preset that would leave a hop on while the hop it goes through is off.
+key. Hydroxy refuses a preset that would leave a hop on while the hop it goes through is off.
 
 **The map follows your hops.** A hop shown as a plain stop is drawn once. For the Mullvad WireGuard hop, switch **Draw as a
 VPN (entry + exit stops)** ON and type an exit location label (for example the server name). The Overview map then
@@ -211,7 +211,7 @@ hop that is reached through another hop cannot be tested from this PC, and the t
 
 Keys and passwords: they are saved encrypted for your Windows account, shown as dots while you type, and a saved key
 is never shown again (leave the box empty when you edit to keep it). They never go into the log, the map or the test
-results. The file is `data/profiles.json`. Doxy makes it readable only by your Windows user, and refuses to save if
+results. The file is `data/profiles.json`. Hydroxy makes it readable only by your Windows user, and refuses to save if
 Windows will not do that. The core's own temporary config holds the keys while it runs and is wiped after start.
 
 ## When something breaks
@@ -226,34 +226,34 @@ Windows will not do that. The core's own temporary config holds the keys while i
 | **Windows says access denied on start** | The install may be incomplete. Run `& "REDACTED\tun\manage.ps1" -Action uninstall`, then install again. |
 | **Header says Start tunnel** | The SSH link to the Pi is down. Press it. If it fails, check the Pi. |
 | **Exit address shows your home address** | The proxy is not in use. Check the system proxy switch on Overview, or turn TUN on. |
-| **Map says "NOT PROVEN"** | Nothing is wrong yet; Doxy just has not proven it. Press **Run full check**. |
+| **Map says "NOT PROVEN"** | Nothing is wrong yet; Hydroxy just has not proven it. Press **Run full check**. |
 | **Port 7897 already used** | Another proxy app (for example Clash Verge) is running. Exit it. |
 | **Window freezes briefly** | Starting the core can pause it for a moment. Wait. |
 | **A site loads without the tunnel** | Report it. With TUN on, it should be impossible. |
 
 **Remove TUN completely:** `& "REDACTED\tun\manage.ps1" -Action uninstall` (administrator prompt).
 
-## Security: what Doxy does and does not do
+## Security: what Hydroxy does and does not do
 
 - **Local only.** The proxy listens on 127.0.0.1. The core's control pipe is system-only. No port is open to the
   network.
 - **Random secret per run.** Any action needs a per-run random token. Inputs are validated. Secrets are never logged.
 - **TUN service protections:** settings and files are admin-owned; the service cannot be stopped or changed by your
   normal account; turning TUN off needs the Windows prompt; no shell strings are built from input.
-- **Doxy does not change** Clash Verge, Windows services or your Pi without you confirming.
+- **Hydroxy does not change** Clash Verge, Windows services or your Pi without you confirming.
 
-**Not guaranteed:** no software can promise "no leaks, no entry points". What Doxy gives you is tests that you can
+**Not guaranteed:** no software can promise "no leaks, no entry points". What Hydroxy gives you is tests that you can
 repeat. Known gaps are listed in the task board.
 
 > Where to run the leak checks: Diagnostics screen, leak tests and open ports.
 
-## Updating Doxy
+## Updating Hydroxy
 
 ```powershell
 cd REDACTED\src; python build.py
 ```
 
-Exit Doxy from the tray, then:
+Exit Hydroxy from the tray, then:
 
 ```powershell
 & "REDACTED\tools\apply-update.ps1"
@@ -264,6 +264,6 @@ program code it prints.
 
 ## Privacy notes
 
-- `data/core.log` lists programs and sites that used Doxy and is not trimmed. Keep it private. It is not committed
+- `data/core.log` lists programs and sites that used Hydroxy and is not trimmed. Keep it private. It is not committed
   to git.
 - `config.json` and `data/` are local only and git-ignored.

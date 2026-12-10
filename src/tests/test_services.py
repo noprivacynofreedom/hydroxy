@@ -3,10 +3,10 @@ import shutil
 import tempfile
 import unittest
 
-from proxy_gui import history
-from proxy_gui.checks import ProbeError
-from proxy_gui.config import Config
-from proxy_gui.services import Monitor, NetFns, local_checks, local_snapshot, network_snapshot
+from hydroxy import history
+from hydroxy.checks import ProbeError
+from hydroxy.config import Config
+from hydroxy.services import Monitor, NetFns, local_checks, local_snapshot, network_snapshot
 from tests.test_checks import FakeFacts, healthy_facts
 
 
@@ -27,7 +27,7 @@ def fns(warp=b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.7\nwarp=on\n", fail_warp=Fal
 class SnapshotTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp).validate()
+        self.cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp).validate()
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

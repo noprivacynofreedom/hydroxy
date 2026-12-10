@@ -45,11 +45,11 @@ Updated 2 December 2026.
       firewall policy; relay agent secret on its command line; list the relay's public tunnels
 - [x] **Program exceptions for TUN (built 2 December 2026; map shows N SKIP TUNNEL; amber line and recent-connections list still open) (requested 2 December 2026, plan agreed in chat):**
       (1) pick programs with a file picker, plus a list of recent ones from open connections, full paths only;
-      (2) saved as requests in Doxy's data folder; (3) "Apply to TUN" writes a proposal and opens the service's own
+      (2) saved as requests in Hydroxy's data folder; (3) "Apply to TUN" writes a proposal and opens the service's own
       apply step (Windows prompt, shows the difference, typed confirmation), which turns them into approved direct
       programs; (4) the map draws a separate amber line from All programs to Internet, "N PROGRAMS SKIP THE TUNNEL",
       with the names and what the provider can see; (5) the old name-based direct rules become these entries.
-      Open point: programs that follow the Windows proxy (Steam does) reach Doxy's own core, whose direct route is
+      Open point: programs that follow the Windows proxy (Steam does) reach Hydroxy's own core, whose direct route is
       blocked under TUN. Test first: with TUN on, turn the system proxy off and see whether Steam connects through
       the tunnel. If it does, TUN on should offer to turn the system proxy off.
 - [ ] **Finish the rename:** the TUN service's folders, data folder and service name still say Droxy. Plan: build the
@@ -65,6 +65,6 @@ Updated 2 December 2026.
 - [ ] Encrypted DNS in front of the Pi-hole (unbound refused local queries; needs a sudo session to debug).
 - [ ] Database certificate pinning: public certificate saved as data/pi-db.crt (not committed) for the CS2 plugin; enforce REQUIRE SSL after the plugin is confirmed.
 
-- [x] One map (PC > Doxy > Pi > WARP > VPN > Internet), switches with STARTING/STOPPING states, red no-reply envelopes, UAC prompt in front (built 2 December 2026).
+- [x] One map (PC > Hydroxy > Pi > WARP > VPN > Internet), switches with STARTING/STOPPING states, red no-reply envelopes, UAC prompt in front (built 2 December 2026).
 - [ ] Reorganise the Overview by function (connect, route, map, diagnose, exceptions) and set the route by clicking the map.
 - [ ] Remaining yes/no controls on other tabs (Settings, Route, VPN) to switches; one get/read/update/display state path for every control.

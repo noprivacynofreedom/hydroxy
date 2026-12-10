@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from proxy_gui import scene
+from hydroxy import scene
 from tests import test_startup
 from tests.test_map_layout import SCENES, SERVERS, build
 
@@ -92,7 +92,7 @@ class MotionTests(test_startup.WindowBase):
             self.draw(name)
             envelopes = self.centres([box for box, _, _ in self.view._envelopes])
             idle = any(n.key == "core" and n.status == "off" for n in self.view.nodes)
-            self.assertEqual(len(envelopes), 0 if idle else 1, name)   # Doxy carrying nothing: no road to fly along
+            self.assertEqual(len(envelopes), 0 if idle else 1, name)   # Hydroxy carrying nothing: no road to fly along
             if idle:
                 continue
             # its road is the drawn lines joined up, so it passes straight through the shapes between them

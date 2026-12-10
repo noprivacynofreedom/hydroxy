@@ -24,7 +24,7 @@ installed product). Test 4 and the tunnel trial passed, so the blocking rules an
 4. **Install, apply, uninstall, unblock** (`admin.rs`): run by the owner elevated. Install copies the files into
    `C:\Program Files\Droxy\`, compares hashes, sets permissions, creates the service. `apply` shows the full
    difference and needs a typed confirmation. `unblock` is the way back.
-5. **Droxy** (`src/proxy_gui/tunservice.py`): read the snapshot, start the service (list arguments, no shell),
+5. **Droxy** (`src/hydroxy/tunservice.py`): read the snapshot, start the service (list arguments, no shell),
    ask for the administrator prompt to turn off, show truthful state (unknown when the snapshot is old).
 6. **Later slices:** controller pipe restricted to the system account (test 2 is unproven), live route switching,
    live connections and speeds, DNS and IPv6 leak tests, the Pi SSH link with its own key, Shadowsocks / VMess.

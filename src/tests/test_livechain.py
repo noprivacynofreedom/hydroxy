@@ -1,6 +1,6 @@
 import unittest
 
-from proxy_gui import livechain
+from hydroxy import livechain
 
 
 class Clock:

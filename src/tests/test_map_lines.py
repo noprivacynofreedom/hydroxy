@@ -1,7 +1,7 @@
 """One solid line per step. A step that is not communicating is faded and struck through."""
 import unittest
 
-from proxy_gui import exposure, home, scene
+from hydroxy import exposure, home, scene
 from tests import test_startup
 from tests.test_map_layout import SCENES, build
 

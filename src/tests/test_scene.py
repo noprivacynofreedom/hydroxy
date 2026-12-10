@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from proxy_gui import api, home, scene
+from hydroxy import api, home, scene
 from tests import test_startup
 
 PROXIES = {"ROUTE": {"type": "Selector", "now": "PI-WARP", "all": ["PI-WARP"]}}
@@ -56,7 +56,7 @@ class MapStateTests(unittest.TestCase):
         return {(link.a, link.b): link for link in links}
 
     def test_proxy_off_never_shows_the_pc_routed_through_the_proxy(self):
-        # website tests pass through Doxy, but Windows is not sending this PC's apps to it
+        # website tests pass through Hydroxy, but Windows is not sending this PC's apps to it
         nodes, links = scene.build_state(True, self.live(a=True), ["PI-WARP"],
                                          {"first": ("✓ SSH LOCKED", "hidden"), "exit": ("✓ WARP", "hidden")},
                                          pc_path="normal")
@@ -76,12 +76,12 @@ class MapStateTests(unittest.TestCase):
         found = self.by_ends(links)
         self.assertEqual(found[("core", "hop0")].status, "ok")
         self.assertEqual(found[("pc", "core")].count, 2)
-        self.assertIn(("pc", "net"), found)    # the PC as a whole still goes around Doxy
+        self.assertIn(("pc", "net"), found)    # the PC as a whole still goes around Hydroxy
 
     def test_the_other_ways_round_droxy_are_named(self):
         for path, words, status in (("normal", "WINDOWS PROXY IS OFF", "warn"),
                                     ("other","WINDOWS USES ANOTHER PROXY", "warn"),
-                                    ("broken", "PROXY POINTS AT STOPPED DOXY", "bad")):
+                                    ("broken", "PROXY POINTS AT STOPPED HYDROXY", "bad")):
             _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
             link = self.by_ends(links)[("pc", "net")]
             self.assertEqual((link.tag.split("\n")[0], link.status), (words, status))
@@ -91,7 +91,7 @@ class MapStateTests(unittest.TestCase):
         self.assertNotIn(("pc", "net"), self.by_ends(links))
 
     def test_every_active_line_says_what_it_means(self):
-        from proxy_gui import exposure
+        from hydroxy import exposure
         for warp in ("on", "off", ""):
             for ssh, plain in ((True, 0), (False, 2)):
                 tags = exposure.link_tags(exposure.Facts(running=True, direct=False, ssh_leg=ssh, warp=warp,
@@ -105,7 +105,7 @@ class MapStateTests(unittest.TestCase):
         for path in scene.BYPASS:
             _, links = scene.build_state(path != "broken", self.live(), ["PI-WARP"], pc_path=path)
             said = [link.tag for link in links if link.tag]
-            self.assertEqual(len(said), 2, path)   # the way round, and why the Doxy path is dim
+            self.assertEqual(len(said), 2, path)   # the way round, and why the Hydroxy path is dim
             self.assertTrue(all(len(line) <= 32 for tag in said for line in tag.split("\n")), said)
 
     def test_no_bytes_no_dots_and_more_bytes_more_dots(self):

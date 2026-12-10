@@ -3,7 +3,7 @@ import time
 import unittest
 from unittest import mock
 
-from proxy_gui import app, scene
+from hydroxy import app, scene
 from tests import test_startup
 
 

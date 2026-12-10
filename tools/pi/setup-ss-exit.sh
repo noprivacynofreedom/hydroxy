@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: make the Pi send the PC's tunnel traffic (wg0) out through a Shadowsocks relay on Oracle, TCP and UDP.
+# Hydroxy: make the Pi send the PC's tunnel traffic (wg0) out through a Shadowsocks relay on Oracle, TCP and UDP.
 #   sudo bash setup-ss-exit.sh --client-file ~/doxy-ss-client.txt     set up (file comes from harden-oracle.sh)
 #   sudo bash setup-ss-exit.sh --remove                                put the Pi back to leaving via its home line
 # Run setup-wireguard.sh first. Only the PC's traffic (source 10.10.0.0/24) is moved; the Pi's own traffic is untouched.
@@ -122,7 +122,7 @@ chown root:doxyss "$CONF_DIR/config.json"; chmod 640 "$CONF_DIR/config.json"
 
 cat > /etc/systemd/system/$SERVICE.service <<EOF
 [Unit]
-Description=Doxy Shadowsocks exit (tunnel mode)
+Description=Hydroxy Shadowsocks exit (tunnel mode)
 After=network-online.target wg-quick@$WG_IF.service
 Wants=network-online.target
 

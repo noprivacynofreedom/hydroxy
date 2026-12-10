@@ -1,6 +1,6 @@
 # Chain mode: separate or nested (9 December 2026)
 
-Doxy: Home tab > Current proxy > **Chain mode**. Code: `src/proxy_gui/chainmode.py` (the Pi and relay scripts are inside it).
+Hydroxy: Home tab > Current proxy > **Chain mode**. Code: `src/hydroxy/chainmode.py` (the Pi and relay scripts are inside it).
 
 | Mode | Path | Oracle sees |
 |---|---|---|
@@ -14,17 +14,17 @@ Nested details:
 - Kill switch: mv0 down or relay down = the PC has no internet. Rules survive a reboot (wg0 PostUp loads them).
 - MTU: inner 1280, about 1390 bytes on the wire to Oracle. TCP MSS is clamped on mv0.
 - Oracle: the relay user may send only UDP to the Pi's Mullvad server; the relay is unbound from Oracle's Mullvad tunnel.
-- Not changed: SSH to the Pi or Oracle. Doxy routes that use ORC_RELAY directly stop working in nested mode (by design).
+- Not changed: SSH to the Pi or Oracle. Hydroxy routes that use ORC_RELAY directly stop working in nested mode (by design).
 - Relay exit refuses to run in nested mode.
 
 First switch to nested: in your Mullvad account make one more WireGuard config (any server, IPv4 endpoint), then pick it
-as "Pi Mullvad file". Doxy copies it to the Pi, stores it, and shreds the copy.
+as "Pi Mullvad file". Hydroxy copies it to the Pi, stores it, and shreds the copy.
 Each switch ends with a leak test: Pi checks (handshake, Mullvad exit, kill switch, DNS rule, MTU) and PC checks
 (am.i.mullvad.net, the resolver Google sees).
 
 ## Link type: Shadowsocks-2022 or VLESS + Reality
 
-Chain mode > **Link from the Pi to Oracle**. Code: `src/proxy_gui/linktype.py`. Shadowsocks stays the default.
+Chain mode > **Link from the Pi to Oracle**. Code: `src/hydroxy/linktype.py`. Shadowsocks stays the default.
 
 - VLESS + Reality (Xray, free): to your ISP the Pi > Oracle link looks like a normal HTTPS visit to the "Reality name"
   site (default www.microsoft.com). Shadowsocks looks like random bytes. Both are encrypted end to end between Pi and Oracle.

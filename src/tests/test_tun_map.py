@@ -1,9 +1,9 @@
-"""The map follows Doxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
+"""The map follows Hydroxy's TUN service: Auto draws TUN while the service runs, never otherwise, and only claims
 what its state proves."""
 import sys
 import unittest
 
-from proxy_gui import layouts, exposure
+from hydroxy import layouts, exposure
 from tests import test_home, test_map_layout
 from tests.test_layouts import live_state
 
@@ -36,7 +36,7 @@ class LayoutChoiceTests(unittest.TestCase):
 class TunSceneTests(unittest.TestCase):
     def test_on_is_green_end_to_end_with_honest_words(self):
         nodes, links = scene("on")
-        self.assertEqual([n.title for n in nodes], ["All programs", "TUN adapter", "Doxy TUN", "PI-WARP", "Internet"])
+        self.assertEqual([n.title for n in nodes], ["All programs", "TUN adapter", "Hydroxy TUN", "PI-WARP", "Internet"])
         self.assertEqual({k.status for k in links}, {"ok"})
         self.assertEqual(links[0].tag.split("\n")[0], "ALL CAPTURED")
         self.assertTrue(all(k.down == 0 and k.up == 0 for k in links), "no traffic numbers are invented")
@@ -76,7 +76,7 @@ class TunSceneTests(unittest.TestCase):
 
 
 def with_addresses(state, hops=("PI-WARP",)):
-    from proxy_gui import addresses
+    from hydroxy import addresses
     nodes, links = scene(state, hops)
     found = addresses.address_map(pc="192.168.100.200", core_port=7897,
                                   hops=[("127.0.0.1", "1082", "192.168.100.100")] * len(hops), exit_ip="255.255.255.255")
@@ -112,7 +112,7 @@ class TunWindowTests(test_home.DashboardTests):
         self.win.view.refresh()
         self.win.view._draw_scene()
         by = {n.key: n for n in self.win.view.scene.nodes}
-        self.assertNotIn("core", by)       # Doxy is off, so it is not on the live map
+        self.assertNotIn("core", by)       # Hydroxy is off, so it is not on the live map
         self.assertEqual(self.win.view.tun_sw.state, "off")
 
 

@@ -4,13 +4,13 @@
 
 ## 1. What has been done on the Pi
 
-Everything below was run by the owner, from commands written here, or read-only over SSH by Doxy's tests.
+Everything below was run by the owner, from commands written here, or read-only over SSH by Hydroxy's tests.
 
 | When | What | Changed anything? |
 |---|---|---|
 | Audit step 1 | Listening ports, SSH settings, firewall state, pending updates, enabled services, interfaces and routes | No (read-only) |
 | Audit step 2 | Relay agent command line (secret hidden), database users and bind address, VNC config, the leftover tunnel device, Shadowsocks settings, firewall chains, failed SSH logins in 7 days, owners of two listening ports | No (read-only) |
-| Doxy tests over SSH | Ping to the Pi's router and to the internet, DNS lookup, "is the Pi's link toward its router inside WARP" (yes, warp=on), and the Pi's own plain exit | No (fixed read-only commands) |
+| Hydroxy tests over SSH | Ping to the Pi's router and to the internet, DNS lookup, "is the Pi's link toward its router inside WARP" (yes, warp=on), and the Pi's own plain exit | No (fixed read-only commands) |
 | Interim firewall rule | A new table `inet droxy` with one chain: port 3306 accepted only from the CS2 server's address and from the Pi itself, dropped from everyone else (IPv4 and IPv6). A timer was set to delete the table after 10 minutes | **Yes, temporary.** The timer has most likely fired by now. Check with `sudo nft list table inet droxy`. If it says "No such file", the database is open again |
 
 Not done: no packages installed or upgraded, no SSH, database, VNC, Pi-hole or Shadowsocks setting changed, no WireGuard set up, no firewall made permanent.
@@ -28,7 +28,7 @@ Not done: no packages installed or upgraded, no SSH, database, VNC, Pi-hole or S
 - SSH: key login only, passwords off, root login off, no failed logins in the past week.
 - fail2ban and CrowdSec are running.
 - Wi-Fi is down. Shadowsocks listens on loopback only, with a modern cipher.
-- Doxy's route through the Pi is inside WARP (warp=on from the Pi's own WARP proxy).
+- Hydroxy's route through the Pi is inside WARP (warp=on from the Pi's own WARP proxy).
 - DNS for the house comes from Pi-hole; the router handles DHCP.
 
 ## 3. Findings, by priority
@@ -46,13 +46,13 @@ Not done: no packages installed or upgraded, no SSH, database, VNC, Pi-hole or S
 ### Medium
 7. **SSH settings:** X11 forwarding on, six attempts allowed. Set to off and three.
 8. **Household DNS is readable.** Pi-hole's resolver asks the internet in plain text, so the router and the internet provider can see every name looked up in the house.
-9. **The Pi's own traffic (updates, DNS recursion) is not inside WARP.** Only Doxy's route is. This is normal, but it is not "everything from the Pi to the router is encrypted".
+9. **The Pi's own traffic (updates, DNS recursion) is not inside WARP.** Only Hydroxy's route is. This is normal, but it is not "everything from the Pi to the router is encrypted".
 10. **Leftover tunnel device `tun0`**, down, nothing uses it.
 11. **CUPS, Avahi and Bluetooth** are enabled. Disable what you do not use.
 
 ## 4. What needs doing, in order
 
-**A. Router (you log in, Doxy reads).** Open the router's Port Forwarding, UPnP, DMZ and firewall pages. Look for forwards to the Pi on 3306, 5900, 22, 80, 443. This decides how urgent items 1 and 2 are.
+**A. Router (you log in, Hydroxy reads).** Open the router's Port Forwarding, UPnP, DMZ and firewall pages. Look for forwards to the Pi on 3306, 5900, 22, 80, 443. This decides how urgent items 1 and 2 are.
 
 **B. Database (after A).**
 1. Confirm the CS2 skins still work with the interim rule, then make the rule permanent: a small file and a systemd unit that load the same rule at boot, and stop the timer.
@@ -77,8 +77,8 @@ Not done: no packages installed or upgraded, no SSH, database, VNC, Pi-hole or S
 
 **J. WireGuard from this PC to the Pi (for UDP).** Server key on the Pi, PC key made by the service, a new interface that does not touch Pi-hole or the default route, port open to the LAN only. Shadowsocks stays as a second route.
 
-**K. Prove it.** Run the per-point tests again (PC, Pi, UDP/WebRTC), then a capture on the Pi's router-facing side to confirm Doxy's traffic there is unreadable. This is the only way to claim "encrypted from the Pi to the router".
+**K. Prove it.** Run the per-point tests again (PC, Pi, UDP/WebRTC), then a capture on the Pi's router-facing side to confirm Hydroxy's traffic there is unreadable. This is the only way to claim "encrypted from the Pi to the router".
 
 ## 5. Rules kept
 
-Nothing on the Pi changes without the owner running or approving it. Doxy only runs the fixed read-only tests. No secrets are printed or saved. The Pi's login name is kept in the local, git-ignored `config.json` only.
+Nothing on the Pi changes without the owner running or approving it. Hydroxy only runs the fixed read-only tests. No secrets are printed or saved. The Pi's login name is kept in the local, git-ignored `config.json` only.

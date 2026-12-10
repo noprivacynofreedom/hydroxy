@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui.config import find_core, load_config
+from hydroxy.config import find_core, load_config
 
 
 class RetiredKeysTests(unittest.TestCase):

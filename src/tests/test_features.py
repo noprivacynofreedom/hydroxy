@@ -3,14 +3,14 @@ import shutil
 import tempfile
 import unittest
 
-from proxy_gui import actions, history, killswitch
-from proxy_gui.checks import ProbeError
-from proxy_gui.config import Config
-from proxy_gui.leaks import dns_test, ipv6_test, public_ip_test, run_leak_tests
-from proxy_gui.perapp import Conn, classify_apps, parse_established
-from proxy_gui.probes import exit_ip_from_trace, trace_fields
-from proxy_gui.router import router_overview
-from proxy_gui.routes import build_route, parse_mullvad_status
+from hydroxy import actions, history, killswitch
+from hydroxy.checks import ProbeError
+from hydroxy.config import Config
+from hydroxy.leaks import dns_test, ipv6_test, public_ip_test, run_leak_tests
+from hydroxy.perapp import Conn, classify_apps, parse_established
+from hydroxy.probes import exit_ip_from_trace, trace_fields
+from hydroxy.router import router_overview
+from hydroxy.routes import build_route, parse_mullvad_status
 
 TRACE_WARP_ON = b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.7\nwarp=on\n"
 TRACE_WARP_OFF = b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.9\nwarp=off\n"
@@ -19,7 +19,7 @@ TRACE_WARP_OFF = b"HTTP/1.1 200 OK\r\n\r\nip=198.51.100.9\nwarp=off\n"
 class RouteTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
+        self.cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -153,7 +153,7 @@ class KillSwitchTests(unittest.TestCase):
         self.assertTrue(killswitch.get_state(self.tmp)["enabled"])
 
     def test_action_requires_exact_confirm(self):
-        cfg = Config(pi_host="192.168.1.10", data_dir=self.tmp)
+        cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp)
         self.assertFalse(actions.run_action("kill_switch_on", "yes", cfg)["ok"])
         self.assertFalse(killswitch.get_state(self.tmp)["enabled"])
         self.assertTrue(actions.run_action("kill_switch_on", "kill_switch_on", cfg)["ok"])
@@ -162,7 +162,7 @@ class KillSwitchTests(unittest.TestCase):
 
 class RouterTests(unittest.TestCase):
     def test_overview_has_no_credentials(self):
-        cfg = Config(pi_host="192.168.1.10")
+        cfg = Config(gateway_host="192.168.1.10", router_ip="192.168.1.1")
         opened = {("192.168.1.1", 80), ("192.168.1.10", 53)}
         r = router_overview(cfg, lambda h, p: (h, p) in opened, ["192.168.1.10"])
         self.assertTrue(r["router_admin_reachable"])
@@ -177,11 +177,11 @@ class RouterTests(unittest.TestCase):
 class ConfigValidationTests(unittest.TestCase):
     def test_bad_router_ip_rejected(self):
         with self.assertRaises(ValueError):
-            Config(pi_host="192.168.1.10", router_ip="not an ip").validate()
+            Config(gateway_host="192.168.1.10", router_ip="not an ip").validate()
 
     def test_mullvad_flag_must_be_bool(self):
         with self.assertRaises(ValueError):
-            Config(pi_host="192.168.1.10", mullvad_enabled="yes").validate()
+            Config(gateway_host="192.168.1.10", mullvad_enabled="yes").validate()
 
 
 if __name__ == "__main__":

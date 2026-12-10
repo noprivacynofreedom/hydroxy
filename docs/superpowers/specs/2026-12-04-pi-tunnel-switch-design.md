@@ -1,7 +1,7 @@
-# Pi tunnel switch (WireGuard to the Pi) in Doxy
+# Pi tunnel switch (WireGuard to the Pi) in Hydroxy
 
 ## Intent
-One switch in Doxy sends the whole PC through the Pi (Pi > Oracle > Mullvad). The existing TUN mode stays as the
+One switch in Hydroxy sends the whole PC through the Pi (Pi > Oracle > Mullvad). The existing TUN mode stays as the
 other option. No leaks: if the Pi stops answering, internet is blocked until it returns or the switch is turned off.
 
 ## Approaches
@@ -9,7 +9,7 @@ other option. No leaks: if the Pi stops answering, internet is blocked until it 
 2. Shared mihomo TUN with a blocker per system (kept as the other option): per-app rules; more code and testing.
 
 ## Decisions (owner approved)
-- Doxy launches `tools/pc/doxy-wg.ps1 up|down` through one Windows administrator prompt, with no visible window.
+- Hydroxy launches `tools/pc/doxy-wg.ps1 up|down` through one Windows administrator prompt, with no visible window.
 - Fail-closed is the default. `-FailOpen` restores the old behaviour.
 - Only one of Pi tunnel and TUN at a time: each refuses while the other is on.
 - Turning the Pi tunnel on disconnects the Mullvad app and turns the Windows proxy off; both come back when it is off.

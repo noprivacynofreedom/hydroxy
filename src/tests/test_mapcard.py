@@ -1,7 +1,7 @@
 import unittest
 
-from proxy_gui import mapcard
-from proxy_gui.scene import Link, Node
+from hydroxy import mapcard
+from hydroxy.scene import Link, Node
 
 NODES = [Node("pc", "pc", "This PC", "", "ok"), Node("hop0", "hop", "P1 wireguard", "12 ms", "ok"),
          Node("hop1", "hop", "ORC_RELAY", "", "ok"), Node("net", "net", "Internet", "3/3 test sites", "ok")]

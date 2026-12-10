@@ -1,4 +1,4 @@
-# Doxy
+# Hydroxy
 
 A small private proxy app for **Windows 11** and **Linux**. It runs the [mihomo](https://github.com/MetaCubeX/mihomo)
 proxy core with servers you add yourself, and shows what your connection is really doing.
@@ -7,17 +7,17 @@ Written in Python with tkinter. No Python packages to install.
 
 ## Quick start
 
-**Doxy comes with no server.** You need your own: follow **[Set up your own server](docs/SERVER_SETUP.md)**, or use a
+**Hydroxy comes with no server.** You need your own: follow **[Set up your own server](docs/SERVER_SETUP.md)**, or use a
 link or WireGuard file from someone you trust (they can see where your traffic goes).
 
 1. **Install Python 3.12 or newer**, with tkinter.
    - Windows: [python.org](https://www.python.org/downloads/), with "tcl/tk" ticked.
    - Debian, Ubuntu, Raspberry Pi OS: `sudo apt install python3 python3-tk`
-2. **Install [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev).** Doxy uses the mihomo core inside it.
-3. **Unpack the Doxy download and install it.**
+2. **Install [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev).** Hydroxy uses the mihomo core inside it.
+3. **Unpack the Hydroxy download and install it.**
    - Windows: double-click `Install.cmd`
    - Linux: `sh install.sh`
-4. **Open Doxy**, go to the **Route** tab, press **Create my setup**.
+4. **Open Hydroxy**, go to the **Route** tab, press **Create my setup**.
 5. **Add your server**, in the **Hop chain** card:
    - V2Ray: **Paste V2Ray link** (`vmess://` or `vless://`)
    - WireGuard: **Import WireGuard file**
@@ -48,12 +48,12 @@ Until you pick a server the route is DIRECT, which hides nothing.
 ## Without Clash Verge Rev
 
 Take [mihomo](https://github.com/MetaCubeX/mihomo/releases), rename it to `mihomo.exe` (Windows) or `mihomo` (Linux)
-and put it in Doxy's folder after installing: `%LOCALAPPDATA%\Programs\Doxy` on Windows, `~/.local/share/doxy` on
+and put it in Hydroxy's folder after installing: `%LOCALAPPDATA%\Programs\Hydroxy` on Windows, `~/.local/share/doxy` on
 Linux (then `chmod +x` it).
 
 ## Limits
 
-- Without TUN mode, only programs that follow the system proxy use Doxy. Games and some apps do not.
+- Without TUN mode, only programs that follow the system proxy use Hydroxy. Games and some apps do not.
 - No app can promise there are no leaks. Run the tests, and check your browser at
   [browserleaks.com/webrtc](https://browserleaks.com/webrtc).
 - The `data` folder holds your keys and logs (which list sites you visited). Never share or commit it.
@@ -64,16 +64,16 @@ Optional `config.json` next to the app. Everything has a working default; unknow
 
 | Name | Use |
 |---|---|
-| `core_path` | where the mihomo program is, if Doxy does not find it |
+| `core_path` | where the mihomo program is, if Hydroxy does not find it |
 | `clash_mixed_port` | local proxy port (default 7897) |
 | `allowed_dns` | DNS server addresses the DNS leak test accepts |
 | `router_ip` | your router, for the router check |
-| `pi_host`, `pi_user` | optional: a Raspberry Pi of your own reached over SSH |
+| `gateway_host`, `gateway_user` | optional: a Raspberry Pi of your own reached over SSH |
 
 ## Build from source
 
 ```
-python src/build.py              # dist/Doxy.pyzw
+python src/build.py              # dist/Hydroxy.pyzw
 cd src && python -m unittest discover -s tests
 python tools/make_release.py     # dist/release/ : the Windows zip and the Linux tar.gz
 ```
@@ -82,5 +82,5 @@ The release script stops if a download would contain addresses or names from the
 
 ## Not affiliated
 
-Doxy is not affiliated with mihomo, Clash Verge, Mullvad or Cloudflare. None of them is bundled. Released under the
+Hydroxy is not affiliated with mihomo, Clash Verge, Mullvad or Cloudflare. None of them is bundled. Released under the
 [MIT licence](LICENSE), without warranty.

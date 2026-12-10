@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: prove the Pi's own WireGuard server works, with no PC involved.
+# Hydroxy: prove the Pi's own WireGuard server works, with no PC involved.
 #   sudo bash wg-selftest.sh
 # It makes a temporary client inside a private network namespace on the Pi, connects it to wg0 (using the same
 # preshared key as the real PC peer) and pings the tunnel address. It removes everything it made, even on error.

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import editor, exposure, routemap, routing, vpn, vpnview
+from hydroxy import editor, exposure, routemap, routing, vpn, vpnview
 from tests import test_startup
 from tests.test_routing import setup_with
 

@@ -1,11 +1,11 @@
-"""Doxy comes back as it was left, and turns the Windows proxy on at start only as the setting says."""
+"""Hydroxy comes back as it was left, and turns the Windows proxy on at start only as the setting says."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import app, state
+from hydroxy import app, state
 from tests import test_home
 
 

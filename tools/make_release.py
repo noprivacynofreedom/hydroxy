@@ -1,6 +1,6 @@
 """Make the two downloads to share:  python tools/make_release.py
 
-    dist/release/Doxy-<date>-windows.zip   and   Doxy-<date>-linux.tar.gz
+    dist/release/Hydroxy-<date>-windows.zip   and   Hydroxy-<date>-linux.tar.gz
 
 Each holds the app, an installer and README.txt. Nothing from config.json or data/ goes in, and the result is
 scanned for this PC's own addresses and names: a hit stops the release. Run the tests first.
@@ -67,9 +67,9 @@ def files(app: bytes) -> dict[str, dict[str, bytes]]:
         body = (PACKAGING / name).read_text(encoding="utf-8")
         return body.replace("\n", newline).encode("utf-8")
     return {
-        "windows": {"Doxy.pyzw": app, "Install.cmd": text("Install.cmd", "\r\n"),
+        "windows": {"Hydroxy.pyzw": app, "Install.cmd": text("Install.cmd", "\r\n"),
                     "README.txt": text("README.txt", "\r\n")},
-        "linux": {"Doxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")},
+        "linux": {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")},
     }
 
 
@@ -86,7 +86,7 @@ def main() -> int:
     made = []
     for system, group in contents.items():
         group["SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in group.items()).encode()
-        folder = f"Doxy-{stamp}-{system}"
+        folder = f"Hydroxy-{stamp}-{system}"
         if system == "windows":
             path = OUT / f"{folder}.zip"
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:

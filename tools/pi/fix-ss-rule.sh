@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: fix the policy rule so only traffic arriving from the PC (wg0) goes into the Oracle relay tunnel.
+# Hydroxy: fix the policy rule so only traffic arriving from the PC (wg0) goes into the Oracle relay tunnel.
 # The first version matched everything sourced from 10.10.0.0/24, which also caught the Pi's own replies from 10.10.0.1.
 #   sudo bash fix-ss-rule.sh
 set -euo pipefail

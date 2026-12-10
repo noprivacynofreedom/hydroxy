@@ -1,5 +1,5 @@
-# One step: updates the Doxy app and, if its code changed, the TUN service. Run in an ORDINARY PowerShell window.
-# Exit Doxy first (tray icon, Exit). Each Windows administrator prompt belongs to the service's own installer,
+# One step: updates the Hydroxy app and, if its code changed, the TUN service. Run in an ORDINARY PowerShell window.
+# Exit Hydroxy first (tray icon, Exit). Each Windows administrator prompt belongs to the service's own installer,
 # which prints its SHA-256 and waits for a typed confirmation. Compare the code it prints with the one shown here.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -23,4 +23,4 @@ if (-not (Test-Path -LiteralPath $installed)) {
     & $manage -Action uninstall
 }
 & $manage
-Write-Host "Done. In the installer window the program code must be $new. Then open Doxy and press TUN."
+Write-Host "Done. In the installer window the program code must be $new. Then open Hydroxy and press TUN."

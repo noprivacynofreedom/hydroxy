@@ -1,12 +1,12 @@
-# Doxy architectural roadmap (owner's plan, 2 December 2026)
+# Hydroxy architectural roadmap (owner's plan, 2 December 2026)
 
 Target route: see [FINAL_ROUTE.md](FINAL_ROUTE.md). `PC TUN > Pi > OpenWrt > Oracle > Mullvad`.
 Onion design (draft, not built): [superpowers/specs/2026-12-04-onion-chain-design.md](superpowers/specs/2026-12-04-onion-chain-design.md).
 
 ## Status, 5 December 2026
 - Done: chain proof for the Oracle relay step in Hop test (`13028eb`). Mullvad labels on the map show as "typed label, not verified".
-- Done: `Update-Doxy.ps1` installer with 2 backups, Python and build checks, and a restore switch (`649c8fe`). Quickstart: [QUICKSTART.md](../QUICKSTART.md).
-- Not done: the Oracle relay hop is off (`ORC_RELAY`), so its row says "Not tested". Next: switch it on after a test, set `oracle_relay_hop`.
+- Done: `Update-Hydroxy.ps1` installer with 2 backups, Python and build checks, and a restore switch (`649c8fe`). Quickstart: [QUICKSTART.md](../QUICKSTART.md).
+- Not done: the Oracle relay hop is off (`ORC_RELAY`), so its row says "Not tested". Next: switch it on after a test, set `relay_hop`.
 - Not done: nested Mullvad WireGuard (unverified), obfuscating Oracle to Mullvad, the onion wrap for Pi to Oracle.
 
 ## 1. Decouple transport from Windows
@@ -102,7 +102,7 @@ Privacy comes before speed. Order:
 Obfuscation beyond Shadowsocks waits until something is actually blocked.
 
 ### Results, 4 December 2026
-1. Leak check, TUN off: through Doxy's proxy, exit and DNS are Mullvad and there is no IPv6. Everything not using the
+1. Leak check, TUN off: through Hydroxy's proxy, exit and DNS are Mullvad and there is no IPv6. Everything not using the
    proxy goes out from the home address (HTTP, DNS, UDP).
    TUN on (route PI-WARP): web, DNS and IPv6 leave through Cloudflare WARP (New Zealand), **not Mullvad**; UDP is
    rejected; sending from the home network card is blocked. Ping/traceroute were forwarded outside the tunnel:

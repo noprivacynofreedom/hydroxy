@@ -10,7 +10,7 @@ PC TUN (198.18.0.1)                  inner Mullvad WireGuard encryption, end to 
   > Mullvad VPN (exit node)          decrypts the inner tunnel; exits to the Internet (sees only Oracle's address)
 ```
 
-What this means for Doxy (the design the map and the teaching panel should lead toward):
+What this means for Hydroxy (the design the map and the teaching panel should lead toward):
 
 - The inner layer is Mullvad WireGuard from the PC to the exit. The middle machines only carry it, so none of them sees
   a site name. The outer layer is Shadowsocks over the ISP, so the provider sees only an encrypted stream.

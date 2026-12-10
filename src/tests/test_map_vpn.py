@@ -1,8 +1,8 @@
 """The lower lanes: nothing is drawn that is not in use, and the VPN appears only while it is connected."""
 import unittest
 
-from proxy_gui import exposure, home, scene, vpn, vpnview
-from proxy_gui.system import OS
+from hydroxy import exposure, home, scene, vpn, vpnview
+from hydroxy.system import OS
 from tests import test_startup
 
 PROXIES = {"ROUTE": {"type": "Selector", "now": "PI-WARP", "all": ["PI-WARP"]}}
@@ -31,7 +31,7 @@ class DirectLaneTests(unittest.TestCase):
 
     def test_skip_route_mode_always_shows_how_droxy_gets_out(self):
         _, links = state(hops=[])
-        self.assertEqual(links[("core", "net")].tag, "SKIP ROUTE\nDoxy goes straight out")
+        self.assertEqual(links[("core", "net")].tag, "SKIP ROUTE\nHydroxy goes straight out")
 
 
 class VpnShapeTests(unittest.TestCase):
@@ -55,12 +55,12 @@ class VpnShapeTests(unittest.TestCase):
         self.assertEqual(links[("vpn", "net")].tag, "VPN TUNNEL\n+2 skipping your route")
         self.assertEqual(links[("core", "vpn")].count, 2)
         self.assertNotIn(("core", "net"), links)
-        self.assertIn(("core", "hop0"), links)     # the route through Doxy is still there, outside the VPN
+        self.assertIn(("core", "hop0"), links)     # the route through Hydroxy is still there, outside the VPN
 
     def test_a_stopped_droxy_stays_red_with_the_vpn_on(self):
         _, links = state(pc_path="broken", vpn=True)
         self.assertEqual(links[("pc", "vpn")].status, "bad")
-        self.assertIn("STOPPED DOXY", links[("pc", "vpn")].tag)
+        self.assertIn("STOPPED HYDROXY", links[("pc", "vpn")].tag)
 
     def test_every_new_line_of_words_is_short_enough(self):
         for path in ("droxy", "normal", "other", "broken"):

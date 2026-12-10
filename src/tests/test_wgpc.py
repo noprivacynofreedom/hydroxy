@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import wgpc
+from hydroxy import wgpc
 from tests import test_startup
 
 RUNNING = "SERVICE_NAME: x\n        TYPE : 10\n        STATE              : 4  RUNNING\n"
@@ -40,11 +40,11 @@ class ReadTests(unittest.TestCase):
 class LaunchTests(unittest.TestCase):
     def test_asks_windows_for_administrator_with_a_hidden_window(self):
         calls = []
-        ok, _ = wgpc.launch("up", Path(r"C:\d o\doxy-wg.ps1"), shell=lambda *a: calls.append(a) or 42)
+        ok, _ = wgpc.launch("up", Path(r"C:\d o\hydroxy-wg.ps1"), shell=lambda *a: calls.append(a) or 42)
         self.assertTrue(ok)
         _, verb, program, params, _, show = calls[0]
         self.assertEqual((verb, program, show), ("runas", "powershell.exe", 0))
-        self.assertIn(r'-File "C:\d o\doxy-wg.ps1" up -Elevated', params)
+        self.assertIn(r'-File "C:\d o\hydroxy-wg.ps1" up -Gateway 10.10.0.1 -Elevated', params)
         self.assertNotIn("FailOpen", params)
 
     def test_a_refused_prompt_or_a_missing_script_is_reported(self):
@@ -53,7 +53,7 @@ class LaunchTests(unittest.TestCase):
 
 
 def write_log(folder, *lines):
-    log = Path(folder) / "doxy-wg.log"
+    log = Path(folder) / "hydroxy-wg.log"
     log.write_text("".join(f"t {line}{chr(10)}" for line in lines), encoding="utf-8")
     return log
 
@@ -74,7 +74,7 @@ class TunnelTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.now = [1000.0]
         self.pi = wgpc.Tunnel(self.folder.name, clock=lambda: self.now[0])
-        self.log = Path(self.folder.name) / "doxy-wg.log"
+        self.log = Path(self.folder.name) / "hydroxy-wg.log"
 
     def test_not_on_until_the_script_has_tested_the_tunnel(self):
         self.pi.ask("on")
@@ -88,7 +88,7 @@ class TunnelTests(unittest.TestCase):
         self.pi.ask("on")
         write_log(self.folder.name, "start: cmd=up", "UP. Whole PC")
         self.assertEqual(self.pi.update("no-pi", self.log), "")
-        self.assertEqual(self.pi.words(), ("bad", "PI NOT ANSWERING"))
+        self.assertEqual(self.pi.words(), ("bad", "GATEWAY NOT ANSWERING"))
 
     def test_a_rollback_is_reported(self):
         self.pi.ask("on")
@@ -115,14 +115,14 @@ class SwitchTests(test_startup.WindowBase):
         super().setUp()
         self.view = self.win.view
         self.lockdown = ["Block traffic when the VPN is disconnected: off"]
-        tool = mock.patch("proxy_gui.vpn.run", side_effect=lambda *a, **k: (True, self.lockdown[0]))
+        tool = mock.patch("hydroxy.vpn.run", side_effect=lambda *a, **k: (True, self.lockdown[0]))
         tool.start()
         self.addCleanup(tool.stop)
         for name in ("askyesno", "showinfo", "showerror"):
-            patch = mock.patch(f"proxy_gui.home.messagebox.{name}", return_value=True)
+            patch = mock.patch(f"hydroxy.home.messagebox.{name}", return_value=True)
             setattr(self, name, patch.start())
             self.addCleanup(patch.stop)
-        for target, value in (("proxy_gui.wgpc.launch", (True, "ok")), ("proxy_gui.tunservice.start", (True, "ok"))):
+        for target, value in (("hydroxy.wgpc.launch", (True, "ok")), ("hydroxy.tunservice.start", (True, "ok"))):
             patch = mock.patch(target, return_value=value)
             setattr(self, target.split(".")[-1], patch.start())
             self.addCleanup(patch.stop)
@@ -149,7 +149,7 @@ class SwitchTests(test_startup.WindowBase):
     def test_the_vpn_and_proxy_are_refused_while_the_tunnel_is_on(self):
         self.read_now("on")
         self.assertTrue(self.win.pi_blocks("The VPN app", quiet=True))
-        with mock.patch("proxy_gui.app.messagebox.showinfo"), mock.patch("proxy_gui.actions.run_action") as act:
+        with mock.patch("hydroxy.app.messagebox.showinfo"), mock.patch("hydroxy.actions.run_action") as act:
             self.win.do_action("set_system_proxy_clash")
         act.assert_not_called()
 
@@ -189,11 +189,11 @@ class SwitchTests(test_startup.WindowBase):
             return {"ok": True}
 
         running = mock.patch.object(type(self.win.core), "running", new_callable=mock.PropertyMock, return_value=True)
-        with running, mock.patch("proxy_gui.actions.run_action", side_effect=act),                 mock.patch.object(self.win, "_read_proxy"):
+        with running, mock.patch("hydroxy.actions.run_action", side_effect=act),                 mock.patch.object(self.win, "_read_proxy"):
             self.view.toggle_pi()
             self.read_now("off")        # still starting: nothing handed back, and the proxy still works
             self.assertEqual(asked, ["mullvad_disconnect"])
-            with mock.patch("proxy_gui.wgpc.outcome", return_value="up"):
+            with mock.patch("hydroxy.wgpc.outcome", return_value="up"):
                 self.read_now("on")     # proven: now the proxy comes off
             took = ["mullvad_disconnect", "clear_system_proxy"]
             self.assertEqual(asked, took)

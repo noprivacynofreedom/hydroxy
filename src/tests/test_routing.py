@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui import routing
-from proxy_gui.config import Config
-from proxy_gui.core import CoreManager
+from hydroxy import routing
+from hydroxy.config import Config
+from hydroxy.core import CoreManager
 
 BASE = {
     "servers": [
@@ -110,7 +110,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(routing.load(path), BASE)
 
     def test_core_uses_gui_setup_without_any_profile_file(self):
-        cfg = Config(pi_host="192.168.1.10", data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47123)
+        cfg = Config(gateway_host="192.168.1.10", data_dir=str(self.tmp), core_path=str(self.core), clash_mixed_port=47123)
         routing.save(routing.setup_path(cfg), setup_with())
 
         class Ok:
@@ -132,7 +132,7 @@ class StorageTests(unittest.TestCase):
         rules = self.tmp / "rules.yaml"
         rules.write_text("prepend-rules:\n  - PROCESS-NAME,cs2.exe,DIRECT\n  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve\n",
                          encoding="utf-8")
-        data = routing.first_setup(Config(pi_host="192.168.1.10", data_dir=str(self.tmp), rules_path=str(rules), route_choice="PI-WARP"))
+        data = routing.first_setup(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp), rules_path=str(rules), route_choice="PI-WARP"))
         self.assertEqual([s["name"] for s in data["servers"]], ["PI-DIRECT", "PI-WARP"])
         self.assertEqual(data["active"], "PI-WARP")
         self.assertEqual(data["direct_rules"], ["PROCESS-NAME,cs2.exe", "IP-CIDR,100.64.0.0/10"])

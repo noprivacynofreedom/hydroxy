@@ -3,7 +3,7 @@ import itertools
 import unittest
 from unittest import mock
 
-from proxy_gui import layouts, scene
+from hydroxy import layouts, scene
 from tests import test_home, test_map_layout
 from tests.test_map_layout import SERVERS, WIDTHS
 

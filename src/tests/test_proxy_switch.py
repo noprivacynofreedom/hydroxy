@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from proxy_gui import home
+from hydroxy import home
 from tests import test_home
 
 
@@ -20,7 +20,7 @@ class ProxySwitchTests(test_home.DashboardTests):
     def test_on_shows_the_switch_on(self):
         state, said, words = self.screen((True, self.port()))
         self.assertEqual((state, said), ("on", "ON"))
-        self.assertIn("Doxy", words)
+        self.assertIn("Hydroxy", words)
 
     def test_off_shows_the_switch_off_and_it_flips_with_windows(self):
         state, said, words = self.screen((False, ""))
@@ -65,8 +65,8 @@ class TunHandsTheProxyBackTests(test_home.DashboardTests):
         self.snapshot()
         self.win.proxy_state = (True, f"127.0.0.1:{self.win.cfg.clash_mixed_port}")
         view = self.win.view
-        with mock.patch("proxy_gui.home.tunservice.read", return_value=self.tun("off")), \
-                mock.patch("proxy_gui.home.tunservice.start", return_value=(True, "Starting.")), \
+        with mock.patch("hydroxy.home.tunservice.read", return_value=self.tun("off")), \
+                mock.patch("hydroxy.home.tunservice.start", return_value=(True, "Starting.")), \
                 mock.patch.object(home.messagebox, "askyesno", return_value=True) as ask, \
                 mock.patch.object(home.messagebox, "showinfo"), \
                 mock.patch.object(self.win, "_proxy_off") as off:
@@ -81,8 +81,8 @@ class TunHandsTheProxyBackTests(test_home.DashboardTests):
         self.snapshot()
         self.win.proxy_state = (False, "")
         view = self.win.view
-        with mock.patch("proxy_gui.home.tunservice.read", return_value=self.tun("off")), \
-                mock.patch("proxy_gui.home.tunservice.start", return_value=(True, "Starting.")), \
+        with mock.patch("hydroxy.home.tunservice.read", return_value=self.tun("off")), \
+                mock.patch("hydroxy.home.tunservice.start", return_value=(True, "Starting.")), \
                 mock.patch.object(home.messagebox, "askyesno", return_value=True), \
                 mock.patch.object(home.messagebox, "showinfo"), \
                 mock.patch.object(self.win, "_proxy_off") as off:
@@ -93,7 +93,7 @@ class TunHandsTheProxyBackTests(test_home.DashboardTests):
     def test_the_proxy_comes_back_only_once_tun_is_really_off(self):
         view = self.win.view
         view._restore_proxy = True
-        with mock.patch("proxy_gui.home.actions.run_action") as run:
+        with mock.patch("hydroxy.home.actions.run_action") as run:
             view._maybe_restore_proxy(self.tun("on"))
             view._maybe_restore_proxy(self.tun("starting"))
             self.assertFalse(run.called)

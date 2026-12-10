@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doxy: harden a fresh Oracle Cloud Ubuntu VM and install a Shadowsocks-2022 relay that only your home can talk to.
+# Hydroxy: harden a fresh Oracle Cloud Ubuntu VM and install a Shadowsocks-2022 relay that only your home can talk to.
 #   sudo bash harden-oracle.sh --home-ip 203.0.113.7 [--ss-port 4433] [--ssh-port 22]
 # Run it over SSH from your home connection. A safety timer undoes the firewall after 3 minutes unless you confirm.
 # Prints nothing secret to the screen; the client details go to /root/doxy-ss-client.txt (mode 600).
@@ -96,7 +96,7 @@ chmod 640 /etc/shadowsocks/config.json
 
 cat > /etc/systemd/system/doxy-ss.service <<EOF
 [Unit]
-Description=Doxy Shadowsocks relay
+Description=Hydroxy Shadowsocks relay
 After=network-online.target chrony.service
 Wants=network-online.target
 

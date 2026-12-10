@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui import chainmode
+from hydroxy import chainmode
 
 BASH = shutil.which("bash") if os.name != "nt" else None
 NFT = shutil.which("nft")
@@ -67,7 +67,7 @@ class ScriptTests(unittest.TestCase):
             (bin_ / name).write_text(f"#!/bin/bash\necho {out}\nexit 0\n")
         for f in bin_.iterdir():
             f.chmod(0o755)
-        self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "DOXY_ROOT": str(self.root)}
+        self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "HYDROXY_ROOT": str(self.root)}
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

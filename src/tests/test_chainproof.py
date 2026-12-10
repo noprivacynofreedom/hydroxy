@@ -1,6 +1,6 @@
 import unittest
 
-from proxy_gui import chainproof
+from hydroxy import chainproof
 
 ORACLE = "198.51.100.7"
 HOME = "192.0.2.44"

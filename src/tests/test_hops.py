@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from proxy_gui import hops, hoptest, routing
+from hydroxy import hops, hoptest, routing
 
 KEY = base64.b64encode(bytes(range(32))).decode()
 KEY2 = base64.b64encode(bytes(range(1, 33))).decode()
@@ -233,7 +233,7 @@ class RouteChoiceTests(unittest.TestCase):
         self.assertEqual(hops.route_choices(data), [])
 
     def test_the_route_tab_map_shows_the_chain_and_what_each_hop_is(self):
-        from proxy_gui import routemap
+        from hydroxy import routemap
         setup = {"servers": [{"name": "PI-DIRECT", "type": "socks5", "server": "127.0.0.1", "port": 1080}],
                  "chains": [], "active": "PI-DIRECT", "direct_rules": []}
         data = build(wg("Raspberry Pi WG"), ss("Oracle relay", detour="Raspberry Pi WG"))
@@ -330,12 +330,12 @@ class VpnStopsTests(unittest.TestCase):
             self.assertNotIn(secret, text)
 
     def test_the_live_map_draws_the_real_chain_with_hidden_locations(self):
-        from proxy_gui import layouts
+        from hydroxy import layouts
         data = self.chain()
         stops = [(t, "hidden") for t, _ in hops.vpn_stops(data, "Mullvad")]
         nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
                                        vpn=False, tags={}, route_vpn=stops)
-        self.assertEqual([n.title for n in nodes], ["This PC", "Doxy", "Raspberry Pi", "Oracle relay", "VPN entry node",
+        self.assertEqual([n.title for n in nodes], ["This PC", "Hydroxy", "Raspberry Pi", "Oracle relay", "VPN entry node",
                                                     "VPN exit node", "Internet"])
         keys = [n.key for n in nodes]
         self.assertEqual([(k.a, k.b) for k in links if k.status != "off"], list(zip(keys, keys[1:])))
@@ -343,7 +343,7 @@ class VpnStopsTests(unittest.TestCase):
         self.assertNotIn("198.51.100.7", repr(nodes) + repr(links))
 
     def test_locations_show_when_revealed_and_a_long_chain_wraps_to_two_rows(self):
-        from proxy_gui import layouts
+        from hydroxy import layouts
         data = self.chain()
         nodes, links = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.map_names(data, "Mullvad"),
                                        vpn=False, tags={}, route_vpn=hops.vpn_stops(data, "Mullvad"), eye="shown")
@@ -356,7 +356,7 @@ class ImportTests(unittest.TestCase):
         conf = ("[Interface]\nPrivateKey = %s\nAddress = 10.10.0.2/32\nDNS = 1.1.1.1\nMTU = 1280\n"
                 "[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = 192.168.1.10:51820\nAllowedIPs = 0.0.0.0/0\n"
                 % (KEY, KEY2, PSK))
-        from proxy_gui import wireguard
+        from hydroxy import wireguard
         entry, _ = wireguard.parse(conf, "doxy-pc", protect=seal)
         data = hops.put_hop(hops.empty(), hops.plain_from_entry(entry, unseal), seal=seal)
         out = hops.compile_proxies(data, unseal)[0]
@@ -367,7 +367,7 @@ class ImportTests(unittest.TestCase):
 
 class MapTests(unittest.TestCase):
     def test_the_map_is_drawn_from_the_configured_hops_in_order(self):
-        from proxy_gui import layouts
+        from hydroxy import layouts
         data = build(socks("Pi"), ss("Oracle", detour="Pi"), wg("Mullvad", detour="Oracle"))
         nodes, _ = layouts.unified(running=True, proxy_ours=True, tun={}, hops=hops.chain_names(data, "Mullvad"),
                                    vpn=None, tags={})
@@ -492,11 +492,11 @@ class NodeTestTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "key encryption needs Windows")
 class CoreBuildTests(unittest.TestCase):
     def test_the_core_config_is_built_from_profiles_json(self):
-        from proxy_gui.config import Config
-        from proxy_gui.core import CoreManager
+        from hydroxy.config import Config
+        from hydroxy.core import CoreManager
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        cfg = Config(pi_host="192.168.1.10", data_dir=str(tmp))
+        cfg = Config(gateway_host="192.168.1.10", data_dir=str(tmp))
         routing.save(routing.setup_path(cfg), {"servers": [{"name": "PI", "type": "socks5", "server": "127.0.0.1",
                                                            "port": 1080}], "chains": [], "active": "PI",
                                               "direct_rules": []})

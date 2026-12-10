@@ -1,4 +1,4 @@
-"""Tests for startup cleanup (which processes count as Doxy's) and for the window's buttons."""
+"""Tests for startup cleanup (which processes count as Hydroxy's) and for the window's buttons."""
 import dataclasses
 import gc
 import shutil
@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from proxy_gui import app, startup
-from proxy_gui.config import Config
+from hydroxy import app, startup
+from hydroxy.config import Config
 from tests.test_checks import healthy_facts
 
 CFG_FILE = Path(r"C:\Users\me\Desktop\Droxy\data\core\config.yaml")
@@ -22,11 +22,11 @@ def proc(pid, name, cmd):
 
 
 PROCS = [
-    proc(10, "pythonw.exe", "pythonw  -m proxy_gui"),
-    proc(11, "pythonw.exe", "pythonw -m proxy_gui"),                      # ourselves
+    proc(10, "pythonw.exe", "pythonw  -m hydroxy"),
+    proc(11, "pythonw.exe", "pythonw -m hydroxy"),                      # ourselves
     proc(12, "python.exe", "python -m unittest discover -s tests"),
     proc(14, "pythonw.exe", r'"C:\Python312\pythonw.exe" "C:\Users\me\Desktop\Droxy\Droxy.pyzw"'),
-    proc(16, "pythonw.exe", r'"C:\Python312\pythonw.exe" "C:\Users\me\Desktop\Droxy\Doxy.pyzw"'),   # the new name
+    proc(16, "pythonw.exe", r'"C:\Python312\pythonw.exe" "C:\Users\me\Desktop\Droxy\Hydroxy.pyzw"'),   # the new name
     proc(15, "python.exe", r"python C:\tools\notdroxy.pyzw"),
     proc(13, "python.exe", r"python C:\bot\server.py"),
     proc(20, CORE, rf'"C:\Program Files\Clash Verge\{CORE}" -d {CFG_FILE.parent} -f {CFG_FILE}'),
@@ -60,24 +60,24 @@ class WindowBase(unittest.TestCase):
         quiet = mock.patch.object(app.vpnview, "reload")
         quiet.start()
         self.addCleanup(quiet.stop)
-        # ...and must not depend on whether this PC has Doxy's TUN service installed or running
+        # ...and must not depend on whether this PC has Hydroxy's TUN service installed or running
         self.tun_state = {"state": "off", "detail": "", "route": "", "age": 0.0}
-        tun = mock.patch("proxy_gui.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
+        tun = mock.patch("hydroxy.tunservice.read", side_effect=lambda *a, **k: dict(self.tun_state))
         tun.start()
         self.addCleanup(tun.stop)
         # ...nor on whether the Pi tunnel is up here
         self.pi_state = {"state": "off"}
-        pi = mock.patch("proxy_gui.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
+        pi = mock.patch("hydroxy.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
         pi.start()
         self.addCleanup(pi.stop)
         # ...and a window test must never find (or stop) the real programs running here
-        quit_find = mock.patch("proxy_gui.shutdown.find",
+        quit_find = mock.patch("hydroxy.shutdown.find",
                                return_value={"tun": False, "pi": False, "tunnel": False, "verge": False})
         self.find = quit_find.start()
         self.addCleanup(quit_find.stop)
         self.tmp = tempfile.mkdtemp()
         try:
-            cfg = dataclasses.replace(Config(pi_host="192.168.1.10"), data_dir=self.tmp)
+            cfg = dataclasses.replace(Config(gateway_host="192.168.1.10"), data_dir=self.tmp)
             self.win = app.App(cfg, facts=healthy_facts(cfg))
         except tk.TclError:
             self.skipTest("no display")

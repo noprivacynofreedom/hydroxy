@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proxy_gui import allowpc
+from hydroxy import allowpc
 
 
 class ConsequencesTest(unittest.TestCase):

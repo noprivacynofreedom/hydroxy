@@ -1,5 +1,5 @@
 #!/bin/bash
-# Doxy Pi host firewall: default deny on inbound. Run on the Pi with sudo.
+# Hydroxy Pi host firewall: default deny on inbound. Run on the Pi with sudo.
 #   sudo bash pi-firewall.sh apply <CS2_HOST_ADDRESS>   loads the rules and arms a 5 minute automatic undo
 #   sudo bash pi-firewall.sh keep                        after you tested: cancels the undo and makes it permanent
 #   sudo bash pi-firewall.sh undo                        removes the rules and the permanent service
@@ -46,7 +46,7 @@ keep)
   systemctl stop doxy-fw-undo.timer 2>/dev/null || true
   cat > /etc/systemd/system/doxy-fw.service <<'EOF'
 [Unit]
-Description=Doxy Pi host firewall
+Description=Hydroxy Pi host firewall
 After=network-pre.target
 Before=network.target
 [Service]
