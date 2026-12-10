@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
 from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, mapcard, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MUTED, OK, SMALL, WAIT, WARN, Switch, button, card_title, label
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MONO_BOLD, MUTED, NYX_ACCENT, OK, SMALL, WAIT, WARN, Switch, button, card_title, label
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
@@ -389,7 +389,7 @@ class HomeView:
         bar.pack(fill="x")
 
         def opt(name: str, left: str, right: str, command, tip: str, on_side: str = "left"):
-            title = label(bar, name, FG, BOLD)
+            title = label(bar, name, NYX_ACCENT, MONO_BOLD)
             title.pack(side="left", padx=(0, 6))
             pill = PillPair(bar, left, right, command, on_side=on_side)
             pill.pack(side="left", padx=(0, 26))
@@ -495,7 +495,7 @@ class HomeView:
         row.pack(fill="x", pady=(6, 0))
         closer = tk.Frame(self._top_row, bg=CARD)     # Look closer sits with the other ON / OFF switches
         closer.pack(side="left", padx=(16, 0))
-        closer_label = label(closer, "Look closer", FG, BOLD)
+        closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD)
         closer_label.pack(side="left", padx=(0, 8))
         self.addr_btn = Switch(closer, self.toggle_addresses, label_w=12, quiet=True)
         self.addr_btn.pack(side="left")
@@ -519,7 +519,7 @@ class HomeView:
         """Programs that may skip the tunnel. Listed here, made real only by the service's own Windows step."""
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
-        label(row, "Program exceptions", FG, BOLD).pack(side="left", padx=(0, 10))
+        label(row, "PROGRAM EXCEPTIONS", NYX_ACCENT, MONO_BOLD).pack(side="left", padx=(0, 10))
         button(row, "Add program...", self.add_exception).pack(side="left", padx=1)
         button(row, "Remove selected", self.remove_exception).pack(side="left", padx=1)
         button(row, "Apply to TUN (Windows prompt)", self.apply_exceptions).pack(side="left", padx=1)
@@ -848,7 +848,7 @@ class HomeView:
         # with WireGuard to the gateway (wgpc.py). One ON | OFF switch, like System proxy below.
         from .app import Tip
         self.primary_btns = {}
-        nic_label = label(top, "NIC", FG, BOLD)
+        nic_label = label(top, "NIC", NYX_ACCENT, MONO_BOLD)
         nic_label.pack(side="left", padx=(0, 8))
         self.pi_sw = Switch(top, self.toggle_nic, label_w=12, quiet=True)
         self.pi_sw.pack(side="left")
@@ -874,7 +874,7 @@ class HomeView:
         grid.pack(anchor="w", pady=(8, 0))
 
         def adv_row(row: int, name: str, control, hint: str, tip: str):
-            title = label(grid, name, FG, BOLD)
+            title = label(grid, name.upper(), NYX_ACCENT, MONO_BOLD)
             title.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
             control.grid(row=row, column=1, sticky="w", pady=2)
             label(grid, hint, MUTED, SMALL).grid(row=row, column=2, sticky="w", padx=(12, 0))
@@ -915,7 +915,7 @@ class HomeView:
         row = tk.Frame(top, bg=CARD)
         row.pack(side="left", padx=(16, 0))
         self.proxy_row = row
-        proxy_label = label(row, "SYS PRX", FG, BOLD)
+        proxy_label = label(row, "SYS PRX", NYX_ACCENT, MONO_BOLD)
         proxy_label.pack(side="left")
         # a switch: it shows only what Windows reports, and a spinner while a change is on its way
         self.proxy_sw = Switch(row, self.flip_proxy, label_w=12, quiet=True)
@@ -931,7 +931,7 @@ class HomeView:
         mode_box = tk.Frame(self._second_row, bg=CARD)
         mode_box.pack(side="left")
         self.mode_box = mode_box
-        mode_label_w = label(mode_box, "Mode", FG, BOLD)
+        mode_label_w = label(mode_box, "MODE", NYX_ACCENT, MONO_BOLD)
         mode_label_w.pack(side="left", padx=(0, 6))
         self.mode_btns = {}
         for mode in api.MODES:
@@ -944,7 +944,7 @@ class HomeView:
             box = tk.Frame(self._top_row, bg=CARD)   # VPN EXIT: with the other ON / OFF switches
             box.pack(side="left", padx=(16, 0))
             self.vpn_box = box
-            self.vpn_label = label(box, "VPN EXIT", FG, BOLD)
+            self.vpn_label = label(box, "VPN EXIT", NYX_ACCENT, MONO_BOLD)
             self.vpn_label.pack(side="left", padx=(0, 8))
             self.vpn_sw = Switch(box, self.toggle_mullvad, label_w=12, quiet=True)
             self.vpn_sw.pack(side="left")
@@ -953,7 +953,7 @@ class HomeView:
                             "chain already ends in a VPN on the gateway or relay.")
             # the entry server (multihop) sits with the other advanced choices
             self.vpn_entry_sw = Switch(self.adv_grid, self.toggle_entry, label_w=60)
-            self.vpn_entry_label = label(self.adv_grid, "VPN entry (multihop)", FG, BOLD)
+            self.vpn_entry_label = label(self.adv_grid, "VPN ENTRY (MULTIHOP)", NYX_ACCENT, MONO_BOLD)
             self.vpn_entry_label.grid(row=10, column=0, sticky="w", padx=(0, 10), pady=2)
             self.vpn_entry_sw.grid(row=10, column=1, sticky="w", pady=2)
             label(self.adv_grid, "the VPN app adds a first server in front of its exit", MUTED, SMALL).grid(
@@ -1189,7 +1189,7 @@ class HomeView:
         from .app import Tip
         auto = tk.Frame(head, bg=CARD)
         auto.pack(side="left", padx=(24, 0))
-        auto_label = label(auto, "Auto ping", FG, BOLD)
+        auto_label = label(auto, "AUTO PING", NYX_ACCENT, MONO_BOLD)
         auto_label.pack(side="left", padx=(0, 8))
         self.auto_btn = Switch(auto, self.toggle_auto_ping, label_w=12, quiet=True)
         self.auto_btn.pack(side="left")
