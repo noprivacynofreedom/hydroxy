@@ -415,7 +415,7 @@ class HomeView:
         upper.pack(fill="x")
         controls = tk.Frame(upper, bg=CARD)
         controls.pack(side="left", fill="both", expand=True, anchor="n")
-        sites = tk.Frame(upper, bg=CARD)
+        sites = self._sites_box = tk.Frame(upper, bg=CARD)
         sites.pack(side="right", anchor="n", padx=(12, 0))
         self._controls(controls)
         self._view_picker(controls)
@@ -493,8 +493,8 @@ class HomeView:
         """Addresses on the map, and tests run from each point on the route."""
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", pady=(6, 0))
-        closer = tk.Frame(self._top_row, bg=CARD)     # Look closer sits with the other ON / OFF switches
-        closer.pack(side="left", padx=(16, 0))
+        closer = tk.Frame(self._sites_box, bg=CARD)     # Look closer: under the site checks, on the right
+        closer.pack(anchor="e", pady=(6, 0))
         closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD)
         closer_label.pack(side="left", padx=(0, 8))
         self.addr_btn = Switch(closer, self.toggle_addresses, label_w=12, quiet=True)
