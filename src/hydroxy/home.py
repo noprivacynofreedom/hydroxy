@@ -430,7 +430,8 @@ class HomeView:
         self.chain_view = None
         self.scene.set_animated(self.app.map_animate)
         self._show_motion_state()
-        self._ip(card)
+        self._ip(tk.Frame(card, bg=CARD))      # never packed: the words are drawn inside the map
+        self.scene.on_ip(self.toggle_ip, self.check_ip)
         self.chain_steps = label(card, "", MUTED, SMALL)
         self.chain_steps.pack(anchor="w")
         self.advice_text = label(card, "", WARN, SMALL, wraplength=1100)    # what is weak, who can see it, and the safest fix
@@ -1200,10 +1201,42 @@ class HomeView:
             button(head, "Live chain", lambda: livechain.open_window(self.app)).pack(side="right", padx=(0, 8))
         self.auto_note = label(card, "", MUTED, SMALL)
         self.auto_note.pack(anchor="w", pady=(4, 0))
-        self.route_rows = tk.Frame(card, bg=CARD)
-        self.route_rows.pack(fill="x", pady=(4, 0))
+        from .ui import LINE
+        border = tk.Frame(card, bg=LINE, padx=1, pady=1)
+        border.pack(fill="x", pady=(4, 0))
+        self.route_rows = tk.Frame(border, bg=CARD, padx=6, pady=2)
+        self.route_rows.pack(fill="x")
+        self._routes_open = False
+        self._route_rows: dict[str, tuple] = {}
+        self._routes_shown = None
         self.route_widgets: dict[str, tuple] = {}
         self.route_sparks: dict[str, tk.Canvas] = {}
+
+    def toggle_routes(self) -> None:
+        """Open or close the route list. Closed, only the route in use shows; open, every route does."""
+        self._routes_open = not self._routes_open
+        self._show_route_rows(self.app.live.chosen)
+
+    def choose_and_close(self, name: str) -> None:
+        self.choose(name)
+        self._routes_open = False
+        self._show_route_rows(name)
+
+    def _show_route_rows(self, chosen) -> None:
+        if not self._route_rows:
+            return
+        key = (self._routes_open, chosen, tuple(self._route_rows))
+        if key == self._routes_shown:
+            return
+        self._routes_shown = key
+        in_list = chosen if chosen in self._route_rows else next(iter(self._route_rows))
+        for name, (row, title, words) in self._route_rows.items():
+            row.pack_forget()
+            arrow = ("  ▴" if self._routes_open else "  ▾") if name == in_list else ""
+            title.configure(text=words + arrow)
+        order = [in_list] + ([n for n in self._route_rows if n != in_list] if self._routes_open else [])
+        for name in order:
+            self._route_rows[name][0].pack(fill="x", pady=2)
 
     def _sites(self, parent, compact: bool = False):
         card = self.app._card(parent)
@@ -1569,13 +1602,12 @@ class HomeView:
         if state == "off":
             what = "NIC" if via_nic else "TUN (proxy route)"
             how = (f"{tun['route']} (WireGuard to your gateway)" if via_nic else (tun['route'] or 'your route'))
-            if not messagebox.askyesno(f"Turn {what} on?", f"Every connection on this computer will go through "
-                    f"{how}. While {what} is on, everything else is blocked, so if the gateway or route is down you "
-                    f"have no internet until {what} is off.\n\nTurning it off needs a Windows "
-                    "administrator prompt." + (
-                        f"\n\nThe {OS} proxy will be turned off while TUN is on (TUN already covers every program, "
-                        "and apps that follow the proxy would hit Hydroxy's own blocked direct route). It comes back "
-                        "when TUN is off." if self._proxy_is_ours() else "") + way_back):
+            if not messagebox.askyesno(f"Turn {what} on?",
+                    f"Everything on this PC goes through {how}. Nothing else gets out.\n"
+                    f"If the gateway is down, you have no internet until you turn {what} off.\n"
+                    "Turning it off asks Windows for admin rights." + (
+                        "\nSYS PRX goes off while it is on, and comes back after." if self._proxy_is_ours() else "")
+                    + "\n\nStuck offline? Run tun/manage.ps1 -Action unblock, or restart Windows."):
                 return
             vpn_on = self.app.data.get("mullvad") in ("connected", "connecting")
             target = "on"
@@ -1948,6 +1980,8 @@ class HomeView:
                     f"Data centre   {hidden(live.ip.get('colo', 'unknown'))}\n"
                     f"WARP   {'on' if warp in ('on', 'plus') else warp}")
         self.ip_text.configure(text=text)
+        short = "not checked" if live.ip is None else "check failed" if not live.ip else text
+        self.scene.set_ip(f"IP INFO\n{short}", "hide" if live.ip_shown else "reveal")
 
     def _refresh_routes(self, running: bool):
         live = self.app.live
@@ -1957,14 +1991,19 @@ class HomeView:
                 child.destroy()
             self.route_widgets = {}
             self.route_sparks = {}
+            self._route_rows = {}
+            self._routes_shown = None
             self._signature.pop("delays", None)
             for name in names:
                 row = tk.Frame(self.route_rows, bg=CARD)
                 row.pack(fill="x", pady=2)
-                use = button(row, "Use", lambda n=name: self.choose(n))
+                use = button(row, "Use", lambda n=name: self.choose_and_close(n))
                 use.configure(width=7, pady=2)
                 use.pack(side="left")
-                label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=30).pack(side="left", padx=8)
+                title = label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=42)
+                title.pack(side="left", padx=8)
+                title.configure(cursor="hand2")
+                title.bind("<Button-1>", lambda _e: self.toggle_routes())
                 spark = tk.Canvas(row, width=SPARK_W, height=18, bg=CARD, highlightthickness=0)
                 spark.pack(side="right", padx=(8, 0))
                 self.route_sparks[name] = spark
@@ -1977,10 +2016,15 @@ class HomeView:
                 value.pack(side="right", padx=8)
                 bar = tk.Canvas(row, height=8, bg=HOVER, highlightthickness=0)
                 bar.pack(side="left", fill="x", expand=True)
+                bar.configure(cursor="hand2")
+                for widget in (row, bar, value, spark):
+                    widget.bind("<Button-1>", lambda _e: self.toggle_routes())
                 self.route_widgets[name] = (use, value, bar)
+                self._route_rows[name] = (row, title, routing.display(name, self._route_kinds()))
             if not names:
                 self.route_widgets = {}
                 label(self.route_rows, "Start the core to see and switch proxies.", MUTED, SMALL).pack(anchor="w")
+        self._show_route_rows(live.chosen)
         self.auto_note.configure(**auto_words(live) if running else {"text": "", "fg": MUTED})
         slowest = max([ms for ms in live.pings.values() if ms]
                       + [t['first'] for t in live.timings.values()] + [250])

@@ -75,7 +75,7 @@ class TunHandsTheProxyBackTests(test_home.DashboardTests):
             view._maybe_hand_over(self.tun("on"))
         off.assert_called_once_with()
         self.assertTrue(view._restore_proxy)
-        self.assertIn("proxy will be turned off", ask.call_args[0][1])
+        self.assertIn("SYS PRX goes off while it is on", ask.call_args[0][1])
 
     def test_a_proxy_that_was_already_off_is_left_alone(self):
         self.snapshot()

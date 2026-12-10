@@ -820,6 +820,56 @@ class SceneView(tk.Canvas):
             self.create_text(width - 12, bottom + 18, anchor="se", text=words, fill=_shade(MUTED, 0.75),
                              font=VALUE, tags=("eqwords",))
 
+    IP_TOP = NAMES_Y + 52          # IP info: top right, under the names' line so it never covers a name
+
+    def on_ip(self, reveal, check) -> None:
+        """Clicks on the IP words: the words reveal or hide the address; "check" asks again."""
+        self.tag_bind("ipinfo", "<Button-1>", lambda _e: reveal())
+        self.tag_bind("ipreveal", "<Button-1>", lambda _e: reveal())
+        self.tag_bind("ipcheck", "<Button-1>", lambda _e: check())
+        for tag in ("ipinfo", "ipreveal", "ipcheck"):
+            self.tag_bind(tag, "<Enter>", lambda _e: self.configure(cursor="hand2"))
+            self.tag_bind(tag, "<Leave>", lambda _e: self.configure(cursor=""))
+
+    def set_ip(self, text: str, reveal_word: str) -> None:
+        """The exit address and where it is, drawn faintly in the top right corner, behind the shapes."""
+        self._ip = (text, reveal_word)
+        self._place_ip()
+
+    def _place_ip(self, width: float | None = None) -> None:
+        text, reveal_word = getattr(self, "_ip", ("", ""))
+        right = (width if width is not None else max(self.winfo_width(), 300)) - 12
+        items = {tag: self.find_withtag(tag) for tag in ("ipinfo", "ipreveal", "ipcheck")}
+        if not items["ipinfo"]:
+            if not text:
+                return
+            self.create_text(0, 0, anchor="ne", justify="right", font=VALUE, fill=_shade(MUTED, 0.7), tags=("ipinfo",))
+            self.create_text(0, 0, anchor="ne", font=VALUE, fill=_shade(PURPLE, 0.8), tags=("ipcheck",), text="check")
+            self.create_text(0, 0, anchor="ne", font=VALUE, fill=_shade(PURPLE, 0.8), tags=("ipreveal",))
+            items = {tag: self.find_withtag(tag) for tag in items}
+        info, check, reveal = items["ipinfo"][0], items["ipcheck"][0], items["ipreveal"][0]
+        self.itemconfigure(info, text=text)
+        self.itemconfigure(reveal, text=reveal_word)
+        ours = {info, check, reveal}
+        top = 4
+        for _ in range(8):          # the top right, moved down past any name or label it would cover
+            self.coords(info, right, top)
+            box = self.bbox(info)
+            if not box:
+                break
+            below = box[3] + 3
+            self.coords(check, right, below)
+            self.coords(reveal, right - 48, below)
+            whole = self.bbox(info, check, reveal)
+            hits = [i for i in self.find_overlapping(*whole) if i not in ours and self.type(i) == "text"
+                    and self.itemcget(i, "text").strip() and self.itemcget(i, "state") != "hidden"]
+            if not hits:
+                break
+            top = max(self.bbox(i)[3] for i in hits) + 4
+        for item in (info, check, reveal):
+            self.tag_lower(item)
+        self.tag_lower("eq")
+
     def set_caption(self, text: str) -> None:
         """A quiet line of words drawn inside the map, along its bottom left."""
         self._caption = text
@@ -998,6 +1048,7 @@ class SceneView(tk.Canvas):
         self._view_key = view_key
         if not still:
             self._place_caption()
+            self._place_ip(width)
         for item, a, b in [] if still else self._floor_lines:
             (x1, y1, _), (x2, y2, _) = (see((p[0] * stretch, p[1], p[2])) for p in (a, b))
             self.coords(item, x1, y1, x2, y2)
