@@ -55,6 +55,9 @@ def mode_text(mode: str, route: str) -> str:
 
 
 SPARK_N, SPARK_W = 24, 144      # delay bars at the end of each route row
+BAR_W = 360                     # the route's delay bar: half the old length
+PING_WORDS = ("Ping = the full route to a website and back (every hop, not just the first one). Measure delay "
+              "splits it for the route in use, through Hydroxy, using a Cloudflare page.")
 
 
 def ping_icon(parent, command) -> tk.Canvas:
@@ -481,8 +484,8 @@ class HomeView:
         self._ip(tk.Frame(card, bg=CARD))      # never packed: the words are drawn inside the map
         # the tests: right under the map, on the right, below its traffic line
         # the tests and program exceptions: above the map, left of the site checks (bottom up: exceptions, tests)
-        self._ex_box = tk.Frame(self._controls_box, bg=CARD)
-        self._ex_box.pack(side="bottom", fill="x")
+        self._ex_box = tk.Frame(card, bg=CARD)      # program exceptions: below the map, above What Hydroxy is sending
+        # (packed just before the activity panel below)
         self._tests_box = tk.Frame(self._controls_box, bg=CARD)
         self._tests_box.pack(side="bottom", fill="x", pady=(6, 0))
         box = self._leaks_box
@@ -496,6 +499,8 @@ class HomeView:
         self._exceptions_panel(self._ex_box)
         if not IS_WINDOWS:                     # exceptions are part of TUN
             self._ex_box.pack_forget()
+        if IS_WINDOWS:
+            self._ex_box.pack(fill="x", pady=(8, 0))
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -1242,19 +1247,10 @@ class HomeView:
                              (TRIP_COLOUR, "one round trip after it is open")):
             tk.Frame(key, bg=colour, width=14, height=10).pack(side="left", padx=(0, 6))
             label(key, text, MUTED, SMALL).pack(side="left", padx=(0, 18))
-        ping_line = tk.Frame(card, bg=CARD)          # the Ping words, with AUTO PING at the right end
-        ping_line.pack(fill="x", pady=(4, 0))
-        label(ping_line, "Ping = the full route to a website and back (every hop, not just the first one). Measure delay splits it for the route in use, "
-                         "through Hydroxy, using a Cloudflare page.", MUTED, SMALL).pack(side="left")
-        auto = tk.Frame(ping_line, bg=CARD)
-        auto.pack(side="right")
-        auto_label = label(auto, "AUTO PING", NYX_ACCENT, MONO_BOLD)
-        auto_label.pack(side="left", padx=(0, 8))
-        self.auto_btn = Switch(auto, self.toggle_auto_ping, label_w=12, quiet=True)
-        self.auto_btn.pack(side="left")
-        for widget in (auto_label, self.auto_btn):
-            Tip(widget, f"ON: every route is pinged every {AUTO_PING_S} s. Each route's delay blocks sit beside "
-                        "its ping icon: one bar per ping, taller is slower, a red square is a failure.")
+        Tip(head.winfo_children()[0], PING_WORDS)           # the card's name explains Ping on hover
+        self._auto_spare = tk.Frame(card, bg=CARD)          # never packed: the switch when no route is listed
+        self.auto_btn = self._auto_switch(self._auto_spare)[1]
+        self._auto_btns = [self.auto_btn]
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
         if any(h.get("protocol") == "shadowsocks" for h in self._saved_hops().get("hops", [])):   # a relay to point
@@ -1274,6 +1270,18 @@ class HomeView:
         self.route_widgets: dict[str, tuple] = {}
         self.route_sparks: dict[str, tk.Canvas] = {}
 
+    def _auto_switch(self, parent):
+        """AUTO PING: a small label and switch, for the route row."""
+        from .app import Tip
+        box = tk.Frame(parent, bg=CARD)
+        name = label(box, "AUTO PING", NYX_ACCENT, MONO_BOLD)
+        name.pack(side="left", padx=(0, 6))
+        switch = Switch(box, self.toggle_auto_ping, label_w=12, quiet=True)
+        switch.pack(side="left")
+        for widget in (name, switch):
+            Tip(widget, f"AUTO PING ON: every route is pinged every {AUTO_PING_S} s. Its delay blocks sit beside the ping icon: one bar per ping, taller is slower, a red square is a failure.")
+        return box, switch
+
     def toggle_routes(self) -> None:
         """Open or close the route list. Closed, only the route in use shows; open, every route does."""
         self._routes_open = not self._routes_open
@@ -1292,8 +1300,11 @@ class HomeView:
             return
         self._routes_shown = key
         in_list = chosen if chosen in self._route_rows else next(iter(self._route_rows))
-        for name, (row, title, words) in self._route_rows.items():
+        for name, (row, title, words, auto_box, ping) in self._route_rows.items():
             row.pack_forget()
+            auto_box.pack_forget()
+            if name == in_list:              # AUTO PING: on the route in use, just before its ping icon
+                auto_box.pack(side="right", padx=(0, 18), after=ping)
             arrow = ("  ▴" if self._routes_open else "  ▾") if name == in_list else ""
             title.configure(text=words + arrow)
         order = [in_list] + ([n for n in self._route_rows if n != in_list] if self._routes_open else [])
@@ -1943,8 +1954,9 @@ class HomeView:
         extra = "" if words.strip().upper() in ("ON", "OFF") else words
         self.pi_sw.set(state, extra)
         self.nic_words.configure(text=extra)
-        self.auto_btn.set("on" if live.auto_ping else "off",
-                          f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
+        for switch in self._auto_btns:
+            switch.set("on" if live.auto_ping else "off",
+                       f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
         self._auto_ping()
         self.addr_btn.set("on" if self._addresses_on() else "off",
                           "ADDRESSES SHOWN (60 s)" if self._addresses_on() else "SHOW ADDRESSES")
@@ -2053,6 +2065,7 @@ class HomeView:
                 child.destroy()
             self.route_widgets = {}
             self.route_sparks = {}
+            self._auto_btns = [self.auto_btn]
             self._route_rows = {}
             self._routes_shown = None
             self._signature.pop("delays", None)
@@ -2070,18 +2083,22 @@ class HomeView:
                 self.route_sparks[name] = spark
                 ping = ping_icon(row, lambda n=name: self.ping(n))
                 from .app import Tip
-                Tip(ping, "Ping this route: the full route to a website and back.")
-                ping.pack(side="left", padx=(4, 6))          # the ping icon and its delay blocks: right after the name
-                spark.pack(side="left", padx=(0, 14))
+                Tip(ping, "Ping this route. " + PING_WORDS)
+                # on the right, from the right edge in: the numbers, a half-length bar, the delay blocks,
+                # the ping icon, then AUTO PING (shown on the route in use only)
                 value = label(row, "", MUTED, SMALL, width=22)
-                value.pack(side="right", padx=8)
-                bar = tk.Canvas(row, height=8, bg=HOVER, highlightthickness=0)
-                bar.pack(side="left", fill="x", expand=True)
+                value.pack(side="right", padx=(8, 0))
+                bar = tk.Canvas(row, height=8, width=BAR_W, bg=HOVER, highlightthickness=0)
+                bar.pack(side="right")
+                spark.pack(side="right", padx=(0, 14))
+                ping.pack(side="right", padx=(0, 6))
+                auto_box, auto_sw = self._auto_switch(row)
+                self._auto_btns.append(auto_sw)
                 bar.configure(cursor="hand2")
                 for widget in (row, bar, value, spark):
                     widget.bind("<Button-1>", lambda _e: self.toggle_routes())
                 self.route_widgets[name] = (use, value, bar)
-                self._route_rows[name] = (row, title, routing.display(name, self._route_kinds()))
+                self._route_rows[name] = (row, title, routing.display(name, self._route_kinds()), auto_box, ping)
             if not names:
                 self.route_widgets = {}
                 label(self.route_rows, "Start the core to see and switch proxies.", MUTED, SMALL).pack(anchor="w")

@@ -787,8 +787,8 @@ class App(tk.Tk):
         # so it is always clear which copy is running
         _label(top, f"v{VERSION} · build {BUILD}", MUTED, SMALL, bg=BG).pack(side="left", padx=(8, 0), pady=(6, 0))
 
-        self.summary = _label(self, "", MUTED, SMALL, bg=BG)
-        self.summary.pack(fill="x", padx=20)
+        self.summary = _label(top, "", MUTED, SMALL, bg=BG)      # beside the name, where the status used to be
+        self.summary.pack(side="left", padx=(16, 0), pady=(6, 0))
 
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x", padx=16, pady=(10, 4))
