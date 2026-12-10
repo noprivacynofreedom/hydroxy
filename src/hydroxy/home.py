@@ -274,19 +274,18 @@ class HomeView:
         self.core_rows = {}
         next_line = tk.Frame(top, bg=BG)
         next_line.pack(side="right", padx=(0, 14))
-        for key, name in (("safe", "Safe end to end?"), ("exit", "Comes out at")):
-            line = tk.Frame(slot, bg=BG)
-            line.pack(anchor="e", pady=1)
+        lines = tk.Frame(slot, bg=BG)                # names in one column, answers in the next
+        lines.pack(anchor="e")
+        for index, (key, name) in enumerate((("safe", "Safe end to end?"), ("exit", "Comes out at"),
+                                             ("next", "Do next"))):
+            line = tk.Frame(lines, bg=BG)
+            line.grid(row=index, column=0, sticky="w", pady=1)
             tk.Label(line, text="> ", fg=OK, bg=BG, font=MONO).pack(side="left")
-            label(line, name, MUTED, SMALL, width=16, bg=BG).pack(side="left")
-            value = label(line, "-", FG, BOLD, wraplength=700, bg=BG)
-            value.pack(side="left")
+            label(line, name, MUTED, SMALL, bg=BG).pack(side="left", padx=(0, 14))
+            value = label(lines, "-", FG, BOLD, wraplength=700, bg=BG)
+            value.grid(row=index, column=1, sticky="w")
             self.core_rows[key] = (line, value)
-        tk.Label(next_line, text="> ", fg=OK, bg=BG, font=MONO).pack(side="left")
-        label(next_line, "Do next", MUTED, SMALL, bg=BG).pack(side="left", padx=(0, 10))
-        next_value = label(next_line, "", FG, BOLD, bg=BG)
-        self.core_rows["next"] = (next_line, next_value)
-        self.next_btn = button(next_line, "", lambda: None, primary=True)
+        self.next_btn = button(next_line, "", lambda: None, primary=True)   # the next step: beside the title
         self._status_core_refresh()
 
     def _status_core_refresh(self):
