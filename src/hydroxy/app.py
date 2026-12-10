@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ctypes
 import dataclasses
+import json
 import os
 import queue
 import shutil
@@ -23,7 +24,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 from . import VERSION
-from . import actions, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, vpn, vpnview, wgpc
+from . import actions, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, tunservice, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -1176,6 +1177,7 @@ class App(tk.Tk):
             w.destroy()
         for w in self.header_slot.winfo_children():   # the Overview's status lives here; other tabs leave it empty
             w.destroy()
+        self.header_slot.configure(height=1)           # an emptied frame keeps its old size unless told
         getattr(self, f"_view_{self.tab}")()
         if new_tab:
             self.canvas.yview_moveto(0)
@@ -1336,17 +1338,91 @@ class App(tk.Tk):
             _label(card, e["detail"], MUTED, SMALL).pack(anchor="w", pady=(2, 0))
 
     def _view_ports(self) -> None:
+        """Open ports grouped by program, each with what it is for and whether it is worth limiting."""
+        from . import portinfo
         rows = self.extra.get("ports")
         if rows is None:
             return self._empty("Reading this PC's listening ports...")
-        _label(self.inner, "Ports reachable beyond this PC are marked red. Close the ones you do not need.", MUTED, SMALL, bg=BG).pack(anchor="w", padx=6, pady=(4, 6))
-        for r in rows:
+        groups = portinfo.grouped(rows)
+        limited = set(self._port_limits())
+        wide = [g for g in groups if g.open_wide]
+        head = self._card()
+        _label(head, f"{len(rows)} open ports from {len(groups)} programs. {sum(len(g.open_wide) for g in groups)} "
+                     "can be reached from beyond this PC.", FG, BOLD).pack(anchor="w")
+        _label(head, "Behind a home router, \"beyond this PC\" usually means your home network only. A port is reachable "
+                     "from the internet only if the router forwards it. Blocking from the internet keeps casting, "
+                     "printers and file sharing working at home.", MUTED, SMALL, wraplength=900).pack(anchor="w", pady=(4, 6))
+        bar = tk.Frame(head, bg=CARD)
+        bar.pack(anchor="w")
+        worth = [g for g in wide if g.verdict in (portinfo.LIMIT, portinfo.CLOSE) and g.program not in limited]
+        _button(bar, f"Block all {len(worth)} from the internet...", lambda: self._limit_ports(worth),
+                primary=True).pack(side="left")
+        _button(bar, "Undo all Hydroxy port blocks...", self._unlimit_ports).pack(side="left", padx=8)
+        colour = {portinfo.NORMAL: OK, portinfo.LIMIT: WARN, portinfo.CLOSE: BAD, portinfo.UNKNOWN: MUTED}
+        for g in groups:
             card = self._card()
             row = tk.Frame(card, bg=CARD)
             row.pack(fill="x")
-            _label(row, f"{r['port']}  {r['proto']}  {r['process']}", BAD if r["flagged"] else FG, BOLD).pack(side="left")
-            _label(row, r["address"], MUTED, SMALL).pack(side="right")
-            _label(card, "Reachable beyond this PC." if r["flagged"] else "Only this PC can reach it.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
+            _label(row, g.program, colour[g.verdict], BOLD).pack(side="left")
+            _label(row, f"  {g.what}", FG, SMALL).pack(side="left")
+            if g.open_wide and g.program not in limited and g.verdict != portinfo.NORMAL:
+                _button(row, "Block from the internet...", lambda g=g: self._limit_ports([g])).pack(side="right")
+            elif g.program in limited:
+                _label(row, "blocked from the internet by Hydroxy", OK, SMALL).pack(side="right")
+            def named(port, proto, program=g.program):
+                word = portinfo.short(program, port)
+                return f"{port} {proto}" + (f" ({word})" if word else "")
+            ports = ", ".join(named(port, proto) for port, proto in g.ports[:12]) + (" ..." if len(g.ports) > 12 else "")
+            reach = (f"{len(g.open_wide)} reachable beyond this PC" if g.open_wide else "this PC only")
+            _label(card, f"{portinfo.VERDICT_WORDS[g.verdict]}   Ports: {ports}   ({reach})", MUTED, SMALL,
+                   wraplength=1100).pack(anchor="w", pady=(3, 0))
+
+    def _port_limits_file(self) -> Path:
+        return Path(self.cfg.data_dir) / "port_limits.json"
+
+    def _port_limits(self) -> list[str]:
+        try:
+            return list(json.loads(self._port_limits_file().read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def _run_firewall(self, title: str, lines: list[str]) -> bool:
+        """Show the exact commands, and run them with one administrator prompt only after a yes."""
+        shown = "\n".join(lines[:12]) + (f"\n... and {len(lines) - 12} more like these" if len(lines) > 12 else "")
+        if not messagebox.askokcancel(title, f"Hydroxy will run these Windows Firewall commands:\n\n{shown}\n\n"
+                                             "Windows asks for administrator rights once. You can undo them all later "
+                                             "with \"Undo all Hydroxy port blocks\"."):
+            return False
+        script = Path(self.cfg.data_dir) / "port_limits.ps1"
+        script.write_text("$ErrorActionPreference = 'Continue'\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        tunservice._foreground(self.winfo_id())
+        ok = int(ctypes.windll.shell32.ShellExecuteW(
+            self.winfo_id(), "runas", "powershell.exe",
+            f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{script}"', None, 0)) > 32
+        if not ok:
+            messagebox.showwarning(title, "Windows did not give permission, so nothing was changed.")
+        return ok
+
+    def _limit_ports(self, groups: list) -> None:
+        from . import portinfo
+        lines = portinfo.limit_script(groups)
+        if not lines:
+            messagebox.showinfo("Nothing to block", "None of these ports can be reached from beyond this PC.")
+            return
+        if self._run_firewall("Block from the internet", lines):
+            done = sorted(set(self._port_limits()) | {g.program for g in groups})
+            self._port_limits_file().write_text(json.dumps(done), encoding="utf-8")
+            self.footer.configure(text=f"Blocked {len(lines)} ports from the internet. Your home network still reaches them.")
+            self.shown = None
+            self.render()
+
+    def _unlimit_ports(self) -> None:
+        from . import portinfo
+        if self._run_firewall("Undo all Hydroxy port blocks", portinfo.undo_script()):
+            self._port_limits_file().unlink(missing_ok=True)
+            self.footer.configure(text="Hydroxy's port blocks were removed.")
+            self.shown = None
+            self.render()
 
 
 def main() -> int:
