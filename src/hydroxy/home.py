@@ -1616,7 +1616,7 @@ class HomeView:
         if state == "off":
             what = "NIC" if via_nic else "TUN (proxy route)"
             how = (f"{tun['route']} (WireGuard to your gateway)" if via_nic else (tun['route'] or 'your route'))
-            if not messagebox.askyesno(f"Turn {what} on?",
+            if not messagebox.askyesno(f"Are you sure you want ALL via {'NIC' if via_nic else 'TUN'}?",
                     f"Everything on this PC goes through {how}. Nothing else gets out.\n"
                     f"If the gateway is down, you have no internet until you turn {what} off.\n"
                     "Turning it off asks Windows for admin rights." + (
