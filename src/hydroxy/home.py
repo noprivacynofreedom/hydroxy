@@ -397,17 +397,17 @@ class HomeView:
                 Tip(widget, tip)
             return pill
 
-        self.map_view = opt("VIEW:", "MAP", "CHAIN", self.toggle_map_view,
+        self.map_view = opt("VIEW", "MAP", "CHAIN", self.toggle_map_view,
                             "MAP: the 3D map. CHAIN: the flat live chain with each hop's numbers.", on_side="right")
         self.map_view.set("off", "VIEW: 3D MAP")
         self.editing = False
-        self.edit_sw = opt("EDIT MAP:", "ON", "OFF", self.toggle_editing,
+        self.edit_sw = opt("EDIT MAP", "ON", "OFF", self.toggle_editing,
                            "ON: click a machine on the map to put it on your route or take it off.")
         self.edit_sw.set("off", "EDIT ROUTE ON MAP")
-        self.grey_sw = opt("UNUSED:", "SHOW", "HIDE", self.toggle_grey,
+        self.grey_sw = opt("UNUSED", "SHOW", "HIDE", self.toggle_grey,
                            "SHOW: stops your route does not use are drawn grey. HIDE: they are left out.")
         self.grey_sw.set("on" if self.app.map_grey else "off", "UNUSED STOPS GREY" if self.app.map_grey else "UNUSED STOPS HIDDEN")
-        self.motion_btn = opt("LIVE:", "ON", "OFF", self.toggle_motion,
+        self.motion_btn = opt("LIVE", "ON", "OFF", self.toggle_motion,
                               "ON: moving traffic, lightning and sparks. OFF: one still frame (saves a little CPU).")
         self._bar = bar
         # under the bar: the controls on the left, the site checks beside them on the right
