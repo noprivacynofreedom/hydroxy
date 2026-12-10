@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import sys
 import tarfile
 import time
@@ -22,7 +23,7 @@ from build import build  # noqa: E402
 
 PACKAGING = ROOT / "packaging"
 OUT = ROOT / "dist" / "release"
-GENERIC = {"192.168.1.1", "127.0.0.1", "", "DIRECT", "PI-WARP", "PI-DIRECT"}   # app-wide words, not personal
+GENERIC = {"192.168.1.1", "127.0.0.1", "", "DIRECT", "PI-WARP", "PI-DIRECT", "steam.exe", "steamwebhelper.exe", "steamservice.exe", "gameoverlayui.exe"}   # app-wide words, not personal
 
 
 def private_words(root: Path = ROOT) -> set[str]:
@@ -59,16 +60,35 @@ def leaks(name: str, data: bytes, words: set[str]) -> list[str]:
         with zipfile.ZipFile(io.BytesIO(data)) as inner:
             return [hit for n in inner.namelist() for hit in leaks(f"{name}/{n}", inner.read(n), words)]
     low = data.lower()
-    return [f"{name}: {w}" for w in sorted(words) if w.lower().encode() in low]
+
+    def found(word: str) -> bool:
+        needle = word.lower().encode()
+        if len(word) >= 5:
+            return needle in low
+        # a short word counts only on its own, not inside a longer one ("abc" in "xxabcxx" is not a hit)
+        return re.search(rb"(?<![a-z0-9])" + re.escape(needle) + rb"(?![a-z0-9])", low) is not None
+    return [f"{name}: {w}" for w in sorted(words) if found(w)]
+
+
+# The TUN service's starting settings in a download: its route is Hydroxy's own core on this PC. NIC replaces it
+# with your gateway's WireGuard the first time you switch NIC on.
+TUN_START = {"version": 1, "route": "Hydroxy core", "servers": [{"name": "Hydroxy core", "type": "socks5",
+             "server": "127.0.0.1", "port": 7897}], "direct_programs": [], "home_cidrs": [], "block_rules": []}
 
 
 def files(app: bytes) -> dict[str, dict[str, bytes]]:
     def text(name: str, newline: str) -> bytes:
         body = (PACKAGING / name).read_text(encoding="utf-8")
         return body.replace("\n", newline).encode("utf-8")
+    windows = {"Hydroxy.pyzw": app, "Install.cmd": text("Install.cmd", "\r\n"),
+               "README.txt": text("README.txt", "\r\n")}
+    service = ROOT / "tun" / "dist" / "droxy-tun.release.exe"     # optional: per-app rules while NIC is on
+    if service.is_file():
+        windows["tun/dist/droxy-tun.release.exe"] = service.read_bytes()
+        windows["tun/manage.ps1"] = (ROOT / "tun" / "manage.ps1").read_bytes()
+        windows["tun/settings.proposal.json"] = (json.dumps(TUN_START, indent=2) + "\n").encode()
     return {
-        "windows": {"Hydroxy.pyzw": app, "Install.cmd": text("Install.cmd", "\r\n"),
-                    "README.txt": text("README.txt", "\r\n")},
+        "windows": windows,
         "linux": {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")},
     }
 

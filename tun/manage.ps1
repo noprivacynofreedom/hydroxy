@@ -14,7 +14,10 @@ if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 }
 $exe = Join-Path $PSScriptRoot 'dist\droxy-tun.release.exe'
 $proposal = Join-Path $PSScriptRoot 'settings.proposal.json'
-$core = Join-Path $env:ProgramFiles 'Clash Verge\verge-mihomo.exe'
+# the mihomo core: Hydroxy's own core folder first, then Clash Verge's copy
+$core = @((Join-Path $PSScriptRoot '..\core\mihomo.exe'), (Join-Path $env:ProgramFiles 'Clash Verge\verge-mihomo.exe')) |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $core -and $Action -eq 'install') { throw 'The mihomo core is missing: put mihomo.exe in Hydroxy''s core folder first.' }
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if (-not (Test-Path -LiteralPath $exe)) { throw "Build it first: $exe is missing." }
 

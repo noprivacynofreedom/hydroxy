@@ -1,66 +1,51 @@
 HYDROXY
-====
-A small private proxy app for Windows 11 and Linux. It runs the mihomo proxy core with servers you add
-yourself, and shows what your connection is really doing.
 
-Nothing in this download is set up for anyone's servers: you add your own. How to make one:
-https://github.com/noprivacynofreedom/doxy/blob/main/docs/SERVER_SETUP.md
+Hydroxy routes your computer's connections through servers you own, and shows what each step can see.
+It comes with no server, no account and no key. You need a gateway of your own: a small Linux box at home
+(for example a Raspberry Pi) or a VPS, running WireGuard. The full guide is docs/SETUP.md in the source.
 
+WORDS
+  Gateway        your first hop (home box or VPS) running a WireGuard server
+  NIC            a virtual network adapter. ON = every connection on this computer goes through
+                 one encrypted WireGuard tunnel to your gateway, or is blocked
+  System proxy   split routing: apps that follow the system proxy use your route; your rules send
+                 some sites the normal way
+  Relay, exit    optional hops after the gateway (for example a VPS and a VPN server)
 
-You need these two first
-------------------------
-1. Python 3.12 or newer, with tkinter.
-     Windows: install from https://www.python.org/downloads/ and keep "tcl/tk" ticked.
-     Debian, Ubuntu, Raspberry Pi OS:  sudo apt install python3 python3-tk
-     Fedora:  sudo dnf install python3 python3-tkinter
-     Arch:    sudo pacman -S python tk
-2. The mihomo proxy core (not included). Either:
-     - install Clash Verge Rev (Hydroxy finds its core by itself), or
-     - download mihomo from https://github.com/MetaCubeX/mihomo/releases , unpack it, rename the program to
-       mihomo.exe (Windows) or mihomo (Linux), and put it in Hydroxy's folder after installing.
-       On Linux also run:  chmod +x ~/.local/share/hydroxy/mihomo
+NEEDS
+  - Python 3.12 or newer, with tkinter
+      Windows: https://www.python.org/downloads/  (tick "tcl/tk")
+      Debian/Ubuntu: sudo apt install python3 python3-tk
+  - The mihomo core (https://github.com/MetaCubeX/mihomo/releases): put mihomo.exe (Windows) or
+    mihomo (Linux) in Hydroxy's "core" folder after installing, or install Clash Verge Rev, whose
+    core Hydroxy finds by itself. On Linux also run:  chmod +x ~/.local/share/hydroxy/core/mihomo
+  - For NIC:
+      Windows: WireGuard for Windows (winget install WireGuard.WireGuard). For per-app view and
+               block rules while NIC is on, also install Hydroxy's TUN service: in Hydroxy's
+               folder run  tun\manage.ps1  from an ordinary PowerShell (it asks for admin rights).
+      Linux:   sudo apt install wireguard-tools nftables resolvconf curl
 
+INSTALL
+  Windows: unzip, double-click Install.cmd.
+           Hydroxy goes to %LOCALAPPDATA%\Programs\Hydroxy and gets a Desktop shortcut.
+           SmartScreen may say the file is not signed: "More info", then "Run anyway".
+  Linux:   unpack, run:  sh install.sh
+           Hydroxy goes to ~/.local/share/hydroxy and appears in your applications menu.
+  An older Doxy install is found: its settings come across.
 
-Install
--------
-Windows: unzip everything, then double-click  Install.cmd
-         (If Windows warns about an unknown publisher, that is because the file is not signed.)
-         Hydroxy goes to %LOCALAPPDATA%\Programs\Hydroxy and gets a Desktop shortcut.
+FIRST RUN
+  Hydroxy opens "Set up Hydroxy": your gateway's address, its SSH login, the gateway's address inside
+  the tunnel (10.10.0.1 with setup-wireguard.sh) and this computer's WireGuard file. "Set it up for me"
+  installs the WireGuard server on the gateway over SSH (you type the gateway's sudo password).
+  Then: Overview > NIC ON, and Run full check.
 
-Linux:   unpack, open a terminal in the folder, run:  sh install.sh
-         Hydroxy goes to ~/.local/share/hydroxy and appears in your applications menu.
+WHAT IT CANNOT DO
+  - A tunnel cannot stop an app sending data inside it; use the block list (Route tab) for that.
+  - Bridged virtual machines skip any tunnel on this computer: Hydroxy cuts them off while NIC is on.
+    Use NAT for VMs.
+  - Hydroxy cannot promise there are no leaks. Use its tests, and a browser test such as
+    https://browserleaks.com/webrtc
 
-
-First start
------------
-1. Open Hydroxy. Go to the Route tab and press "Create my setup".
-2. In the Hop chain card: press "Paste V2Ray link" (vmess:// or vless://), "Import WireGuard file",
-   or "Add hop" (Shadowsocks, SOCKS5, SSH).
-3. Press "Use" on your server, then "Apply and restart core". Turn the system proxy on from the Overview screen.
-4. Press "Run full check" and look at the leak tests under Diagnostics.
-
-Until you pick a server the route is DIRECT: nothing is hidden.
-
-
-What is different on Linux
---------------------------
-- The system proxy switch works on GNOME-style desktops (GNOME, Cinnamon, Budgie, Unity). On KDE and others,
-  set the proxy yourself: HTTP, HTTPS and SOCKS at 127.0.0.1, port 7897.
-- No tray icon and no per-program VPN exceptions.
-- Saved keys are protected by file permissions only (readable by your user), not encrypted.
-- TUN mode is not available.
-
-
-Please know
------------
-- This download does not include TUN mode (the Windows service that captures every program). Only programs
-  that follow the system proxy go through Hydroxy. Games and some apps ignore it and use your normal connection.
-- Hydroxy cannot promise there are no leaks. Use its tests, and a browser test such as https://browserleaks.com/webrtc
-- The data folder next to the app holds your keys and logs (which list sites you visited). Never share it.
-- MIT licence, without warranty.
-
-
-Remove
-------
-Quit Hydroxy, then delete its folder (see Install) and the shortcut or menu entry
-(~/.local/share/applications/hydroxy.desktop on Linux).
+UNINSTALL
+  Switch NIC off, quit Hydroxy, then delete its folder and the shortcut or menu entry
+  (~/.local/share/applications/hydroxy.desktop on Linux).
