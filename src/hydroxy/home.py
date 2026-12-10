@@ -1515,7 +1515,11 @@ class HomeView:
             messagebox.showinfo("NIC", "NIC needs your gateway's WireGuard connection. Add it first: Route tab, "
                                        "Import WireGuard file (the file your gateway setup gave you).")
             return
-        wanted = nic.tun_settings(hop)
+        try:
+            blocks = routing.load(routing.setup_path(self.app.cfg)).get("block_rules", [])
+        except (OSError, ValueError, KeyError, TypeError):
+            blocks = []
+        wanted = nic.tun_settings(hop, blocks)
         if nic.in_place(wanted):
             self.toggle_tun()                 # asks first, then starts; nothing to change in the settings
             return
@@ -1526,7 +1530,7 @@ class HomeView:
                 "it is saved, Hydroxy asks you to turn NIC on."):
             return
         try:
-            proposal, keys = nic.write_proposal(hop, Path(self.app.cfg.data_dir) / "nic")
+            proposal, keys = nic.write_proposal(hop, Path(self.app.cfg.data_dir) / "nic", block_rules=blocks)
         except (OSError, ValueError, KeyError) as exc:
             messagebox.showerror("NIC", f"Could not prepare the settings: {exc}")
             return

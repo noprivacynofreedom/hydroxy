@@ -80,7 +80,7 @@ TUN is a separate Windows service called `droxy-tun`. It is a program Hydroxy in
 **Install (once).** In a normal PowerShell:
 
 ```powershell
-& "REDACTED\tun\manage.ps1"
+& ".\tun\manage.ps1"
 ```
 
 Windows asks for administrator approval. The installer prints its own SHA-256 code and the core's code. Compare the
@@ -131,9 +131,9 @@ Each step is gated by an integrity check and a typed confirmation.
 - No other proxy or TUN software holding port 7897 or the adapter name.
 
 **Install**
-1. Record the SHA-256 of the binary: `Get-FileHash REDACTED\tun\dist\droxy-tun.release.exe`. Current build:
+1. Record the SHA-256 of the binary: `Get-FileHash .\tun\dist\droxy-tun.release.exe`. Current build:
    `7aa2bee1b76b3e11ad5316895acdaf9428e619c70b44f2676cb4c77100375680`.
-2. Run `& "REDACTED\tun\manage.ps1"` from an ordinary PowerShell (the script refuses to run from an elevated one). It starts the binary elevated through UAC.
+2. Run `& ".\tun\manage.ps1"` from an ordinary PowerShell (the script refuses to run from an elevated one). It starts the binary elevated through UAC.
 3. The elevated binary prints its own SHA-256, the SHA-256 of the proxy core it will copy, the owner SID, and any
    approved programs located outside Program Files or Windows. Compare the first two against the values recorded in
    step 1 and the release notes. **Stop if either differs.**
@@ -147,7 +147,7 @@ Each step is gated by an integrity check and a typed confirmation.
 **Update everything in one step.** Exit Hydroxy from the tray, then run in an ordinary PowerShell:
 
 ```powershell
-& "REDACTED\tools\update-all.ps1"
+& ".\tools\update-all.ps1"
 ```
 
 It applies the app update, then compares the new service build with the installed one. If they differ it runs
@@ -155,16 +155,16 @@ uninstall and install through the usual administrator prompts. It prints the bui
 must show the same code. `apply-update.ps1` alone updates only the app, never the service.
 
 **Update (replace the binary)**
-1. Turn TUN off in Hydroxy (UAC prompt) or run `& "REDACTED\tun\manage.ps1" -Action stop`.
-2. `& "REDACTED\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
+1. Turn TUN off in Hydroxy (UAC prompt) or run `& ".\tun\manage.ps1" -Action stop`.
+2. `& ".\tun\manage.ps1" -Action uninstall`, then repeat the install steps with the new binary and compare the new hash.
 3. Rebuilding Hydroxy itself does not require this; only changes under `tun\` do.
 
-**Apply a settings change without reinstalling:** `& "REDACTED\tun\manage.ps1" -Action apply` (UAC prompt, summary, confirmation).
+**Apply a settings change without reinstalling:** `& ".\tun\manage.ps1" -Action apply` (UAC prompt, summary, confirmation).
 
-**Emergency release:** `& "REDACTED\tun\manage.ps1" -Action unblock` removes the blocking rules without removing the service. Blocking
+**Emergency release:** `& ".\tun\manage.ps1" -Action unblock` removes the blocking rules without removing the service. Blocking
 rules are not persistent, so a Windows restart also clears them.
 
-**Remove:** `& "REDACTED\tun\manage.ps1" -Action uninstall`. The data folder, service and rules are removed; failures are collected
+**Remove:** `& ".\tun\manage.ps1" -Action uninstall`. The data folder, service and rules are removed; failures are collected
 and reported rather than hidden.
 
 **Verification after any install or update**
@@ -221,9 +221,9 @@ Windows will not do that. The core's own temporary config holds the keys while i
 | Symptom | Do this |
 |---|---|
 | **No internet at all, TUN shows Route down** | The Pi route is down. Check the Pi is on, then the header **Tunnel** button. Rules stay on by design. |
-| **No internet at all, TUN says Unknown or Core down** | Open an ordinary (not administrator) PowerShell and run `& "REDACTED\tun\manage.ps1" -Action unblock`; the script asks for administrator rights itself and refuses to run from an elevated window. If that fails, restart Windows: blocking rules do not survive a restart. |
+| **No internet at all, TUN says Unknown or Core down** | Open an ordinary (not administrator) PowerShell and run `& ".\tun\manage.ps1" -Action unblock`; the script asks for administrator rights itself and refuses to run from an elevated window. If that fails, restart Windows: blocking rules do not survive a restart. |
 | **TUN button does nothing** | Service not installed (button says "Not set up"). Run the install above. |
-| **Windows says access denied on start** | The install may be incomplete. Run `& "REDACTED\tun\manage.ps1" -Action uninstall`, then install again. |
+| **Windows says access denied on start** | The install may be incomplete. Run `& ".\tun\manage.ps1" -Action uninstall`, then install again. |
 | **Header says Start tunnel** | The SSH link to the Pi is down. Press it. If it fails, check the Pi. |
 | **Exit address shows your home address** | The proxy is not in use. Check the system proxy switch on Overview, or turn TUN on. |
 | **Map says "NOT PROVEN"** | Nothing is wrong yet; Hydroxy just has not proven it. Press **Run full check**. |
@@ -231,7 +231,7 @@ Windows will not do that. The core's own temporary config holds the keys while i
 | **Window freezes briefly** | Starting the core can pause it for a moment. Wait. |
 | **A site loads without the tunnel** | Report it. With TUN on, it should be impossible. |
 
-**Remove TUN completely:** `& "REDACTED\tun\manage.ps1" -Action uninstall` (administrator prompt).
+**Remove TUN completely:** `& ".\tun\manage.ps1" -Action uninstall` (administrator prompt).
 
 ## Security: what Hydroxy does and does not do
 
@@ -250,16 +250,16 @@ repeat. Known gaps are listed in the task board.
 ## Updating Hydroxy
 
 ```powershell
-cd REDACTED\src; python build.py
+cd .\src; python build.py
 ```
 
 Exit Hydroxy from the tray, then:
 
 ```powershell
-& "REDACTED\tools\apply-update.ps1"
+& ".\tools\apply-update.ps1"
 ```
 
-Updating the TUN service itself is separate: `& "REDACTED\tun\manage.ps1" -Action uninstall`, then `& "REDACTED\tun\manage.ps1"`, then check the
+Updating the TUN service itself is separate: `& ".\tun\manage.ps1" -Action uninstall`, then `& ".\tun\manage.ps1"`, then check the
 program code it prints.
 
 ## Privacy notes

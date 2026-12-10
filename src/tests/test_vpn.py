@@ -9,12 +9,12 @@ from tests.test_routing import setup_with
 
 RELAYS = """New Zealand (nz)
 \tAuckland (akl) @ -36.8, 174.7\u00b0W
-\t\tnz-akl-wg-301 (1.2.3.4, ::1) - hosted by X (rented)
+\t\tse-sto-wg-001 (1.2.3.4, ::1) - hosted by X (rented)
 Sweden (se)
 \tGothenburg (got) @ 57.7, 11.9
 \t\tse-got-wg-004 (1.2.3.5, ::2) - hosted by Y (owned)
 """
-ANSWERS = {"status": "Connected\n    Relay:  nz-akl-wg-301\n    Visible location:  New Zealand, Auckland. IPv4: 1.1.1.1\n",
+ANSWERS = {"status": "Connected\n    Relay:  se-sto-wg-001\n    Visible location:  New Zealand, Auckland. IPv4: 1.1.1.1\n",
            "relay get": "  Location:  country nz\n  Multihop state:  enabled\n  Multihop entry:  city got, se\n",
            "relay list": RELAYS, "lan get": "Local network sharing setting: allow", "lockdown-mode get": "x: off",
            "auto-connect get": "Autoconnect: off", "tunnel get": " Quantum resistance:  on\n DAITA:  true\n",
@@ -49,7 +49,7 @@ class CommandTests(unittest.TestCase):
                          ("connected", "on", ("nz", ""), ("se", "got")))
         self.assertEqual((state["lan"], state["quantum"], state["daita"], state["blockers"], state["split_apps"]),
                          ("allow", "on", "on", ["ads"], ["C:\\Games\\a.exe"]))
-        self.assertEqual(state["countries"]["nz"]["cities"]["akl"]["hosts"], ["nz-akl-wg-301"])
+        self.assertEqual(state["countries"]["nz"]["cities"]["akl"]["hosts"], ["se-sto-wg-001"])
         self.assertNotIn("1.1.1.1", state["where"])
 
 
@@ -80,7 +80,7 @@ class VpnTabTests(test_startup.WindowBase):
                 found[widget.what] = widget
         return found
 
-    SECRETS = ("nz-akl-wg-301", "New Zealand", "Auckland", "Gothenburg", "Sweden", "NZ", "SE / GOT")
+    SECRETS = ("se-sto-wg-001", "New Zealand", "Auckland", "Gothenburg", "Sweden", "NZ", "SE / GOT")
 
     def test_locations_are_hidden_until_an_eye_is_clicked(self):
         text = self.on_screen()
@@ -91,20 +91,20 @@ class VpnTabTests(test_startup.WindowBase):
     def test_each_eye_reveals_only_what_is_beside_it_and_hides_it_again(self):
         self.eyes()["relay"].toggle()
         text = self.on_screen()
-        self.assertIn("nz-akl-wg-301", text)
+        self.assertIn("se-sto-wg-001", text)
         self.assertNotIn("Gothenburg", text)          # the route stays hidden
         self.eyes()["route"].toggle()
         self.assertIn("Gothenburg (got)", self.on_screen())
         self.eyes()["relay"].toggle()
         self.eyes()["route"].toggle()
-        self.assertNotIn("nz-akl-wg-301", self.on_screen())
+        self.assertNotIn("se-sto-wg-001", self.on_screen())
         self.assertNotIn("Gothenburg", self.on_screen())
 
     def test_leaving_the_tab_hides_them_again(self):
         self.eyes()["relay"].toggle()
         self.win.show_tab("home")
         self.win.show_tab("vpn")
-        self.assertNotIn("nz-akl-wg-301", self.on_screen())
+        self.assertNotIn("se-sto-wg-001", self.on_screen())
 
     def test_nothing_runs_without_a_yes(self):
         with mock.patch.object(vpnview.messagebox, "askokcancel", return_value=False), \

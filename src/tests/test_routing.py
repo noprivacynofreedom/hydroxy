@@ -137,6 +137,19 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(data["active"], "PI-WARP")
         self.assertEqual(data["direct_rules"], ["PROCESS-NAME,cs2.exe", "IP-CIDR,100.64.0.0/10"])
 
+    def test_the_block_list_is_refused_before_any_route(self):
+        data = routing.validate({"servers": [], "chains": [], "active": "DIRECT", "direct_rules": ["PROCESS-NAME,game.exe"],
+                                 "block_rules": ["DOMAIN-SUFFIX,telemetry.example", "IP-CIDR,203.0.113.0/24"]})
+        import json as _json
+        built = routing.build_core_config(data, 7890)
+        rules = (_json.loads(built) if isinstance(built, str) else built)["rules"]
+        block = rules.index("DOMAIN-SUFFIX,telemetry.example,REJECT")
+        self.assertLess(block, rules.index("PROCESS-NAME,game.exe,DIRECT"))
+        self.assertIn("IP-CIDR,203.0.113.0/24,REJECT,no-resolve", rules)
+        with self.assertRaises(ValueError):
+            routing.validate({**data, "block_rules": ["NOT-A-KIND,x"]})
+        self.assertTrue(all(r.startswith("DOMAIN-SUFFIX,") for r in routing.TELEMETRY))
+
     def test_warp_is_only_an_optional_hop(self):
         data = routing.first_setup(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp)))
         self.assertEqual([s["name"] for s in data["servers"]], ["PI-DIRECT"])

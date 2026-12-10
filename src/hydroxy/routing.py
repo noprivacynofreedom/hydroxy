@@ -92,6 +92,8 @@ def validate(data: dict) -> dict:
         raise ValueError(f"The route in use, {data['active']!r}, is not in your list.")
     for rule in data["direct_rules"]:
         check_rule(rule)
+    for rule in data.get("block_rules", []):
+        check_rule(rule)
     targets = servers | {c["name"] for c in data["chains"]}
     for entry in data.get("route_rules", []):
         if set(entry) != {"match", "via"} or entry["via"] not in targets:
@@ -128,6 +130,14 @@ def save(path: Path, data: dict) -> None:
         os.chmod(temp, 0o600)   # it can hold keys
     os.replace(temp, path)
 
+
+# A starting block list for Windows telemetry (you can edit or remove every entry). Domains Microsoft documents
+# for diagnostic data and error reporting.
+TELEMETRY = ["DOMAIN-SUFFIX,vortex.data.microsoft.com", "DOMAIN-SUFFIX,vortex-win.data.microsoft.com",
+             "DOMAIN-SUFFIX,settings-win.data.microsoft.com", "DOMAIN-SUFFIX,watson.telemetry.microsoft.com",
+             "DOMAIN-SUFFIX,watson.microsoft.com", "DOMAIN-SUFFIX,telemetry.microsoft.com",
+             "DOMAIN-SUFFIX,events.data.microsoft.com", "DOMAIN-SUFFIX,browser.events.data.msn.com",
+             "DOMAIN-SUFFIX,telecommand.telemetry.microsoft.com", "DOMAIN-SUFFIX,oca.telemetry.microsoft.com"]
 
 # Built-in route names, shown by their role and protocol.
 DISPLAY = {"PI-DIRECT": "Gateway · SSH proxy link", "PI-WARP": "Gateway + Cloudflare WARP · SSH proxy link",
@@ -265,6 +275,7 @@ def build_core_config(data: dict, port: int, controller: tuple[int, str] | None 
     def line(match: str, target: str) -> str:
         return f"{match},{target}" + (",no-resolve" if match.startswith("IP-CIDR,") else "")
 
+    rules += [line(rule, "REJECT") for rule in data.get("block_rules", [])]   # blocked before anything else
     rules += [line(rule, "DIRECT") for rule in data["direct_rules"]]
     if data.get("block_plain_http"):
         rules.append("DST-PORT,80,REJECT")  # after direct rules, before anything that uses a proxy

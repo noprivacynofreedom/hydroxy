@@ -3,8 +3,8 @@ import unittest
 from hydroxy import mapcard
 from hydroxy.scene import Link, Node
 
-NODES = [Node("pc", "pc", "This PC", "", "ok"), Node("hop0", "hop", "P1 wireguard", "12 ms", "ok"),
-         Node("hop1", "hop", "ORC_RELAY", "", "ok"), Node("net", "net", "Internet", "3/3 test sites", "ok")]
+NODES = [Node("pc", "pc", "This PC", "", "ok"), Node("hop0", "hop", "Home gateway", "12 ms", "ok"),
+         Node("hop1", "hop", "Relay VPS", "", "ok"), Node("net", "net", "Internet", "3/3 test sites", "ok")]
 
 
 def links(first="locked", second="locked", third="open"):
@@ -45,7 +45,7 @@ class CardTests(unittest.TestCase):
         name = next(r for r in rows if r[0] == "name")
         self.assertTrue(name[2])
         self.assertEqual(mapcard.shown_value(name[1], name[2], revealed=False), "•••••• hidden")
-        self.assertEqual(mapcard.shown_value(name[1], name[2], revealed=True), "P1 wireguard")
+        self.assertEqual(mapcard.shown_value(name[1], name[2], revealed=True), "Home gateway")
         entry = next(r for r in rows if r[0] == "entry")
         self.assertFalse(entry[2])          # how it is protected is never hidden
 

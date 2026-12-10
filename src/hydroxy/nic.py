@@ -39,9 +39,9 @@ def gateway_hop(data: dict, gateway_host: str = "") -> dict | None:
     return wg[0] if wg else None
 
 
-def tun_settings(hop: dict) -> dict:
-    """The service's settings for NIC: one WireGuard server, no direct programs, no home-network exceptions.
-    Every connection goes through the tunnel or is blocked."""
+def tun_settings(hop: dict, block_rules: list[str] | None = None) -> dict:
+    """The service's settings for NIC: one WireGuard server, no direct programs, no home-network exceptions, and
+    your block list. Every connection goes through the tunnel, or is blocked."""
     ip = str(ipaddress.ip_interface(str(hop["ip"]).split(",")[0].strip()).ip)
     server = {"name": _name(hop["name"]), "type": "wireguard", "server": hop["server"], "port": int(hop["port"]),
               "ip": ip, "public_key": hop["public_key"], "private_key_file": KEY}
@@ -49,7 +49,8 @@ def tun_settings(hop: dict) -> dict:
         server["preshared_key_file"] = PSK
     if hop.get("mtu"):
         server["mtu"] = max(1280, min(1500, int(hop["mtu"])))
-    return {"version": 1, "route": server["name"], "servers": [server], "direct_programs": [], "home_cidrs": []}
+    return {"version": 1, "route": server["name"], "servers": [server], "direct_programs": [], "home_cidrs": [],
+            "block_rules": list(block_rules or [])}
 
 
 def in_place(wanted: dict, path: Path = SETTINGS) -> bool:
@@ -60,14 +61,14 @@ def in_place(wanted: dict, path: Path = SETTINGS) -> bool:
         return False
 
 
-def write_proposal(hop: dict, folder: Path, unseal=None) -> tuple[Path, dict[str, Path]]:
+def write_proposal(hop: dict, folder: Path, unseal=None, block_rules: list[str] | None = None) -> tuple[Path, dict[str, Path]]:
     """The settings file and the key files for the service's apply step, in a private temporary folder.
     Returns (settings path, {key name: file}). Call forget() once the service has taken them."""
     unseal = unseal or wireguard.unprotect
     folder.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="nic-", dir=folder))
     proposal = work / "settings.json"
-    proposal.write_text(json.dumps(tun_settings(hop), indent=2), encoding="utf-8")
+    proposal.write_text(json.dumps(tun_settings(hop, block_rules), indent=2), encoding="utf-8")
     keys = {KEY: work / KEY}
     keys[KEY].write_text(unseal(hop["private_key_protected"]) + "\n", encoding="utf-8")
     if hop.get("preshared_key_protected"):

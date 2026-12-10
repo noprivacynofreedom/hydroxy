@@ -21,6 +21,19 @@ pub struct Settings {
     pub servers: Vec<Map<String, Value>>,
     pub direct_programs: Vec<String>,
     pub home_cidrs: Vec<String>,
+    pub block_rules: Vec<String>,
+}
+
+const BLOCK_KINDS: &[&str] = &["PROCESS-NAME", "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "IP-CIDR"];
+
+/// "KIND,value": one kind from the fixed list, one value with no rule separator in it.
+fn block_rule(text: &str) -> Result<(), String> {
+    let (kind, value) = text.split_once(',').ok_or_else(|| format!("not a block rule: {text}"))?;
+    if !BLOCK_KINDS.contains(&kind) { return Err(format!("block rule kind not allowed: {kind}")); }
+    plain(value, "block rule")?;
+    if value.contains(char::is_whitespace) { return Err(format!("block rule has a space: {text}")); }
+    if kind == "IP-CIDR" { parse_cidr(value)?; }
+    Ok(())
 }
 
 fn plain(text: &str, what: &str) -> Result<(), String> {
@@ -147,7 +160,7 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, String> {
     if bytes.len() > MAX_BYTES { return Err("the settings file is too large".into()); }
     let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("the settings file is not valid: {e}"))?;
     let obj = value.as_object().ok_or("the settings file must be an object")?;
-    object_keys(obj, &["version", "route", "servers", "direct_programs", "home_cidrs"], "settings")?;
+    object_keys(obj, &["version", "route", "servers", "direct_programs", "home_cidrs", "block_rules"], "settings")?;
     if obj.get("version").and_then(Value::as_u64) != Some(1) { return Err("settings version must be 1".into()); }
     let route = text(obj, "route", "settings")?.to_string();
     name_ok(&route, "route")?;
@@ -188,7 +201,16 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, String> {
     }
     let home_cidrs = list("home_cidrs")?;
     for range in &home_cidrs { home_range(range)?; }
-    Ok(Settings { route, servers, direct_programs, home_cidrs })
+    let block_rules = if obj.contains_key("block_rules") {
+        let mut out = Vec::new();
+        for item in obj["block_rules"].as_array().ok_or("block_rules must be a list")? {
+            out.push(item.as_str().ok_or("block_rules must hold text")?.to_string());
+        }
+        if out.len() > 512 { return Err("block_rules has too many entries".into()); }
+        out
+    } else { Vec::new() };
+    for rule in &block_rules { block_rule(rule)?; }
+    Ok(Settings { route, servers, direct_programs, home_cidrs, block_rules })
 }
 
 /// The core's settings. `dir` is the install folder; the core, key files and config live inside it. `pipe` is the
@@ -221,8 +243,12 @@ pub fn build_config(settings: &Settings, dir: &str, pipe: &str, read_key: &dyn F
     }
     let route_type = settings.servers.iter().find(|s| s["name"].as_str() == Some(settings.route.as_str()))
         .and_then(|s| s["type"].as_str()).unwrap_or("");
-    let mut rules: Vec<String> = std::iter::once(core.clone()).chain(settings.direct_programs.iter().cloned())
-        .map(|path| format!("PROCESS-PATH,{path},DIRECT")).collect();
+    let mut rules: Vec<String> = vec![format!("PROCESS-PATH,{core},DIRECT")];
+    // the block list comes before any way out: a blocked app or site is refused, never sent
+    rules.extend(settings.block_rules.iter().map(|rule| {
+        if rule.starts_with("IP-CIDR,") { format!("{rule},REJECT,no-resolve") } else { format!("{rule},REJECT") }
+    }));
+    rules.extend(settings.direct_programs.iter().map(|path| format!("PROCESS-PATH,{path},DIRECT")));
     if route_type != "wireguard" {
         rules.push("NETWORK,udp,REJECT".into());     // the proxy-link types do not carry UDP
     }
@@ -339,6 +365,23 @@ mod tests {
         // no key file: the key is left out (the core then refuses to start) and never replaced by a path
         let config = build(&load(&wireguard()).unwrap());
         assert!(config["proxies"][0].get("private-key").is_none());
+    }
+
+    #[test]
+    fn the_block_list_comes_right_after_the_core() {
+        let mut value = sample();
+        value["block_rules"] = json!(["DOMAIN-SUFFIX,telemetry.example", "PROCESS-NAME,spy.exe", "IP-CIDR,203.0.113.0/24"]);
+        value["direct_programs"] = json!([r"C:\Apps\game.exe"]);
+        let rules = build(&load(&value).unwrap())["rules"].clone();
+        assert_eq!(rules[1], json!("DOMAIN-SUFFIX,telemetry.example,REJECT"));
+        assert_eq!(rules[2], json!("PROCESS-NAME,spy.exe,REJECT"));
+        assert_eq!(rules[3], json!("IP-CIDR,203.0.113.0/24,REJECT,no-resolve"));
+        assert_eq!(rules[4], json!(r"PROCESS-PATH,C:\Apps\game.exe,DIRECT"));
+        for bad in ["MATCH,x", "DOMAIN,a,DIRECT", "DOMAIN-SUFFIX,a b", "IP-CIDR,nope", "PROCESS-NAME,"] {
+            let mut value = sample();
+            value["block_rules"] = json!([bad]);
+            assert!(load(&value).is_err(), "{bad} should be refused");
+        }
     }
 
     #[test]

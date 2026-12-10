@@ -216,6 +216,7 @@ def _routing_view(app) -> None:
     _servers_card(app, data)
     hopsui.card(app)
     _chains_card(app, data)
+    _block_card(app, data)
     _rules_card(app, data)
 
 
@@ -389,6 +390,23 @@ def _chains_card(app, data: dict) -> None:
              remove=lambda n=c["name"]: _remove(app, "chain", n, lambda: routing.remove_chain(data, n)))
         for note in routing.chain_warnings(data, c["hops"]):
             label(card, note, WARN, SMALL, wraplength=760).pack(anchor="w")
+
+
+def _block_card(app, data: dict) -> None:
+    """Blocked programs, sites and addresses: refused by the core (System proxy and NIC alike)."""
+    blocks = data.get("block_rules", [])
+    card = _section(app, "Block list (refused, never sent anywhere)", "Add block", lambda: _rule_dialog(app, data, "block_rules"))
+    for rule in blocks:
+        kind, _, value = rule.partition(",")
+        rest = [r for r in blocks if r != rule]
+        _row(card, value, RULE_LABELS[kind].split(" (")[0],
+             remove=lambda rest=rest, v=value: _remove(app, "block", v, lambda: {**data, "block_rules": rest}))
+    missing = [r for r in routing.TELEMETRY if r not in blocks]
+    if missing:
+        button(card, f"Add the Windows telemetry list ({len(missing)} sites)",
+               lambda: _commit(app, lambda: {**data, "block_rules": blocks + missing})).pack(anchor="w", pady=(6, 0))
+    label(card, "Works for apps that use the System proxy, and for every app while NIC is on. A blocked site still "
+                "counts as a connection attempt in the connections list.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(4, 0))
 
 
 def _rules_card(app, data: dict) -> None:
@@ -585,8 +603,8 @@ def _chain_dialog(app, data: dict, old: dict | None = None) -> None:
     name.focus_set()
 
 
-def _rule_dialog(app, data: dict) -> None:
-    win, body = _dialog(app, "Add direct rule")
+def _rule_dialog(app, data: dict, key: str = "direct_rules") -> None:
+    win, body = _dialog(app, "Add block" if key == "block_rules" else "Add direct rule")
     kinds = {text: kind for kind, text in RULE_LABELS.items()}
     kind = ttk.Combobox(body, values=list(kinds), state="readonly", width=40)
     kind.set(RULE_LABELS["PROCESS-NAME"])
@@ -596,7 +614,7 @@ def _rule_dialog(app, data: dict) -> None:
 
     def save():
         rule = f"{kinds[kind.get()]},{value.get().strip()}"
-        if _commit(app, lambda: {**data, "direct_rules": data["direct_rules"] + [rule]}):
+        if _commit(app, lambda: {**data, key: data.get(key, []) + [rule]}):
             win.destroy()
 
     _buttons(win, body, 2, save)

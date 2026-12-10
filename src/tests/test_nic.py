@@ -7,7 +7,7 @@ from pathlib import Path
 from hydroxy import nic, tunservice
 
 PUB = "A" * 43 + "="
-HOP = {"name": "P1 wireguard", "protocol": "wireguard", "server": "192.168.1.5", "port": 51820, "ip": "10.10.0.2/32",
+HOP = {"name": "Home gateway", "protocol": "wireguard", "server": "192.168.1.5", "port": 51820, "ip": "10.10.0.2/32",
        "public_key": PUB, "private_key_protected": "sealed-1", "preshared_key_protected": "sealed-2", "mtu": 1280,
        "detour": "", "enabled": True}
 
@@ -15,7 +15,7 @@ HOP = {"name": "P1 wireguard", "protocol": "wireguard", "server": "192.168.1.5",
 class SettingsTests(unittest.TestCase):
     def test_every_connection_goes_through_the_gateway_hop_with_no_exceptions(self):
         s = nic.tun_settings(HOP)
-        self.assertEqual(s["route"], "P1 wireguard")
+        self.assertEqual(s["route"], "Home gateway")
         self.assertEqual(s["direct_programs"], [])
         self.assertEqual(s["home_cidrs"], [])
         server = s["servers"][0]
@@ -25,9 +25,9 @@ class SettingsTests(unittest.TestCase):
 
     def test_the_gateway_hop_is_found_by_address_then_by_being_first(self):
         other = dict(HOP, name="Other", server="203.0.113.9")
-        relay = dict(HOP, name="Relay", detour="P1 wireguard", server="192.168.1.5")
+        relay = dict(HOP, name="Relay", detour="Home gateway", server="192.168.1.5")
         data = {"hops": [other, relay, HOP]}
-        self.assertEqual(nic.gateway_hop(data, "192.168.1.5")["name"], "P1 wireguard")
+        self.assertEqual(nic.gateway_hop(data, "192.168.1.5")["name"], "Home gateway")
         self.assertEqual(nic.gateway_hop(data, "")["name"], "Other")
         self.assertIsNone(nic.gateway_hop({"hops": []}))
 
@@ -35,7 +35,7 @@ class SettingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             proposal, keys = nic.write_proposal(HOP, Path(folder), unseal=lambda s: "KEY-" + s)
             self.assertEqual(keys[nic.KEY].read_text().strip(), "KEY-sealed-1")
-            self.assertEqual(json.loads(proposal.read_text())["route"], "P1 wireguard")
+            self.assertEqual(json.loads(proposal.read_text())["route"], "Home gateway")
             nic.forget(proposal)
             self.assertFalse(proposal.parent.exists())
 

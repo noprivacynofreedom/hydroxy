@@ -8,9 +8,9 @@ from hydroxy import allowpc
 
 class ConsequencesTest(unittest.TestCase):
     def test_names_the_route_and_each_vector(self):
-        lines = allowpc.consequences("P1 wireguard")
+        lines = allowpc.consequences("Home gateway")
         text = "\n".join(lines)
-        self.assertIn("P1 wireguard", text)
+        self.assertIn("Home gateway", text)
         for label in ("WHAT HAPPENS", "TRAFFIC", "VECTOR, ISP", "VECTOR, LEAKS", "NOT GUARANTEED", "RECORDED"):
             self.assertTrue(any(line.startswith(label) for line in lines), label)
 
