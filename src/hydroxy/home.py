@@ -952,8 +952,8 @@ class HomeView:
         self.proxy_eye = button(row, "show", self.toggle_proxy_address)
         self.proxy_eye.pack(side="left")
         Tip(self.proxy_eye, "Show the address the system proxy points at for 60 s.")
-        mode_box = tk.Frame(self._second_row, bg=CARD)
-        mode_box.pack(side="left")
+        mode_box = tk.Frame(self._bar, bg=CARD)          # MODE: in the top bar, just inside Advanced modes
+        mode_box.pack(side="right", padx=(0, 12), after=self.more_btn)
         self.mode_box = mode_box
         mode_label_w = label(mode_box, "MODE", NYX_ACCENT, MONO_BOLD)
         mode_label_w.pack(side="left", padx=(0, 6))
@@ -1742,7 +1742,7 @@ class HomeView:
         else:
             self.nic_note.pack_forget()
             self.proxy_row.pack(side="left", padx=(16, 0), after=self.nic_words)
-            self.mode_box.pack(side="left", **({"before": self._vpn_modes} if self._vpn_modes else {}))
+            self.mode_box.pack(side="right", padx=(0, 12), after=self.more_btn)
             self.adv_grid.pack(anchor="w", pady=(8, 0))
 
     def _nic_takes_the_proxy(self) -> None:
