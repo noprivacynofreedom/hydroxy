@@ -60,7 +60,7 @@ SPARK_N, SPARK_W = 24, 144      # delay bars at the end of each route row
 def ping_icon(parent, command) -> tk.Canvas:
     """The ping button: a small drawn icon (a line bouncing off a surface to a dot), lit on hover."""
     w, h = 34, 26
-    c = tk.Canvas(parent, width=w, height=h, bg=HOVER, highlightthickness=0, cursor="hand2")
+    c = tk.Canvas(parent, width=w, height=h, bg=CARD, highlightthickness=0, cursor="hand2")   # no box: just the icon
     k, ox, oy = 0.075, 5, 2         # drawn from a 300 x 300 sketch
 
     def at(x, y):
