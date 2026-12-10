@@ -1534,7 +1534,9 @@ class HomeView:
         """(state, words) exactly as Windows has it now: "on" (Hydroxy), "off", or "other" (another proxy)."""
         enabled, server = self.app.proxy_state
         if self._proxy_is_ours():
-            return "on", f"{OS} sends proxy-aware apps to Hydroxy ({self._masked(server)})"
+            chosen = self.app.live.chosen if self.app.core.running else ""
+            route = f" > {routing.display(chosen, self._route_kinds())}" if chosen else ""
+            return "on", f"{OS} sends proxy-aware apps to Hydroxy{route} ({self._masked(server)})"
         if enabled:
             return "other", f"{OS} is set to another proxy ({self._masked(server) if server else 'address not shown'})"
         return "off", f"{OS} proxy is off: apps connect on their own"
