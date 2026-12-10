@@ -2060,17 +2060,17 @@ class HomeView:
                 use = button(row, "Use", lambda n=name: self.choose_and_close(n))
                 use.configure(width=7, pady=2)
                 use.pack(side="left")
-                title = label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=42)
+                title = label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=40)
                 title.pack(side="left", padx=8)
                 title.configure(cursor="hand2")
                 title.bind("<Button-1>", lambda _e: self.toggle_routes())
                 spark = tk.Canvas(row, width=SPARK_W, height=18, bg=CARD, highlightthickness=0)
-                spark.pack(side="right", padx=(8, 0))
                 self.route_sparks[name] = spark
                 ping = ping_icon(row, lambda n=name: self.ping(n))
                 from .app import Tip
                 Tip(ping, "Ping this route: the full route to a website and back.")
-                ping.pack(side="right")
+                ping.pack(side="left", padx=(4, 6))          # the ping icon and its delay blocks: right after the name
+                spark.pack(side="left", padx=(0, 14))
                 value = label(row, "", MUTED, SMALL, width=22)
                 value.pack(side="right", padx=8)
                 bar = tk.Canvas(row, height=8, bg=HOVER, highlightthickness=0)
