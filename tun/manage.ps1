@@ -1,4 +1,4 @@
-# Installs or removes Droxy's TUN service. Run in an ORDINARY PowerShell window; Windows asks for administrator
+# Installs or removes Hydroxy's TUN service. Run in an ORDINARY PowerShell window; Windows asks for administrator
 # rights for the program itself, which shows what it will do and waits for a typed word.
 #   manage.ps1                install (default)
 #   manage.ps1 -Action apply  save changed settings (settings.proposal.json) after showing the difference
@@ -25,6 +25,17 @@ $arguments = switch ($Action) {
     'install' { "install --owner-sid $sid --core `"$core`" --settings `"$proposal`"" }
     'apply'   { "apply --file `"$proposal`"" }
     default   { $Action }
+}
+# Already installed: say so plainly instead of opening a window that only answers "already exists".
+$installedExe = Join-Path $env:ProgramFiles 'Hydroxy\hydroxy-tun.exe'
+if ($Action -eq 'install' -and (Get-Service -Name 'hydroxy-tun' -ErrorAction SilentlyContinue)) {
+    $same = (Test-Path -LiteralPath $installedExe) -and
+        ((Get-FileHash -LiteralPath $installedExe).Hash -eq (Get-FileHash -LiteralPath $exe).Hash)
+    if ($same) { 'The TUN service is already installed and up to date. Nothing to do.'; exit 0 }
+    'The TUN service is installed but older than this build. To update it: run'
+    '  manage.ps1 -Action uninstall   then   manage.ps1'
+    'Your settings and the WireGuard key are kept in Hydroxy''s data folder; NIC asks for them again after.'
+    exit 1
 }
 # The installed copy handles stop, unblock and apply. Uninstall runs from here, so it can delete the installed folder.
 $installed = Join-Path $env:ProgramFiles 'Hydroxy\hydroxy-tun.exe'
