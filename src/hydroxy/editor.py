@@ -209,7 +209,6 @@ def _routing_view(app) -> None:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         label(app.inner, f"routing.json cannot be read: {exc}", MUTED, SMALL, bg=BG, wraplength=760).pack(anchor="w", pady=16)
         return
-    _apply_bar(app)
     _route_card(app, data)
     _split_card(app, data)
     _guard_card(app, data)
@@ -273,8 +272,19 @@ def _row(card, title: str, detail: str, edit=None, remove=None, move=None) -> No
     label(row, detail, MUTED, SMALL).pack(side="left", padx=10)
 
 
+UP_ARROW, DOWN_ARROW = chr(0x25B4), chr(0x25BE)
+
+
 def _route_card(app, data: dict) -> None:
     card = _section(app, "Route in use (everything not listed under direct rules)")
+    # Apply: on the card's title row, far right; what it does shows on hover, under it
+    from .app import Tip
+    head = card.winfo_children()[0]
+    running = app.core.running
+    apply_btn = button(head, "Apply and restart core" if running else "Apply and start core", app.restart_core,
+                       primary=True)
+    apply_btn.pack(side="right")
+    Tip(apply_btn, "Changes are saved as you make them. The core uses them after Apply.", below=True)
     names = ["DIRECT"] + [s["name"] for s in data["servers"]] + [c["name"] for c in data["chains"]]
     try:
         saved_hops = hops.load(hops.path_of(app.cfg))
@@ -282,11 +292,45 @@ def _route_card(app, data: dict) -> None:
         saved_hops = hops.empty()
     chosen = app.route_var  # one variable for the app's whole life, never freed mid-run
     chosen.set(saved_hops["active"] or data["active"])
+    choices = hops.route_choices(saved_hops)
+    shown_as = {"DIRECT": "DIRECT (no proxy)", **dict(choices)}
+
+    # one line, like the Overview: the route in use in a bordered box; a click opens every route, a pick closes it
+    from .ui import LINE
+    border = tk.Frame(card, bg=LINE, padx=1, pady=1)
+    border.pack(fill="x", pady=(8, 0))
+    box = tk.Frame(border, bg=CARD, padx=8, pady=4)
+    box.pack(fill="x")
+    current = label(box, "", FG, BOLD)
+    current.pack(anchor="w")
+    current.configure(cursor="hand2")
+    menu = tk.Frame(box, bg=CARD)
+    is_open = {"on": False}
+
+    def show_current() -> None:
+        words = shown_as.get(chosen.get(), chosen.get()) or "not set"
+        arrow = UP_ARROW if is_open["on"] else DOWN_ARROW
+        current.configure(text=f"{words.splitlines()[0]}  {arrow}")
+
+    def toggle(_event=None) -> None:
+        is_open["on"] = not is_open["on"]
+        if is_open["on"]:
+            menu.pack(fill="x", pady=(4, 0))
+        else:
+            menu.pack_forget()
+        show_current()
+    current.bind("<Button-1>", toggle)
+    box.bind("<Button-1>", toggle)
+    show_current()
 
     def radio(name: str, text: str, command) -> None:
-        tk.Radiobutton(card, text=text, value=name, variable=chosen, bg=CARD, fg=FG, selectcolor=HOVER,
+        def picked() -> None:
+            is_open["on"] = True
+            toggle()
+            command()
+        tk.Radiobutton(menu, text=text, value=name, variable=chosen, bg=CARD, fg=FG, selectcolor=HOVER,
                        activebackground=CARD, activeforeground=FG, highlightthickness=0, anchor="w",
-                       command=command).pack(anchor="w", pady=1)
+                       command=picked).pack(anchor="w", pady=1)
 
     def pick_setup(n: str) -> None:
         def change():
@@ -297,9 +341,8 @@ def _route_card(app, data: dict) -> None:
 
     for name in names:
         radio(name, "DIRECT (no proxy)" if name == "DIRECT" else name, lambda n=name: pick_setup(n))
-    choices = hops.route_choices(saved_hops)
     if choices:
-        label(card, "Routes built in the hop chain card. Each goes THROUGH the hops named:", MUTED, SMALL).pack(
+        label(menu, "Routes built in the hop chain card. Each goes THROUGH the hops named:", MUTED, SMALL).pack(
             anchor="w", pady=(8, 0))
         for name, words in choices:
             radio(name, words, lambda n=name: hopsui.use_route(app, n))

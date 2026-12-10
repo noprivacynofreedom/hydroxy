@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from . import autoroute, hops, hoptest, v2ray
-from .ui import BG, CARD, FG, MUTED, OK, BAD, SMALL, WARN, Switch, button, label
+from .ui import ACCENT, BG, CARD, FG, MUTED, OK, BAD, SMALL, WARN, Switch, button, label
 
 
 def _commit(app, change) -> bool:
@@ -85,12 +85,25 @@ def _row(app, box, data: dict, h: dict) -> None:
     row.pack(fill="x", pady=(8, 0))
     top = tk.Frame(row, bg=CARD)
     top.pack(fill="x")
-    switch = Switch(top, lambda n=h["name"], on=h["enabled"]: _commit(app, lambda: hops.set_enabled(data, n, not on)),
-                    label_w=0)
-    switch.set("on" if h["enabled"] else "off")
-    switch.pack(side="left", padx=(0, 8))
+    # A hop that the route in use already passes through (on the gateway side) is not switched on here: that would
+    # send traffic round in a loop. It is in use, not off, so it says so instead of showing an OFF switch.
+    carried = not h["enabled"] and h.get("detour") and data.get("active") == h["detour"]
+    if carried:
+        from .app import Tip
+        tag = label(top, f"VIA {h['detour'].upper()}", ACCENT, SMALL)
+        tag.pack(side="left", padx=(0, 8))
+        Tip(tag, f"In use: {h['detour']} already goes through {h['name']}, so it is not switched on again here "
+                 "(that would loop).")
+    else:
+        switch = Switch(top, lambda n=h["name"], on=h["enabled"]: _commit(app, lambda: hops.set_enabled(data, n, not on)),
+                        label_w=0)
+        switch.set("on" if h["enabled"] else "off")
+        switch.pack(side="left", padx=(0, 8))
     label(top, h["name"], FG).pack(side="left")
-    label(top, hops.describe(h), MUTED, SMALL).pack(side="left", padx=10)
+    words = hops.describe(h)
+    if carried:
+        words = words.replace("  (off)", "").replace(f"  through {h['detour']}", f"  used through {h['detour']}")
+    label(top, words, MUTED, SMALL).pack(side="left", padx=10)
     name = h["name"]
     for text, command in (("Remove", lambda: _drop(app, data, name)), ("Edit", lambda: dialog(app, data, h)),
                           ("▼", lambda: _commit(app, lambda: hops.move_hop(data, name, 1))),

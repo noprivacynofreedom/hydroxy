@@ -74,8 +74,8 @@ def _open_folder(folder) -> None:
 class Tip:
     """Small hover tooltip."""
 
-    def __init__(self, widget: tk.Widget, text: str):
-        self.widget, self.text, self.win = widget, text, None
+    def __init__(self, widget: tk.Widget, text: str, below: bool = False):
+        self.widget, self.text, self.win, self.below = widget, text, None, below
         widget.bind("<Enter>", self.show, add="+")
         widget.bind("<Leave>", self.hide, add="+")
         widget.bind("<Destroy>", self.hide, add="+")
@@ -83,9 +83,13 @@ class Tip:
     def show(self, _event=None):
         if self.win or not self.text:
             return
-        # beside the widget, not under it: a tip never covers the row below
-        x = self.widget.winfo_rootx() + self.widget.winfo_width() + 8
-        y = self.widget.winfo_rooty()
+        # beside the widget, not under it: a tip never covers the row below (unless asked: a button at the far right)
+        if self.below:
+            x = self.widget.winfo_rootx() + self.widget.winfo_width() - 330
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        else:
+            x = self.widget.winfo_rootx() + self.widget.winfo_width() + 8
+            y = self.widget.winfo_rooty()
         self.win = tk.Toplevel(self.widget)
         self.win.wm_overrideredirect(True)
         self.win.wm_geometry(f"+{x}+{y}")
