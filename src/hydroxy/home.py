@@ -246,13 +246,17 @@ class HomeView:
             level, text = "warn", "not known yet: the chain has not been checked since Hydroxy started"
         else:
             level, text = livechain.verdict(mon)
+        tun = getattr(self, "_tun", None) or {}
+        if tun.get("state") == "on" and self.app.pi.state not in ("on", "no-pi"):
+            level, text = "bad", (f"NOT ON YOUR CHAIN: TUN (proxy route) sends everything over "
+                                  f"{tun.get('route') or 'its own route'}, not the WireGuard tunnel. Switch NIC on")
         colour = {"ok": OK, "warn": WARN, "bad": BAD}[level]
         self.core_rows["safe"][1].configure(text=text, fg=colour)
         self.core_rows["exit"][1].configure(text=chainmode.exit_label(self.app.cfg).replace("ROUTE EXIT : ", ""))
         if mon is None:
             words, action = "Check the chain now", self._start_chain_check
         elif mon.tunnel != "on":
-            words, action = "Switch to Everywhere", self.toggle_pi
+            words, action = "Switch NIC on", self.toggle_pi
         elif mon is not None and mon.mode == "separate":
             words, action = "Switch to Nested (Chain mode)", lambda: chainmode.open_window(self.app)
         else:

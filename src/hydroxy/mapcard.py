@@ -106,6 +106,19 @@ def leak_nodes(nodes: list, links: list) -> list[str]:
     return [n.key for n in nodes if rows(n.key, nodes, links)[1] == "bad"]
 
 
+def unproven_nodes(nodes: list, links: list) -> list[str]:
+    """Keys of the steps reached over a link nobody has checked (amber lightning): not a proven leak, not proven
+    sealed either, so the map must not stay quiet about it."""
+    leaks = set(leak_nodes(nodes, links))
+    keys = {n.key for n in nodes}
+    out = []
+    for link in links:
+        if link.status != "off" and link.tag_state == "unknown" and link.b in keys and link.b not in leaks \
+                and link.b not in out:
+            out.append(link.b)
+    return out
+
+
 def cracks(key: str, size: float = 95.0) -> list[list[tuple[float, float]]]:
     """Branches that break out of a leaking step and end in nothing. Fixed per step, so they do not flicker.
     Points are offsets from the step's centre."""

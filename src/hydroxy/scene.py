@@ -579,6 +579,7 @@ class SceneView(tk.Canvas):
         """A red wire through each leaking step; the lightning around it is drawn by _flash."""
         self.delete("leak")
         self._leak_keys = mapcard.leak_nodes(self.nodes, self.links) if self.nodes else []
+        self._unproven_keys = mapcard.unproven_nodes(self.nodes, self.links) if self.nodes else []
         for key in self._leak_keys:
             spot = self._node_point(key)
             if spot is None:
@@ -590,11 +591,12 @@ class SceneView(tk.Canvas):
         self._flow(force=True)
 
     def _flash(self, force: bool = False) -> None:
-        """Red lightning leaking out of each hole. New bolts every 90 ms while the map moves; one still frame
-        when motion is off."""
+        """Red lightning leaking out of each hole, amber lightning at each step nobody has checked. New bolts every
+        90 ms while the map moves; one still frame when motion is off."""
         keys = getattr(self, "_leak_keys", [])
+        amber = getattr(self, "_unproven_keys", [])
         now = time.perf_counter()
-        if not keys:
+        if not keys and not amber:
             self.delete("bolt")
             return
         if not force and (not self.moving or now - getattr(self, "_bolt_at", 0.0) < 0.22):
@@ -602,17 +604,20 @@ class SceneView(tk.Canvas):
         self._bolt_at = now
         self.delete("bolt")
         tick = int(now * 4.5) if self.moving else 7
-        for n, key in enumerate(keys):
+        colours = {"red": (("#5A0E12", "#3A0A0D"), ("#FF5A5A", "#D9363E")),
+                   "amber": (("#5A3A08", "#3A2606"), ("#FFB547", "#D98E1E"))}
+        for n, (key, kind) in enumerate([(k, "red") for k in keys] + [(k, "amber") for k in amber]):
             spot = self._node_point(key)
             if spot is None:
                 continue
             x, y = spot[0], spot[1]
-            for strike in range(2):
+            glows, cores = colours[kind]
+            for strike in range(2 if kind == "red" else 1):
                 for k, line in enumerate(mapcard.bolt(tick * 7 + n * 31 + strike * 13, length=58.0, forks=1)):
                     flat = [v for px, py in line for v in (x + px, y + py)]
-                    glow, core = ("#5A0E12", 5) if k == 0 else ("#3A0A0D", 3)
-                    self.create_line(*flat, fill=glow, width=core, tags=("bolt", "leak"))
-                    self.create_line(*flat, fill="#FF5A5A" if k == 0 else "#D9363E", width=1.5 if k == 0 else 1,
+                    self.create_line(*flat, fill=glows[0 if k == 0 else 1], width=5 if k == 0 else 3,
+                                     tags=("bolt", "leak"))
+                    self.create_line(*flat, fill=cores[0 if k == 0 else 1], width=1.5 if k == 0 else 1,
                                      tags=("bolt", "leak"))
         self.tag_raise("leak")
         if self.picked:

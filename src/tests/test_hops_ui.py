@@ -76,10 +76,10 @@ class HopCardTests(Base):
         self.assertEqual(self.saved()["active"], "Relay")
         self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], before)
         # picking an ordinary route again clears the hop choice, so there is only one route in use
-        next(r for r in walk(self.win.inner, tk.Radiobutton) if r.cget("text") == "PI-WARP").invoke()
+        next(r for r in walk(self.win.inner, tk.Radiobutton) if r.cget("text") == "PI-DIRECT").invoke()
         self.win.update()
         self.assertEqual(self.saved()["active"], "")
-        self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], "PI-WARP")
+        self.assertEqual(routing.load(routing.setup_path(self.win.cfg))["active"], "PI-DIRECT")
 
     def test_bad_hop_is_explained_and_not_saved(self):
         self.add(["Relay", "Shadowsocks", "203.0.113.5", "abc", "1280", None, "aes-256-gcm", SECRET])
