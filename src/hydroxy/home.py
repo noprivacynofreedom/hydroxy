@@ -260,6 +260,9 @@ class HomeView:
     # ----- 00 // STATUS_CORE: the first thing to read -----
     def _status_core(self, parent):
         card = self.app._card(parent)
+        # the site checks sit in this box too, on its right
+        self._status_sites = tk.Frame(card, bg=CARD)
+        self._status_sites.pack(side="right", anchor="n", padx=(12, 0))
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         card_title(head, "00 // STATUS_CORE", "LIVE").pack(side="left")
@@ -415,10 +418,9 @@ class HomeView:
         # under the bar: the controls on the left, the site checks beside them on the right
         upper = tk.Frame(card, bg=CARD)
         upper.pack(fill="x")
-        controls = tk.Frame(upper, bg=CARD)
+        controls = self._controls_box = tk.Frame(upper, bg=CARD)
         controls.pack(side="left", fill="both", expand=True, anchor="n")
-        sites = self._sites_box = tk.Frame(upper, bg=CARD)
-        sites.pack(side="right", anchor="n", padx=(12, 0))
+        sites = self._sites_box = self._status_sites    # up in the STATUS_CORE box
         self._controls(controls)
         self._view_picker(controls)
         self._sites(sites, compact=True)
@@ -478,8 +480,11 @@ class HomeView:
         self._show_motion_state()
         self._ip(tk.Frame(card, bg=CARD))      # never packed: the words are drawn inside the map
         # the tests: right under the map, on the right, below its traffic line
-        self._tests_box = tk.Frame(card, bg=CARD)
-        self._tests_box.pack(fill="x", pady=(2, 0))
+        # the tests and program exceptions: above the map, left of the site checks (bottom up: exceptions, tests)
+        self._ex_box = tk.Frame(self._controls_box, bg=CARD)
+        self._ex_box.pack(side="bottom", fill="x")
+        self._tests_box = tk.Frame(self._controls_box, bg=CARD)
+        self._tests_box.pack(side="bottom", fill="x", pady=(6, 0))
         box = self._leaks_box
         self.chain_steps = label(box, "", MUTED, SMALL, bg=scene.STAGE)
         self.chain_steps.pack(anchor="w")
@@ -488,10 +493,9 @@ class HomeView:
         self.proto_text = label(box, "", MUTED, SMALL, bg=scene.STAGE)
         self.proto_text.pack(anchor="w", pady=(4, 0))
         self._test_panel(card)
-        self._exceptions_panel(card)
+        self._exceptions_panel(self._ex_box)
         if not IS_WINDOWS:                     # exceptions are part of TUN
-            for widget in card.pack_slaves()[-3:]:
-                widget.pack_forget()
+            self._ex_box.pack_forget()
         self._activity_panel(card)   # right under the map, where it can be seen with it
         foot = tk.Frame(card, bg=CARD)
         foot.pack(fill="x", pady=(6, 0))
@@ -536,7 +540,7 @@ class HomeView:
     def _test_panel(self, card):
         """Addresses on the map, and tests run from each point on the route."""
         row = tk.Frame(self._tests_box, bg=CARD)
-        row.pack(anchor="e", pady=(4, 0))
+        row.pack(anchor="w", pady=(4, 0))
         closer = tk.Frame(self._leaks_head, bg=scene.STAGE)     # Look closer: in the map's top row
         closer.pack(side="left")
         closer_label = label(closer, "LOOK CLOSER", NYX_ACCENT, MONO_BOLD, bg=scene.STAGE)
@@ -556,8 +560,8 @@ class HomeView:
         self.hop_text = label(self._tests_box, "Addresses show for a minute, only on this screen, and are never saved. "
                               + ("Tests: this PC, and the gateway over SSH with read-only commands."
                                  if self.app.cfg.has_gateway else "Tests run from this computer only."), MUTED, SMALL)
-        self.hop_text.configure(justify="right", anchor="e")
-        self.hop_text.pack(anchor="e", pady=(4, 0))
+        self.hop_text.configure(justify="left", anchor="w")
+        self.hop_text.pack(anchor="w", pady=(4, 0))
 
     def _exceptions_panel(self, card):
         """Programs that may skip the tunnel. Listed here, made real only by the service's own Windows step."""
