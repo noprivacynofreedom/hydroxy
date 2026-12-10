@@ -1233,15 +1233,6 @@ class HomeView:
         head.pack(fill="x")
         card_title(head, "01 // CURRENT_PROXY", "").pack(side="left")
         from .app import Tip
-        auto = tk.Frame(head, bg=CARD)
-        auto.pack(side="left", padx=(24, 0))
-        auto_label = label(auto, "AUTO PING", NYX_ACCENT, MONO_BOLD)
-        auto_label.pack(side="left", padx=(0, 8))
-        self.auto_btn = Switch(auto, self.toggle_auto_ping, label_w=12, quiet=True)
-        self.auto_btn.pack(side="left")
-        for widget in (auto_label, self.auto_btn):
-            Tip(widget, f"ON: every route is pinged every {AUTO_PING_S} s. Each route's delay bars sit at the end of "
-                        "its row: one bar per ping, taller is slower, a red square is a failure.")
         button(head, "Ping all", self.ping_all).pack(side="right")
         button(head, "Compare (5 pings each)", self.compare_all).pack(side="right", padx=(8, 0))
         button(head, "Measure delay", self.measure_delay, primary=True).pack(side="right", padx=(8, 0))
@@ -1251,8 +1242,19 @@ class HomeView:
                              (TRIP_COLOUR, "one round trip after it is open")):
             tk.Frame(key, bg=colour, width=14, height=10).pack(side="left", padx=(0, 6))
             label(key, text, MUTED, SMALL).pack(side="left", padx=(0, 18))
-        label(card, "Ping = the full route to a website and back (every hop, not just the first one). Measure delay splits it for the route in use, "
-                    "through Hydroxy, using a Cloudflare page.", MUTED, SMALL).pack(anchor="w", pady=(4, 0))
+        ping_line = tk.Frame(card, bg=CARD)          # the Ping words, with AUTO PING at the right end
+        ping_line.pack(fill="x", pady=(4, 0))
+        label(ping_line, "Ping = the full route to a website and back (every hop, not just the first one). Measure delay splits it for the route in use, "
+                         "through Hydroxy, using a Cloudflare page.", MUTED, SMALL).pack(side="left")
+        auto = tk.Frame(ping_line, bg=CARD)
+        auto.pack(side="right")
+        auto_label = label(auto, "AUTO PING", NYX_ACCENT, MONO_BOLD)
+        auto_label.pack(side="left", padx=(0, 8))
+        self.auto_btn = Switch(auto, self.toggle_auto_ping, label_w=12, quiet=True)
+        self.auto_btn.pack(side="left")
+        for widget in (auto_label, self.auto_btn):
+            Tip(widget, f"ON: every route is pinged every {AUTO_PING_S} s. Each route's delay blocks sit beside "
+                        "its ping icon: one bar per ping, taller is slower, a red square is a failure.")
         button(head, "Daisy chains and servers", lambda: self.app.show_tab("setup")).pack(side="right", padx=8)
         button(head, "Auto backup", lambda: autoui.open_window(self.app)).pack(side="right")
         if any(h.get("protocol") == "shadowsocks" for h in self._saved_hops().get("hops", [])):   # a relay to point
