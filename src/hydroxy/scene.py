@@ -775,6 +775,48 @@ class SceneView(tk.Canvas):
         self._view_key = None   # a lock or the eye may have changed shape: place everything again
         self._move()
 
+    EQ_COLUMNS, EQ_LEVELS = 90, 4   # the traffic equaliser: square blocks along the bottom, one column a second
+
+    def set_traffic(self, history: list, words: str) -> None:
+        """Live traffic drawn faintly along the bottom of the map: one column of squares per second, newest on the
+        right. More traffic lights more squares, and the top squares glow brighter."""
+        width = max(self.winfo_width(), 300)
+        bottom = max(self.winfo_height(), int(self.cget("height"))) - 26
+        columns, levels = self.EQ_COLUMNS, self.EQ_LEVELS
+        cell = (width - 24) / columns          # the whole width, newest second on the right
+        key = (width, bottom)
+        if getattr(self, "_eq_key", None) != key or not self.find_withtag("eq"):
+            self.delete("eq")
+            self._eq_key = key
+            self._eq = [[self.create_rectangle(0, 0, 0, 0, width=0, fill=STAGE, tags=("eq",)) for _ in range(levels)]
+                        for _ in range(columns)]
+            for c, column in enumerate(self._eq):
+                x = 12 + c * cell
+                for lv, item in enumerate(column):
+                    y = bottom - lv * cell
+                    self.coords(item, x, y - cell + 3, x + cell - 3, y)
+            self._eq_fill = {}
+            self.tag_lower("eq")
+        peak = max([d + u for d, u in history] + [64 * 1024])
+        samples = history[-columns:]
+        start = columns - len(samples)
+        for c, column in enumerate(self._eq):
+            total = sum(samples[c - start]) if c >= start else 0
+            lit = 0 if total <= 0 else max(1, min(levels, math.ceil(levels * math.sqrt(total / peak))))
+            for lv, item in enumerate(column):
+                fill = STAGE if lv >= lit else _shade(VIOLET if lv == lit - 1 else PURPLE,
+                                                      0.12 + 0.2 * (lv + 1) / levels)
+                if self._eq_fill.get(item) != fill:
+                    self._eq_fill[item] = fill
+                    self.itemconfigure(item, fill=fill)
+        found = self.find_withtag("eqwords")
+        if found:
+            self.coords(found[0], width - 12, bottom + 18)
+            self.itemconfigure(found[0], text=words)
+        else:
+            self.create_text(width - 12, bottom + 18, anchor="se", text=words, fill=_shade(MUTED, 0.75),
+                             font=VALUE, tags=("eqwords",))
+
     def set_caption(self, text: str) -> None:
         """A quiet line of words drawn inside the map, along its bottom left."""
         self._caption = text

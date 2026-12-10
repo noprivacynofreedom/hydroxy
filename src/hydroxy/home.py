@@ -54,6 +54,9 @@ def mode_text(mode: str, route: str) -> str:
     }.get(mode, "")
 
 
+SPARK_N, SPARK_W = 24, 144      # delay bars at the end of each route row
+
+
 class LiveState:
     """Results that must survive leaving the Home tab."""
 
@@ -225,9 +228,9 @@ class HomeView:
         self._status_core(app.inner)      # the 3 answers: am I safe, where do I come out, what next
         self._routes(app.inner)           # the proxy in use comes next
         self._path()
-        left, right = self._columns()
-        self._traffic(left)
-        self._delay_card(right)
+        hidden = tk.Frame(self.app.inner, bg=CARD)   # never packed: keeps the numbers the map and tests read
+        self._traffic(hidden)
+        self._delay_card(hidden)
         self.refresh()
 
     # ----- 00 // STATUS_CORE: the first thing to read -----
@@ -299,12 +302,9 @@ class HomeView:
         return columns[0], columns[1]
 
     def _delay_card(self, parent):
-        card = self.app._card(parent)
+        card = tk.Frame(parent, bg=CARD)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
-        card_title(head, "04 // DELAY", "").pack(side="left")
-        self.auto_btn = Switch(head, self.toggle_auto_ping, label_w=210)
-        self.auto_btn.pack(side="right")
         label(card, "One bar per ping (new connection and first reply). Taller is slower; ✕ is a failure.",
               MUTED, SMALL).pack(anchor="w", pady=(2, 4))
         self.delay_canvas = tk.Canvas(card, height=60, bg=CARD, highlightthickness=0)
@@ -325,7 +325,29 @@ class HomeView:
                 if not self._blocked_by_tun(name):
                     self.ping(name)
 
+    def _draw_sparks(self) -> None:
+        """Small square bars at the end of each route row: the last pings, newest on the right."""
+        live = self.app.live
+        for name, c in getattr(self, "route_sparks", {}).items():
+            values = list(live.delays.get(name, []))[-SPARK_N:]
+            c.delete("all")
+            if not values:
+                continue
+            peak = max([ms for ms in values if ms] + [100])
+            cell = SPARK_W / SPARK_N
+            for i, ms in enumerate(values):
+                x = SPARK_W - cell * (len(values) - i)
+                if ms is None:
+                    c.create_rectangle(x + 1, 13, x + cell - 1, 17, fill=BAD, width=0)
+                    continue
+                blocks = max(1, round(4 * ms / peak))
+                for b in range(blocks):        # stacked squares; the top one brighter
+                    y = 17 - b * 4
+                    c.create_rectangle(x + 1, y - 3, x + cell - 1, y, width=0,
+                                       fill=scene.VIOLET if b == blocks - 1 else scene.PURPLE)
+
     def _draw_delays(self, force: bool = False):
+        self._draw_sparks()
         live = self.app.live
         names = [n for n in (live.options or list(live.delays)) if n in live.delays]
         width = max(self.delay_canvas.winfo_width(), 300)
@@ -1115,7 +1137,7 @@ class HomeView:
             return 0
 
     def _traffic(self, parent):
-        card = self.app._card(parent)
+        card = tk.Frame(parent, bg=CARD)
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         card_title(head, "03 // LIVE_TRAFFIC", "LIVE").pack(side="left")
@@ -1149,6 +1171,16 @@ class HomeView:
         head = tk.Frame(card, bg=CARD)
         head.pack(fill="x")
         card_title(head, "01 // CURRENT_PROXY", "").pack(side="left")
+        from .app import Tip
+        auto = tk.Frame(head, bg=CARD)
+        auto.pack(side="left", padx=(24, 0))
+        auto_label = label(auto, "Auto ping", FG, BOLD)
+        auto_label.pack(side="left", padx=(0, 8))
+        self.auto_btn = Switch(auto, self.toggle_auto_ping, label_w=12, quiet=True)
+        self.auto_btn.pack(side="left")
+        for widget in (auto_label, self.auto_btn):
+            Tip(widget, f"ON: every route is pinged every {AUTO_PING_S} s. Each route's delay bars sit at the end of "
+                        "its row: one bar per ping, taller is slower, a red square is a failure.")
         button(head, "Ping all", self.ping_all).pack(side="right")
         button(head, "Compare (5 pings each)", self.compare_all).pack(side="right", padx=(8, 0))
         button(head, "Measure delay", self.measure_delay, primary=True).pack(side="right", padx=(8, 0))
@@ -1171,6 +1203,7 @@ class HomeView:
         self.route_rows = tk.Frame(card, bg=CARD)
         self.route_rows.pack(fill="x", pady=(4, 0))
         self.route_widgets: dict[str, tuple] = {}
+        self.route_sparks: dict[str, tk.Canvas] = {}
 
     def _sites(self, parent, compact: bool = False):
         card = self.app._card(parent)
@@ -1868,6 +1901,9 @@ class HomeView:
         for key, widget in self.stats.items():
             widget.configure(text=values[key] if fresh else "-")
         self._draw_graph()
+        self.scene.set_traffic(list(meter.history) if fresh else [],
+                               (f"↓ {values['down']}   ↑ {values['up']}   {values['active']} connections   "
+                                f"{values['total']} used   core {values['memory']}") if fresh else "")
         self._draw_scene()
         self._draw_exposure()
         self._refresh_routes(running)
@@ -1908,6 +1944,8 @@ class HomeView:
             for child in self.route_rows.winfo_children():
                 child.destroy()
             self.route_widgets = {}
+            self.route_sparks = {}
+            self._signature.pop("delays", None)
             for name in names:
                 row = tk.Frame(self.route_rows, bg=CARD)
                 row.pack(fill="x", pady=2)
@@ -1915,6 +1953,9 @@ class HomeView:
                 use.configure(width=7, pady=2)
                 use.pack(side="left")
                 label(row, routing.display(name, self._route_kinds()), FG, FONT_ROW, width=30).pack(side="left", padx=8)
+                spark = tk.Canvas(row, width=SPARK_W, height=18, bg=CARD, highlightthickness=0)
+                spark.pack(side="right", padx=(8, 0))
+                self.route_sparks[name] = spark
                 ping = button(row, "Ping", lambda n=name: self.ping(n))
                 ping.configure(pady=2)
                 ping.pack(side="right")
