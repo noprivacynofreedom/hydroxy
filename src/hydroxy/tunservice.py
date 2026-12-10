@@ -7,6 +7,7 @@ service manager to start it (the owner is allowed to). Turning off needs the Win
 """
 import ctypes
 import json
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -86,14 +87,17 @@ def _foreground(hwnd) -> None:
             pass
 
 
-def apply_elevated(proposal: Path, shell=None, hwnd=None) -> tuple[bool, str]:
+def apply_elevated(proposal: Path, shell=None, hwnd=None, keys: dict | None = None) -> tuple[bool, str]:
     """Save new settings: the installed program, through the Windows administrator prompt. It shows the difference
-    and waits for a typed confirmation. The path is quoted and may not contain a quote."""
-    if '"' in str(proposal):
+    and waits for a typed confirmation. The path is quoted and may not contain a quote. `keys`: {name: file} of
+    WireGuard key files for the service to store (never shown)."""
+    paths = [str(proposal), *(str(p) for p in (keys or {}).values())]
+    if any('"' in p for p in paths) or any(not re.fullmatch(r"[A-Za-z0-9._-]+", n) for n in (keys or {})):
         return False, "The proposal path has a character that is not allowed."
     shell = shell or ctypes.windll.shell32.ShellExecuteW
     _foreground(hwnd)
-    result = shell(hwnd, "runas", str(EXE), f'apply --file "{proposal}"', None, 1)
+    extra = "".join(f' --key "{name}={path}"' for name, path in (keys or {}).items())
+    result = shell(hwnd, "runas", str(EXE), f'apply --file "{proposal}"{extra}', None, 1)
     if int(result) > 32:
         return True, "Answer the Windows prompt, read the difference it shows, and type the confirmation."
     return False, "Windows did not open the administrator prompt."

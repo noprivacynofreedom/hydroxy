@@ -2,7 +2,9 @@
 //!
 //! Only a fixed list of fields per server type is allowed. Anything else, or anything that could add a part to
 //! a rule (commas, `#`, `&`, line breaks), is refused. Servers are IP addresses, never names, so the core never
-//! does a lookup outside the route. An SSH server must pin the Pi's host key: without one the core accepts any.
+//! does a lookup outside the route. An SSH server must pin the gateway's host key: without one the core accepts any.
+//! A WireGuard server names its key files inside the keys folder; the keys are read only when the core starts, and
+//! never appear in the settings file. With a WireGuard route the core carries UDP too (games, QUIC, calls).
 
 use serde_json::{json, Map, Value};
 use std::net::IpAddr;
@@ -77,6 +79,20 @@ fn port(obj: &Map<String, Value>, what: &str) -> Result<u16, String> {
         .ok_or_else(|| format!("{what}: port must be 1 to 65535"))
 }
 
+fn key_file(obj: &Map<String, Value>, key: &str, what: &str) -> Result<(), String> {
+    let file = text(obj, key, what)?;
+    plain(file, "key file")?;
+    if file.contains(['\\', '/', ':']) || file.starts_with('.') {
+        return Err(format!("{what}: the key file must be a plain file name inside the keys folder"));
+    }
+    Ok(())
+}
+
+fn wg_key(text_value: &str) -> bool {
+    text_value.len() == 44 && text_value.ends_with('=')
+        && text_value[..43].chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
+}
+
 fn check_server(obj: &Map<String, Value>) -> Result<(), String> {
     let name = text(obj, "name", "server")?;
     name_ok(name, "server name")?;
@@ -100,6 +116,19 @@ fn check_server(obj: &Map<String, Value>) -> Result<(), String> {
             for key in keys {
                 let key = key.as_str().filter(|k| k.starts_with("ssh-") || k.starts_with("ecdsa-")).ok_or("host key must be text starting ssh- or ecdsa-")?;
                 if key.len() > 1024 || key.chars().any(|c| c.is_control() || c == '"') { return Err("host key has a character not allowed".into()); }
+            }
+            Ok(())
+        }
+        "wireguard" => {
+            object_keys(obj, &["name", "type", "server", "port", "dialer", "ip", "public_key", "private_key_file",
+                               "preshared_key_file", "mtu"], &what)?;
+            text(obj, "ip", &what)?.parse::<std::net::Ipv4Addr>()
+                .map_err(|_| format!("{what}: ip must be this computer's IPv4 address inside the tunnel"))?;
+            if !wg_key(text(obj, "public_key", &what)?) { return Err(format!("{what}: public_key is not a WireGuard key")); }
+            key_file(obj, "private_key_file", &what)?;
+            if obj.contains_key("preshared_key_file") { key_file(obj, "preshared_key_file", &what)?; }
+            if let Some(mtu) = obj.get("mtu") {
+                mtu.as_u64().filter(|m| (1280..=1500).contains(m)).ok_or_else(|| format!("{what}: mtu must be 1280 to 1500"))?;
             }
             Ok(())
         }
@@ -163,25 +192,40 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, String> {
 }
 
 /// The core's settings. `dir` is the install folder; the core, key files and config live inside it. `pipe` is the
-/// private controller pipe (system account only); there is never a TCP controller.
-pub fn build_config(settings: &Settings, dir: &str, pipe: &str) -> Value {
+/// private controller pipe (system account only); there is never a TCP controller. `read_key` gives a WireGuard
+/// key file's text (the core needs the key itself, not a path); None leaves the key out and the core refuses it.
+pub fn build_config(settings: &Settings, dir: &str, pipe: &str, read_key: &dyn Fn(&str) -> Option<String>) -> Value {
     let core = format!("{dir}\\mihomo.exe");
     let mut proxies = Vec::new();
     for server in &settings.servers {
         let mut proxy = Map::new();
+        let wireguard = server.get("type").and_then(Value::as_str) == Some("wireguard");
         for (key, value) in server {
+            let file = value.as_str().unwrap_or("");
             match key.as_str() {
+                "private_key_file" if wireguard => {
+                    if let Some(k) = read_key(file) { proxy.insert("private-key".into(), json!(k.trim())); }
+                }
+                "preshared_key_file" => {
+                    if let Some(k) = read_key(file) { proxy.insert("pre-shared-key".into(), json!(k.trim())); }
+                }
+                "public_key" => { proxy.insert("public-key".into(), value.clone()); }
                 "private_key_file" => { proxy.insert("private-key".into(), json!(format!("{dir}\\core\\keys\\{}", value.as_str().unwrap_or("")))); }
                 "host_key" => { proxy.insert("host-key".into(), value.clone()); }
                 "dialer" => { proxy.insert("dialer-proxy".into(), value.clone()); }
                 other => { proxy.insert(other.into(), value.clone()); }
             }
         }
+        if wireguard { proxy.insert("udp".into(), json!(true)); }
         proxies.push(Value::Object(proxy));
     }
+    let route_type = settings.servers.iter().find(|s| s["name"].as_str() == Some(settings.route.as_str()))
+        .and_then(|s| s["type"].as_str()).unwrap_or("");
     let mut rules: Vec<String> = std::iter::once(core.clone()).chain(settings.direct_programs.iter().cloned())
         .map(|path| format!("PROCESS-PATH,{path},DIRECT")).collect();
-    rules.push("NETWORK,udp,REJECT".into());     // none of the supported server types carries UDP yet
+    if route_type != "wireguard" {
+        rules.push("NETWORK,udp,REJECT".into());     // the proxy-link types do not carry UDP
+    }
     rules.push(format!("MATCH,{}", settings.route));
     let lookup = vec![format!("{LOOKUP}#{}", settings.route)];
     json!({
@@ -210,10 +254,12 @@ mod tests {
                "direct_programs": [], "home_cidrs": ["192.168.0.0/16"]})
     }
     fn load(value: &Value) -> Result<Settings, String> { parse(value.to_string().as_bytes()) }
+    fn no_keys(_: &str) -> Option<String> { None }
+    fn build(settings: &Settings) -> Value { build_config(settings, DIR, PIPE, &no_keys) }
 
     #[test]
     fn the_tunnel_adapter_and_its_core_settings() {
-        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
+        let config = build(&load(&sample()).unwrap());
         let tun = &config["tun"];
         assert_eq!((tun["enable"].as_bool(), tun["stack"].as_str(), tun["device"].as_str()), (Some(true), Some("gvisor"), Some("Droxy")));
         assert!(tun["auto-route"] == true && tun["strict-route"] == true && tun["auto-detect-interface"] == true);
@@ -224,7 +270,7 @@ mod tests {
 
     #[test]
     fn nothing_listens() {
-        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
+        let config = build(&load(&sample()).unwrap());
         for key in ["mixed-port", "port", "socks-port", "redir-port", "tproxy-port", "listeners", "tunnels",
                     "external-controller", "external-controller-unix", "external-controller-tls", "external-ui"] {
             assert!(config.get(key).is_none(), "{key}");
@@ -235,7 +281,7 @@ mod tests {
 
     #[test]
     fn names_go_only_through_the_route_and_udp_is_refused() {
-        let config = build_config(&load(&sample()).unwrap(), DIR, PIPE);
+        let config = build(&load(&sample()).unwrap());
         for key in ["nameserver", "default-nameserver", "proxy-server-nameserver"] {
             assert_eq!(config["dns"][key], json!(["https://1.1.1.1/dns-query#PI-WARP"]));
         }
@@ -248,7 +294,7 @@ mod tests {
     fn direct_programs_come_right_after_the_core() {
         let mut value = sample();
         value["direct_programs"] = json!([r"C:\Apps\game.exe"]);
-        let rules = build_config(&load(&value).unwrap(), DIR, PIPE)["rules"].clone();
+        let rules = build(&load(&value).unwrap())["rules"].clone();
         assert_eq!(rules[1], json!(r"PROCESS-PATH,C:\Apps\game.exe,DIRECT"));
     }
 
@@ -259,10 +305,58 @@ mod tests {
             {"name": "PI-DIRECT", "type": "ssh", "server": "192.168.1.5", "port": 22, "username": "pi",
              "private_key_file": "pi.key", "host_key": ["ssh-ed25519 AAAAC3Nz"]},
             {"name": "PI-WARP", "type": "socks5", "server": "127.0.0.1", "port": 1081, "dialer": "PI-DIRECT"}]);
-        let config = build_config(&load(&value).unwrap(), DIR, PIPE);
+        let config = build(&load(&value).unwrap());
         assert_eq!(config["proxies"][0]["private-key"], json!(r"C:\Program Files\Droxy\core\keys\pi.key"));
         assert_eq!(config["proxies"][0]["host-key"], json!(["ssh-ed25519 AAAAC3Nz"]));
         assert_eq!(config["proxies"][1]["dialer-proxy"], json!("PI-DIRECT"));
+    }
+
+    const PUB: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    fn wireguard() -> Value {
+        let mut value = sample();
+        value["route"] = json!("Gateway");
+        value["servers"] = json!([{"name": "Gateway", "type": "wireguard", "server": "192.168.1.5", "port": 51820,
+                                   "ip": "10.10.0.2", "public_key": PUB, "private_key_file": "gateway.key",
+                                   "preshared_key_file": "gateway.psk", "mtu": 1280}]);
+        value
+    }
+
+    #[test]
+    fn wireguard_route_reads_its_keys_and_carries_udp() {
+        let read = |file: &str| Some(format!("KEY-OF-{file}\n"));
+        let config = build_config(&load(&wireguard()).unwrap(), DIR, PIPE, &read);
+        let proxy = &config["proxies"][0];
+        assert_eq!(proxy["type"], json!("wireguard"));
+        assert_eq!(proxy["private-key"], json!("KEY-OF-gateway.key"));
+        assert_eq!(proxy["pre-shared-key"], json!("KEY-OF-gateway.psk"));
+        assert_eq!(proxy["public-key"], json!(PUB));
+        assert_eq!(proxy["udp"], json!(true));
+        assert!(proxy.get("private_key_file").is_none() && proxy.get("public_key").is_none());
+        let rules = config["rules"].as_array().unwrap();
+        assert!(!rules.contains(&json!("NETWORK,udp,REJECT")));
+        assert_eq!(rules.last(), Some(&json!("MATCH,Gateway")));
+        // no key file: the key is left out (the core then refuses to start) and never replaced by a path
+        let config = build(&load(&wireguard()).unwrap());
+        assert!(config["proxies"][0].get("private-key").is_none());
+    }
+
+    #[test]
+    fn bad_wireguard_input_is_refused() {
+        let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+            ("key path", Box::new(|v| v["servers"][0]["private_key_file"] = json!("..\\k"))),
+            ("no key file", Box::new(|v| { v["servers"][0].as_object_mut().unwrap().remove("private_key_file"); })),
+            ("bad public key", Box::new(|v| v["servers"][0]["public_key"] = json!("short"))),
+            ("bad ip", Box::new(|v| v["servers"][0]["ip"] = json!("10.10.0.2/32"))),
+            ("inline key", Box::new(|v| v["servers"][0]["private_key"] = json!(PUB))),
+            ("small mtu", Box::new(|v| v["servers"][0]["mtu"] = json!(576))),
+        ];
+        assert!(load(&wireguard()).is_ok());
+        for (label, edit) in edits {
+            let mut value = wireguard();
+            edit(&mut value);
+            assert!(load(&value).is_err(), "{label} should be refused");
+        }
     }
 
     #[test]

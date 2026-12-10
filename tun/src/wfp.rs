@@ -175,8 +175,10 @@ pub fn apply(engine: &Engine, plan: &Plan) -> Result<usize, String> {
         sublayer.weight = 0xFFFE;
         check(unsafe { FwpmSubLayerAdd0(engine.0, &sublayer, None) }, "adding the sublayer")?;
 
-        for layer in [FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6] {
-            let v4 = layer == FWPM_LAYER_ALE_AUTH_CONNECT_V4;
+        // Outbound connections, and inbound ones nobody asked for: both only through the tunnel (or a permit above).
+        for layer in [FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                      FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6] {
+            let v4 = layer == FWPM_LAYER_ALE_AUTH_CONNECT_V4 || layer == FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4;
             build.add(layer, "allow this PC itself", true, 14, vec![
                 Build::cond(FWPM_CONDITION_FLAGS, FWP_MATCH_FLAGS_ALL_SET, FWP_UINT32, |v| v.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK)])?;
             build.add(layer, "allow DHCP", true, 14, vec![

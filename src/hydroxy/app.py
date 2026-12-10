@@ -280,7 +280,10 @@ class App(tk.Tk):
         self.read_pi()
 
     def read_pi(self) -> None:
-        if wgpc.script_path() is not None:
+        from . import nic
+        if nic.available():                   # NIC = the TUN service over the core's WireGuard (keeps per-app rules)
+            self._run("pi_state", lambda: {"state": nic.state()}, lambda result: self._on_pi(result["state"]))
+        elif wgpc.script_path() is not None:
             self._run("pi_state", wgpc.read, lambda result: self._on_pi(result["state"]))
 
     def _on_pi(self, found: str) -> None:

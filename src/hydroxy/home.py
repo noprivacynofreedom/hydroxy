@@ -247,7 +247,7 @@ class HomeView:
         else:
             level, text = livechain.verdict(mon)
         tun = getattr(self, "_tun", None) or {}
-        if tun.get("state") == "on" and self.app.pi.state not in ("on", "no-pi"):
+        if tun.get("state") == "on" and self.app.pi.state not in ("on", "no-pi", "starting"):
             level, text = "bad", (f"NOT ON YOUR CHAIN: TUN (proxy route) sends everything over "
                                   f"{tun.get('route') or 'its own route'}, not the WireGuard tunnel. Switch NIC on")
         colour = {"ok": OK, "warn": WARN, "bad": BAD}[level]
@@ -772,11 +772,12 @@ class HomeView:
         self.primary_btns = {}
         nic_label = label(top, "NIC", FG, BOLD)
         nic_label.pack(side="left", padx=(0, 8))
-        self.pi_sw = Switch(top, self.toggle_pi, label_w=190)
+        self.pi_sw = Switch(top, self.toggle_nic, label_w=190)
         self.pi_sw.pack(side="left")
         for widget in (nic_label, self.pi_sw):
             Tip(widget, modes.NIC_TIP)
-        if wgpc.script_path() is None:         # a copy without the tunnel script: no switch to offer
+        from . import nic
+        if wgpc.script_path() is None and not nic.available():   # nothing to switch: no switch to offer
             nic_label.pack_forget()
             self.pi_sw.pack_forget()
         self.more_btn = button(top, "Advanced modes", self.toggle_more)
@@ -1488,6 +1489,66 @@ class HomeView:
         if not ok:
             return self.app.data.get("mullvad") in ("connected", "connecting")
         return text.strip().lower().endswith("on")
+
+    def toggle_nic(self):
+        """NIC ON | OFF. With Hydroxy's TUN service: the service's adapter, sending everything through the core's
+        WireGuard to the gateway (per-app rules keep working). Without it: the plain WireGuard adapter."""
+        from . import nic
+        if not nic.available():
+            self.toggle_pi()
+            return
+        tun = tunservice.read()
+        if tun["state"] not in ("off", "not-installed") or getattr(self.app, "_nic_wait", None):
+            self.toggle_tun()                 # on, starting or a problem: the TUN switch's own handling
+            return
+        data = hops.load(hops.path_of(self.app.cfg))
+        hop = nic.gateway_hop(data, self.app.cfg.gateway_host)
+        if hop is None:
+            messagebox.showinfo("NIC", "NIC needs your gateway's WireGuard connection. Add it first: Route tab, "
+                                       "Import WireGuard file (the file your gateway setup gave you).")
+            return
+        wanted = nic.tun_settings(hop)
+        if nic.in_place(wanted):
+            self.toggle_tun()                 # asks first, then starts; nothing to change in the settings
+            return
+        if not messagebox.askokcancel("Set up NIC", f"NIC will send every connection on this computer through "
+                f"{hop['name']} (WireGuard to your gateway), with no exceptions. The TUN service's settings change "
+                "for that.\n\nWindows asks for administrator rights, shows the change and waits for you to type "
+                "APPLY. The WireGuard key goes into the service's protected folder; it is never shown.\n\nOnce "
+                "it is saved, Hydroxy asks you to turn NIC on."):
+            return
+        try:
+            proposal, keys = nic.write_proposal(hop, Path(self.app.cfg.data_dir) / "nic")
+        except (OSError, ValueError, KeyError) as exc:
+            messagebox.showerror("NIC", f"Could not prepare the settings: {exc}")
+            return
+        done, text = tunservice.apply_elevated(proposal, hwnd=self._hwnd(), keys=keys)
+        if not done:
+            nic.forget(proposal)
+            messagebox.showerror("NIC", text)
+            return
+        self.app.footer.configure(text=text)
+        self.app._nic_wait = (proposal, wanted, time.time())
+        self._nic_poll()
+
+    def _nic_poll(self):
+        """Wait for the typed confirmation, then remove the key copies and offer to turn NIC on."""
+        from . import nic
+        waiting = getattr(self.app, "_nic_wait", None)
+        if not waiting:
+            return
+        proposal, wanted, since = waiting
+        if nic.in_place(wanted):
+            self.app._nic_wait = None
+            nic.forget(proposal)
+            self.toggle_tun()
+            return
+        if time.time() - since > 300:
+            self.app._nic_wait = None
+            nic.forget(proposal)
+            self.app.footer.configure(text="NIC settings were not saved. Nothing changed.")
+            return
+        self.app.after(2000, self._nic_poll)
 
     def toggle_pi(self):
         pi = self.app.pi

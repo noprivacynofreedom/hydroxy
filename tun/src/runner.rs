@@ -152,7 +152,8 @@ fn once(shared: &Shared, snap: &mut Snapshot, ruled: &mut bool) {
         }
     }
     let pipe = controller::pipe_name();
-    let config = settings::build_config(shared.settings, INSTALL_DIR, &pipe);
+    let read_key = |file: &str| fs::read_to_string(format!("{CORE_DIR}\\keys\\{file}")).ok();
+    let config = settings::build_config(shared.settings, INSTALL_DIR, &pipe, &read_key);
     let mut child = match start_core(&config) {
         Ok(child) => child,
         Err(error) => { snap.state = "error"; snap.detail = error; return; }

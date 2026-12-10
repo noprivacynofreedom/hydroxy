@@ -70,6 +70,10 @@ class WindowBase(unittest.TestCase):
         pi = mock.patch("hydroxy.wgpc.read", side_effect=lambda *a, **k: dict(self.pi_state))
         pi.start()
         self.addCleanup(pi.stop)
+        # ...nor on whether Hydroxy's TUN service is installed here (NIC then uses it)
+        nic = mock.patch("hydroxy.nic.available", return_value=False)
+        nic.start()
+        self.addCleanup(nic.stop)
         # ...and a window test must never find (or stop) the real programs running here
         quit_find = mock.patch("hydroxy.shutdown.find",
                                return_value={"tun": False, "pi": False, "tunnel": False, "verge": False})

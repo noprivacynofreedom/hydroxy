@@ -196,13 +196,38 @@ pub fn uninstall() -> Result<(), String> {
     Ok(())
 }
 
+/// `--key NAME=PATH`: a WireGuard key file to store as keys\NAME. Only a plain file name, a small file, and only
+/// a name the settings use. The key itself is never printed.
+fn keys_to_store(args: &[String], parsed: &settings::Settings) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let wanted: Vec<&str> = parsed.servers.iter()
+        .flat_map(|s| ["private_key_file", "preshared_key_file"].into_iter().filter_map(move |k| s.get(k).and_then(|v| v.as_str())))
+        .collect();
+    let mut out = Vec::new();
+    for pair in args.windows(2).filter(|w| w[0] == "--key") {
+        let (name, path) = pair[1].split_once('=').ok_or("--key needs NAME=PATH")?;
+        if name.is_empty() || name.len() > 64 || name.starts_with('.')
+            || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+            return Err(format!("key name not allowed: {name}"));
+        }
+        if !wanted.contains(&name) { return Err(format!("the settings do not use a key named {name}")); }
+        let bytes = read_small(path, 512)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let key = text.trim();
+        let ok = key.len() == 44 && key.ends_with('=') && key[..43].chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/');
+        if !ok { return Err(format!("{name} is not a WireGuard key file")); }
+        out.push((name.to_string(), key.as_bytes().to_vec()));
+    }
+    Ok(out)
+}
+
 /// Checks a new settings file, shows what changes, and writes it only after a typed confirmation.
-/// The service reads it the next time it starts.
+/// The service reads it the next time it starts. WireGuard keys given with --key are stored in the keys folder.
 pub fn apply(args: &[String]) -> Result<(), String> {
     need_admin()?;
     let file = args.windows(2).find(|w| w[0] == "--file").map(|w| w[1].clone()).ok_or("--file is missing")?;
     let new = read_small(&file, settings::MAX_BYTES)?;
     let parsed = settings::parse(&new)?;
+    let keys = keys_to_store(args, &parsed)?;
     let old = read_small(SETTINGS, settings::MAX_BYTES).ok();
     let pretty = |bytes: &[u8]| serde_json::from_slice::<serde_json::Value>(bytes).and_then(|v| serde_json::to_string_pretty(&v)).unwrap_or_default();
     let (before, after) = (old.as_deref().map(pretty).unwrap_or_default(), pretty(&new));
@@ -212,7 +237,12 @@ pub fn apply(args: &[String]) -> Result<(), String> {
     for line in &old_lines { if !new_lines.contains(line) { println!("  - {}", line.escape_debug()); } }
     for line in &new_lines { if !old_lines.contains(line) { println!("  + {}", line.escape_debug()); } }
     if before == after { println!("  (no change)"); }
+    for (name, _) in &keys { println!("  key file {name} will be stored in the keys folder (not shown)"); }
     if !ask("APPLY") { return Err("stopped, nothing changed".into()); }
+    for (name, key) in &keys {
+        fs::create_dir_all(format!("{CORE_DIR}\\keys")).map_err(|e| e.to_string())?;
+        fs::write(format!("{CORE_DIR}\\keys\\{name}"), key).map_err(|e| format!("key {name}: {e}"))?;
+    }
     let temp = format!("{SETTINGS}.new");
     fs::write(&temp, &new).map_err(|e| e.to_string())?;
     fs::rename(&temp, SETTINGS).map_err(|e| e.to_string())?;
