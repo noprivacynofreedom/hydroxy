@@ -458,7 +458,7 @@ def positions(nodes: list[Node], stretch: float = 1.0) -> dict[str, tuple[float,
     row = [n for n in nodes if n.kind != "vpn" or n.row]
     span = (11.0 + 3.0 * max(0, len([n for n in row if not n.line]) - 5)) * stretch
     first = [n for n in row if not n.line]
-    step = span / (max(len(first), len(row) - len(first)) - 1)
+    step = span / max(1, max(len(first), len(row) - len(first)) - 1)
     where = {n.key: (-span / 2 + i * step, 0.0, 0.0) for i, n in enumerate(first)}
     where.update({n.key: (-span / 2 + i * step, SECOND_Y, 0.0)
                   for i, n in enumerate(n for n in row if n.line)})
