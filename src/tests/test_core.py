@@ -377,6 +377,89 @@ class ForceStopTests(unittest.TestCase):
         self.assertEqual(ran, [["taskkill.exe", "/PID", "4242", "/T", "/F"]])
 
 
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.mgr = CoreManager(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp)), FakeFacts())
+        self.children = []
+
+    def tearDown(self):
+        for child in self.children:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+            child.stdout.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def talker(self, count):
+        code = f"for i in range({count}): print('core line', i, flush=True)"
+        child = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        self.children.append(child)
+        return child
+
+    def core_lines(self, limit=200):
+        return [line for line in self.mgr.log_lines(limit) if not line.startswith("Hydroxy:")]
+
+    def notes(self):
+        return [line for line in self.mgr.log_lines() if line.startswith("Hydroxy:")]
+
+    def test_the_log_is_written_and_nothing_is_reported(self):
+        self.mgr.log_error = "OSError"
+        self.mgr._reader(self.talker(3))
+        self.assertIsNone(self.mgr.log_error)
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.core_lines(), ["core line 0", "core line 1", "core line 2"])
+        self.assertEqual(self.mgr.log_file.read_text(encoding="utf-8"), "core line 0\ncore line 1\ncore line 2\n")
+
+    def test_output_is_kept_when_the_log_cannot_be_opened(self):
+        self.mgr.log_file.mkdir()
+        with self.assertRaises(OSError) as refused:
+            self.mgr.log_file.open("a", encoding="utf-8")
+        self.mgr._reader(self.talker(3))
+        self.assertEqual(self.mgr.log_error, type(refused.exception).__name__)
+        self.assertEqual(len(self.notes()), 1)
+        self.assertIn("not being written", self.notes()[0])
+        self.assertIn(self.mgr.log_error, self.notes()[0])
+        self.assertEqual(self.core_lines(), ["core line 0", "core line 1", "core line 2"])
+
+    def test_a_talkative_core_is_not_blocked_when_the_log_cannot_be_opened(self):
+        self.mgr.log_file.mkdir()
+        count = 20000
+        child = self.talker(count)
+        self.mgr._reader(child)
+        self.assertEqual(child.wait(timeout=30), 0)
+        self.assertIsNotNone(self.mgr.log_error)
+        self.assertEqual(self.core_lines(1000), [f"core line {i}" for i in range(count - 500, count)])
+
+    def test_output_is_kept_when_a_write_to_the_log_fails(self):
+        class Full:
+            def __init__(self):
+                self.written = []
+                self.closed = False
+
+            def write(self, text):
+                if self.written:
+                    raise OSError(28, "No space left on device")
+                self.written.append(text)
+
+            def close(self):
+                self.closed = True
+        full = Full()
+        real_open = Path.open
+
+        def open_full(path, mode="r", *args, **options):
+            return full if "a" in mode else real_open(path, mode, *args, **options)
+
+        with mock.patch.object(Path, "open", open_full):
+            self.mgr._reader(self.talker(4))
+        self.assertEqual(full.written, ["core line 0\n"])
+        self.assertTrue(full.closed)
+        self.assertEqual(self.mgr.log_error, "OSError")
+        self.assertEqual(len(self.notes()), 1)
+        self.assertEqual(self.core_lines(), [f"core line {i}" for i in range(4)])
+
+
 def still_running(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
