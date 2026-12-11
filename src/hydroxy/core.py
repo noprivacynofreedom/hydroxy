@@ -364,6 +364,7 @@ class CoreManager:
         proc = self.proc
         if proc is None or proc.poll() is not None:
             self.proc = None
+            self.scrub()
             self.message = "Core is not running."
             return self.message
         pid = proc.pid

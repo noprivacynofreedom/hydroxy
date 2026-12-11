@@ -15,7 +15,7 @@ from pathlib import Path
 from hydroxy.checks import CheckResult  # noqa: F401  (import check keeps module graph honest)
 from hydroxy.config import Config
 from hydroxy.core import (
-    CoreManager, extract_prepend_rules, port_free, prepare_config, redact, validate_config,
+    CoreManager, extract_prepend_rules, port_free, prepare_config, redact, SCRUBBED, validate_config,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -205,6 +205,30 @@ class StopTests(unittest.TestCase):
     def test_stop_when_nothing_running(self):
         mgr = CoreManager(self.cfg, FakeFacts())
         self.assertEqual(mgr.stop(), "Core is not running.")
+
+    def key_file(self, mgr):
+        written = mgr.work_dir / "config.yaml"
+        written.parent.mkdir(parents=True)
+        written.write_text('{"secret": "controller-key", "private-key": "vpn-key"}\n', encoding="utf-8")
+        mgr.secret_file = written
+        return written
+
+    def test_stop_wipes_the_key_file_when_the_core_already_exited(self):
+        mgr = CoreManager(self.cfg, FakeFacts())
+        gone = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])
+        gone.wait(timeout=10)
+        written = self.key_file(mgr)
+        mgr.proc = gone
+        self.assertEqual(mgr.stop(), "Core is not running.")
+        self.assertEqual(written.read_text(encoding="utf-8"), SCRUBBED)
+        self.assertIsNone(mgr.secret_file)
+
+    def test_stop_wipes_the_key_file_when_no_core_is_left(self):
+        mgr = CoreManager(self.cfg, FakeFacts())
+        written = self.key_file(mgr)
+        self.assertEqual(mgr.stop(), "Core is not running.")
+        self.assertEqual(written.read_text(encoding="utf-8"), SCRUBBED)
+        self.assertIsNone(mgr.secret_file)
 
 
 class StartGuardTests(unittest.TestCase):
