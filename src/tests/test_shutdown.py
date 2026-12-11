@@ -375,6 +375,7 @@ class QuitOnLinuxTests(test_startup.WindowBase):
             self.win._on_pi("off")
             waiting.set()
             self.pump(lambda: not self.win.busy)
+            self.win._on_pi("off")
         act.assert_not_called()
         self.exit_app.assert_called_once_with()
 
