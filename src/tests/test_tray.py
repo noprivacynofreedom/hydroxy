@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from hydroxy import startup, tray
+from hydroxy import app, startup, tray
 from hydroxy.install import ICON_CHOICES
 from tests import test_startup
 
@@ -67,6 +67,42 @@ class StartAndExitTests(test_startup.WindowBase):
             self.win.tray_events.put("exit")
             self.assertFalse(self.win._read_tray())
         self.assertEqual(calls, ["stop", "proxy off", "destroy"])
+
+    def test_a_proxy_that_could_not_be_switched_off_is_said_once_at_the_next_start(self):
+        marker = Path(self.tmp) / app.PROXY_LEFT_ON
+        with mock.patch.object(self.win, "_proxy_points_here", return_value=True), \
+                mock.patch.object(self.win.core, "stop"), \
+                mock.patch.object(self.win, "_proxy_off", side_effect=PermissionError("refused")), \
+                mock.patch.object(self.win, "destroy"):
+            self.win.exit_app()
+        self.win.closed = False
+        self.assertTrue(marker.is_file())
+        self.running(True)
+        self.win._on_startup(startup.Cleanup("An older Hydroxy was closed.", False))
+        said = self.win.footer.cget("text")
+        self.assertTrue(said.startswith("Hydroxy could not switch the"), said)
+        self.assertIn("An older Hydroxy was closed.", said)
+        self.assertFalse(marker.exists())
+        self.win.footer.configure(text="something later")
+        self.win._on_startup(startup.Cleanup("", False))
+        self.assertEqual(self.win.footer.cget("text"), "")
+
+    def test_nothing_is_said_at_the_next_start_without_a_failed_switch(self):
+        marker = Path(self.tmp) / app.PROXY_LEFT_ON
+        self.running(True)
+        with mock.patch.object(self.win, "_proxy_points_here", return_value=False), \
+                mock.patch.object(self.win.core, "stop"), mock.patch.object(self.win, "_proxy_off") as off, \
+                mock.patch.object(self.win, "destroy"):
+            self.win.exit_app()
+        off.assert_not_called()
+        with mock.patch.object(self.win, "_proxy_points_here", return_value=True), \
+                mock.patch.object(self.win.core, "stop"), mock.patch.object(self.win, "_proxy_off"), \
+                mock.patch.object(self.win, "destroy"):
+            self.win.exit_app()
+        self.assertFalse(marker.exists())
+        self.win.closed = False
+        self.win._on_startup(startup.Cleanup("", False))
+        self.assertNotIn("could not switch", self.win.footer.cget("text"))
 
     def test_exit_still_quits_when_a_step_fails(self):
         """A core that will not stop, or a proxy that cannot be cleared, must never leave the window stuck open."""
