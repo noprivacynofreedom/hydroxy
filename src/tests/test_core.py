@@ -11,6 +11,7 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy.checks import CheckResult  # noqa: F401  (import check keeps module graph honest)
 from hydroxy.config import Config
@@ -305,6 +306,48 @@ class StartGuardTests(unittest.TestCase):
                           admin_check=lambda: False)
         self.assertIn("Config test failed", mgr.start())
         self.assertEqual(calls, [])
+
+    def written_config(self):
+        return (Path(self.cfg.data_dir) / "core" / "config.yaml").read_text(encoding="utf-8")
+
+    def test_config_file_holds_no_keys_when_the_config_test_fails(self):
+        class R:
+            returncode, stdout, stderr = 1, "", "bad rule"
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        self.assertIn("Config test failed", mgr.start())
+        self.assertEqual(calls, [])
+        self.assertEqual(self.written_config(), SCRUBBED)
+
+    def test_a_profile_with_credentials_has_its_key_file_wiped_once_the_core_listens(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        for key in ("password", "uuid", "private-key"):
+            with self.subTest(key=key):
+                self.profile.write_text(f"proxies:\n  - name: node\n    type: ss\n    {key}: abc-123\n"
+                                        "rules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+                proc = mock.Mock(pid=5, stdout=iter(()), poll=lambda: None,
+                                 spec=["pid", "stdout", "poll", "terminate", "wait"])
+                mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: proc, run=lambda *a, **k: R(),
+                                  admin_check=lambda: False)
+                self.assertIn("Core started", mgr.start())
+                self.assertIn("abc-123", self.written_config())
+                with mock.patch.object(mgr, "health_ok", return_value=True):
+                    mgr.supervise()
+                self.assertEqual(self.written_config(), SCRUBBED)
+
+    def test_a_profile_without_credentials_keeps_its_config_on_disk(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        proc = mock.Mock(pid=5, stdout=iter(()), poll=lambda: None, spec=["pid", "stdout", "poll", "terminate", "wait"])
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: proc, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        self.profile.write_text("rules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+        self.assertIn("Core started", mgr.start())
+        with mock.patch.object(mgr, "health_ok", return_value=True):
+            mgr.supervise()
+        self.assertIn("MATCH,DIRECT", self.written_config())
 
 
 class ForceStopTests(unittest.TestCase):
