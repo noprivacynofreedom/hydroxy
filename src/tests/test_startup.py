@@ -45,6 +45,14 @@ class LeftoverMatchTests(unittest.TestCase):
         self.assertEqual(apps, [10, 14, 16])
         self.assertEqual(cores, [20])   # never Clash Verge's own core
 
+    def test_the_python_of_a_virtual_environment_counts_as_a_hydroxy_window(self):
+        running = [proc(40, "python", "python -m hydroxy"), proc(41, "python", "python server.py")]
+        killed = []
+        note = startup.clean_up(CORE, CFG_FILE, set(), lister=lambda names: [p for p in running if p["name"] in names],
+                                kill=killed.append)
+        self.assertEqual(killed, [40])
+        self.assertIn("older Hydroxy window (process 40)", note.message)
+
     def test_window_is_stopped_before_its_core(self):
         killed = []
         note = startup.clean_up(CORE, CFG_FILE, {11}, lister=lambda names: PROCS, kill=killed.append)
