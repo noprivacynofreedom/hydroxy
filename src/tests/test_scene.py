@@ -138,6 +138,14 @@ class FitTests(unittest.TestCase):
                 self.assertLess(see(point)[1], height - 12, width)
 
 
+class RowTests(unittest.TestCase):
+    def test_one_node_in_the_row_and_one_on_each_line_get_a_place(self):
+        pc = scene.Node("pc", "pc", "This PC", "", "ok")
+        net = scene.Node("net", "net", "Internet", "", "ok", line=1)
+        self.assertEqual(scene.positions([pc]), {"pc": (-5.5, 0.0, 0.0)})
+        self.assertEqual(scene.positions([pc, net]), {"pc": (-5.5, 0.0, 0.0), "net": (-5.5, scene.SECOND_Y, 0.0)})
+
+
 class MapWindowTests(test_startup.WindowBase):
     def test_animation_moves_items_without_creating_new_ones(self):
         view = self.win.view.scene
