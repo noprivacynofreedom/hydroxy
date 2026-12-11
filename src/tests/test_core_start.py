@@ -53,6 +53,7 @@ class CoreStartTests(test_startup.WindowBase):
         self.win.cfg.clash_mixed_port = test_core.unused_port()
         self.win.data["mullvad"] = "disconnected"
         self.core = self.win.core
+        self.core.admin_check = lambda: False
         self.started_on = []
 
     def popen(self, argv, **options):
