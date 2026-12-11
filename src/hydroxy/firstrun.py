@@ -68,7 +68,9 @@ def merge(path: Path, values: dict) -> dict:
 
 def save(path: Path, values: dict) -> dict:
     data = merge(path, values)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
     return data
 
 
@@ -98,9 +100,13 @@ def import_wireguard(src: Path, home: Path = HOME) -> Path:
     if problems:
         raise ValueError("\n".join(problems))
     target = home / CONF_NAME
-    shutil.copyfile(src, target)
-    if os.name != "nt":
-        target.chmod(0o600)
+    if os.name == "nt":
+        shutil.copyfile(src, target)
+    else:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            os.fchmod(fd, 0o600)
+            out.write(src.read_bytes())
     return target
 
 

@@ -61,6 +61,7 @@ DETAIL_TABS = [("vpn", "VPN"), ("status", "Checks"), ("route", "Hop test"), ("le
                ("settings", "Settings")]
 TABS = MAIN_TABS + DETAIL_TABS
 DETAIL_KEYS = tuple(key for key, _ in DETAIL_TABS)
+PROXY_LEFT_ON = "proxy_left_on"
 
 
 def _open_folder(folder) -> None:
@@ -210,17 +211,43 @@ class App(tk.Tk):
                 self._proxy_off()
             self.refresh_local()
         else:
+            if self._core_start_pending():
+                return
             if not messagebox.askokcancel("Start the core",
                     "Start Hydroxy's core as your normal user, listening only on 127.0.0.1:"
                     f"{self.cfg.clash_mixed_port}. No admin rights, no service, no TUN. "
                     "The profile is copied into Hydroxy's folder and tested first."):
                 return
-            self.live.forget()
-            message = self.core.start()
-            self.footer.configure(text=message)
-            if not self.core.running:
-                messagebox.showwarning("Core not started", message)
-            self.refresh_local()
+            self._start_core(self._core_started)
+        self.render()
+
+    def _core_start_pending(self) -> bool:
+        if "core" in self.busy:
+            self.footer.configure(text="The core's settings are still being tested. Try again in a moment.")
+            return True
+        return False
+
+    def _start_core(self, started) -> None:
+        self.core.request_start()
+        self.live.forget()
+        self.footer.configure(text="Testing the core's settings...")
+        self.render()
+        self._run("core", self.core.prepare, lambda prepared: self._core_prepared(prepared, started))
+
+    def _core_prepared(self, prepared, started) -> None:
+        if self.quitting or not self.core.want_running:
+            self.core.scrub()
+            return
+        message = self.core.launch(prepared)
+        if not self.core.running:
+            self.core.want_running = False
+        started(message)
+
+    def _core_started(self, message: str, warn: bool = True) -> None:
+        self.footer.configure(text=message)
+        if warn and not self.core.running:
+            messagebox.showwarning("Core not started", message)
+        self.refresh_local()
         self.render()
 
     def _programs_tick(self) -> None:
@@ -383,21 +410,28 @@ class App(tk.Tk):
             return
         if {"proxy_on", "vpn_connect"} & set(steps) and self.pi_blocks(modes.MODES[mode]):
             return
+        if "core_start" in steps and self._core_start_pending():
+            return
         text = (modes.ABOUT[mode] + "\n\nHydroxy will:\n"
                 + "\n".join(f"{n}. {modes.STEP_WORDS[s]}" for n, s in enumerate(steps, 1)))
         if "vpn_disconnect" in steps:
             text += "\n\nIf the VPN's kill switch (lockdown mode) is on, disconnecting blocks all internet."
         if not messagebox.askokcancel(f"Switch to {modes.MODES[mode]}", text):
             return
-        if "core_start" in steps:           # on this thread: it updates the window's own state
-            self.live.forget()
-            message = self.core.start()
-            if not self.core.running:
-                messagebox.showwarning("Core not started", message + "\n\nNothing else was changed.")
-                return
-            steps = [s for s in steps if s != "core_start"]
+        if "core_start" in steps:
+            self._start_core(lambda message: self._mode_core_started(mode, steps, message))
+            return
         self.footer.configure(text=f"Switching to {modes.MODES[mode]}...")
         self._run("connection", lambda: modes.run(steps, self._mode_step),
+                  lambda result: self._mode_done(mode, result))
+
+    def _mode_core_started(self, mode: str, steps: list, message: str) -> None:
+        if not self.core.running:
+            self.footer.configure(text=message)
+            messagebox.showwarning("Core not started", message + "\n\nNothing else was changed.")
+            return
+        self.footer.configure(text=f"Switching to {modes.MODES[mode]}...")
+        self._run("connection", lambda: modes.run([s for s in steps if s != "core_start"], self._mode_step),
                   lambda result: self._mode_done(mode, result))
 
     def _mode_step(self, step: str) -> tuple[bool, str]:
@@ -447,11 +481,14 @@ class App(tk.Tk):
 
     def _on_startup(self, result: startup.Cleanup) -> None:
         text = result.message
+        warning = self._proxy_left_on_last_time()
+        if warning:
+            text = f"{warning} {text}".strip()
         self._offer_tunnel_start()
         if not self.core.running:
-            self.live.forget()
-            text = f"{text} {self.core.start()}".strip()
-        self.footer.configure(text=text)
+            self._start_core(lambda message: self._core_started(f"{text} {message}".strip(), warn=False))
+        else:
+            self.footer.configure(text=text)
         self.refresh_local()
         self.render()
         self.after(RESTORE_MS, self._restore_tick)
@@ -781,12 +818,29 @@ class App(tk.Tk):
             try:
                 self._proxy_off()
             except Exception:
-                pass
+                self._mark_proxy_left_on()
         self.closed = True
         try:
             self.destroy()
         except Exception:
             self.quit()
+
+    def _mark_proxy_left_on(self) -> None:
+        try:
+            (Path(self.cfg.data_dir) / PROXY_LEFT_ON).touch()
+        except OSError:
+            pass
+
+    def _proxy_left_on_last_time(self) -> str:
+        marker = Path(self.cfg.data_dir) / PROXY_LEFT_ON
+        try:
+            if not marker.is_file():
+                return ""
+            marker.unlink()
+        except OSError:
+            return ""
+        return (f"Hydroxy could not switch the {OS} proxy off when it last quit. "
+                "If apps have no internet, switch the system proxy off by hand.")
 
     hard_exit_after: float | None = None    # set by main(): seconds after Exit before the process is ended outright
 
@@ -816,12 +870,20 @@ class App(tk.Tk):
 
     def _supervise_tick(self) -> None:
         self.remember()
-        msg = self.core.supervise()
+        msg = self.core.supervise(restart=self._restart_core)
         if msg:
             self.footer.configure(text=msg)
         if self.tab == "core":
             self.render()
         self.after(SUPERVISE_MS, self._supervise_tick)
+
+    def _restart_core(self) -> None:
+        self._start_core(self._core_restarted)
+
+    def _core_restarted(self, message: str) -> None:
+        self.footer.configure(text=message)
+        if self.tab == "core":
+            self.render()
 
     def _view_core(self) -> None:
         card = self._card()
@@ -1377,19 +1439,15 @@ class App(tk.Tk):
 
     def restart_core(self) -> None:
         """Apply the saved setup: stop Hydroxy's core (if running) and start it again."""
+        if self._core_start_pending():
+            return
         if not messagebox.askokcancel("Apply setup",
                 "Restart the core with this setup? Connections through port "
                 f"{self.cfg.clash_mixed_port} drop for a moment."):
             return
         if self.core.running or self.core.want_running:
             self.core.stop()
-        self.live.forget()
-        message = self.core.start()
-        self.footer.configure(text=message)
-        if not self.core.running:
-            messagebox.showwarning("Core not started", message)
-        self.refresh_local()
-        self.render()
+        self._start_core(self._core_started)
 
     def _view_history(self) -> None:
         events = self.data.get("history", []) if self.data else []
@@ -1490,12 +1548,41 @@ class App(tk.Tk):
             self.render()
 
 
+def _ask_to_set_config_aside() -> bool:
+    return bool(messagebox.askokcancel(
+        "Hydroxy cannot read config.json",
+        "Hydroxy cannot read its settings file config.json.\n\n"
+        "Rename it to config.json.broken and start over with the default settings?\n\n"
+        "Cancel keeps the file as it is. Hydroxy then does not start."))
+
+
+def _load_config_or_start_over(load, ask, rename) -> Config | None:
+    try:
+        return load()
+    except (OSError, ValueError):
+        if not ask():
+            return None
+        rename()
+        return load()
+
+
 def main() -> int:
     if sys.platform != "win32":
         os.umask(0o077)   # files Hydroxy and its core write (keys among them) are this user's alone
     if sys.platform == "win32":  # its own taskbar button and icon, not Python's
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Hydroxy")
-    cfg = load_config()
+    from . import firstrun
+    config = firstrun.config_path()
+    try:
+        cfg = _load_config_or_start_over(load_config, _ask_to_set_config_aside,
+                                         lambda: os.replace(config, config.with_name(config.name + ".broken")))
+    except OSError as exc:
+        messagebox.showerror("Hydroxy cannot read config.json",
+                             f"config.json could not be renamed to config.json.broken ({exc}). "
+                             "Hydroxy does not start.")
+        return 1
+    if cfg is None:
+        return 1
     if not cfg.mullvad_enabled and shutil.which("mullvad"):
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
@@ -1505,7 +1592,6 @@ def main() -> int:
     window.enable_tray()
     window.restore_window()
     window.run_startup()
-    from . import firstrun
     if firstrun.needed():              # first start: ask for the gateway and the WireGuard file
         window.after(800, lambda: firstrun.open_window(window))
     try:

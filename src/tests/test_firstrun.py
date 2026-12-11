@@ -1,9 +1,11 @@
 """First-run setup: what it saves and which WireGuard files it accepts."""
 import json
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy import firstrun
 
@@ -37,6 +39,32 @@ class SaveTests(unittest.TestCase):
                 firstrun.save(self.path, values)
         self.assertFalse(self.path.exists())
 
+    def test_a_write_that_fails_half_way_leaves_the_old_file_untouched(self):
+        self.path.write_text('{"gateway_host": "192.168.1.9"}', encoding="utf-8")
+        write = Path.write_text
+
+        def half(file, text, *args, **options):
+            write(file, text[:len(text) // 2], *args, **options)
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(Path, "write_text", half):
+            with self.assertRaises(OSError):
+                firstrun.save(self.path, {"gateway_host": "192.168.1.10"})
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"gateway_host": "192.168.1.9"})
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_new_file_is_as_private_as_one_written_directly(self):
+        for mask in (0o022, 0o077):
+            with self.subTest(umask=oct(mask)):
+                saved, direct = (Path(self.dir.name) / f"{name}{mask:o}.json" for name in ("saved", "direct"))
+                old = os.umask(mask)
+                try:
+                    firstrun.save(saved, {"gateway_host": "192.168.1.10"})
+                    direct.write_text("{}", encoding="utf-8")
+                finally:
+                    os.umask(old)
+                self.assertEqual(stat.S_IMODE(saved.stat().st_mode), stat.S_IMODE(direct.stat().st_mode))
+
 
 class WireGuardFileTests(unittest.TestCase):
     def test_only_a_full_tunnel_with_dns_and_one_peer_is_accepted(self):
@@ -67,6 +95,46 @@ class WireGuardFileTests(unittest.TestCase):
             src.write_text("hello")
             with self.assertRaises(ValueError):
                 firstrun.import_wireguard(src, home=Path(folder))
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_the_copy_is_private_from_the_moment_it_is_created(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            old = os.umask(0)
+            try:
+                target = firstrun.import_wireguard(src, home=Path(folder))
+            finally:
+                os.umask(old)
+            self.assertEqual((stat.S_IMODE(target.stat().st_mode), target.read_text()), (0o600, FULL))
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_chmod_that_fails_leaves_no_key_readable_by_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            old = os.umask(0)
+            try:
+                with mock.patch("os.fchmod", side_effect=OSError("chmod failed")), \
+                        mock.patch("os.chmod", side_effect=OSError("chmod failed")):
+                    with self.assertRaises(OSError):
+                        firstrun.import_wireguard(src, home=Path(folder))
+            finally:
+                os.umask(old)
+            target = Path(folder) / "hydroxy-pc.conf"
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            self.assertNotIn("AAAA", target.read_text())
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_copy_that_already_exists_and_is_readable_is_tightened(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            target = Path(folder) / "hydroxy-pc.conf"
+            target.write_text("old")
+            target.chmod(0o644)
+            self.assertEqual(firstrun.import_wireguard(src, home=Path(folder)), target)
+            self.assertEqual((stat.S_IMODE(target.stat().st_mode), target.read_text()), (0o600, FULL))
 
 
 class DetectAndSetupTests(unittest.TestCase):

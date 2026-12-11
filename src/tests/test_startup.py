@@ -1,6 +1,8 @@
 """Tests for startup cleanup (which processes count as Hydroxy's) and for the window's buttons."""
 import dataclasses
 import gc
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -53,6 +55,116 @@ class LeftoverMatchTests(unittest.TestCase):
         killed = []
         note = startup.clean_up(CORE, CFG_FILE, {11}, lister=lambda names: [], kill=killed.append)
         self.assertEqual((killed, note.core_was_running, note.message), ([], False, ""))
+
+
+BROKEN_CONFIG_ERRORS = (OSError(13, "Permission denied"), ValueError("Expecting value: line 1 column 1 (char 0)"))
+
+
+class ConfigRecoveryTests(unittest.TestCase):
+    def broken_load(self, error, steps):
+        answers = iter([error, "defaults"])
+
+        def load():
+            steps.append("load")
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        return load
+
+    def test_a_config_that_loads_is_used_without_a_question(self):
+        ask, rename = mock.Mock(), mock.Mock()
+        self.assertEqual(app._load_config_or_start_over(lambda: "config", ask, rename), "config")
+        ask.assert_not_called()
+        rename.assert_not_called()
+
+    def test_a_broken_config_is_set_aside_once_then_loaded_again(self):
+        for error in BROKEN_CONFIG_ERRORS:
+            with self.subTest(error=type(error).__name__):
+                steps = []
+                ask = lambda: steps.append("ask") or True
+                rename = lambda: steps.append("rename")
+                loaded = app._load_config_or_start_over(self.broken_load(error, steps), ask, rename)
+                self.assertEqual(loaded, "defaults")
+                self.assertEqual(steps, ["load", "ask", "rename", "load"])
+
+    def test_no_keeps_the_file_and_gives_no_config(self):
+        for error in BROKEN_CONFIG_ERRORS:
+            with self.subTest(error=type(error).__name__):
+                steps = []
+                ask = lambda: steps.append("ask") or False
+                rename = lambda: steps.append("rename")
+                loaded = app._load_config_or_start_over(self.broken_load(error, steps), ask, rename)
+                self.assertIsNone(loaded)
+                self.assertEqual(steps, ["load", "ask"])
+
+    def test_a_rename_that_fails_is_not_hidden_and_nothing_is_loaded_again(self):
+        steps = []
+
+        def rename():
+            steps.append("rename")
+            raise OSError(5, "Input/output error")
+
+        with self.assertRaises(OSError):
+            app._load_config_or_start_over(self.broken_load(ValueError("broken"), steps), lambda: True, rename)
+        self.assertEqual(steps, ["load", "rename"])
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.folder = Path(self.dir.name)
+        self.config = self.folder / "config.json"
+        self.ask = self.start_patch(mock.patch("hydroxy.app.messagebox.askokcancel", return_value=True))
+        self.window = self.start_patch(mock.patch.object(app, "App"))
+        self.start_patch(mock.patch.dict(os.environ, {"PROXY_GUI_CONFIG": str(self.config)}))
+        self.start_patch(mock.patch("hydroxy.app.shutil.which", return_value=None))
+        self.start_patch(mock.patch.object(app, "_watch_exit_signals"))
+        self.addCleanup(os.umask, os.umask(0o022))
+
+    def start_patch(self, patch):
+        started = patch.start()
+        self.addCleanup(patch.stop)
+        return started
+
+    def test_a_good_config_opens_the_window_without_a_question(self):
+        self.config.write_text(json.dumps({"socks_port": 1081}), encoding="utf-8")
+        self.assertEqual(app.main(), 0)
+        self.ask.assert_not_called()
+        self.assertEqual(self.window.call_args.args[0].socks_port, 1081)
+        self.window.return_value.mainloop.assert_called_once_with()
+
+    def test_yes_sets_a_broken_config_aside_and_the_window_opens_with_defaults(self):
+        for broken in ('{"socks_port": 1081', "[]", '{"no_such_key": 1}'):
+            with self.subTest(content=broken):
+                self.config.write_text(broken, encoding="utf-8")
+                self.ask.reset_mock()
+                self.assertEqual(app.main(), 0)
+                self.ask.assert_called_once()
+                self.assertFalse(self.config.exists())
+                self.assertEqual((self.folder / "config.json.broken").read_text(encoding="utf-8"), broken)
+                self.assertEqual(self.window.call_args.args[0].socks_port, 1080)
+                self.window.return_value.core.stop.assert_called_with()
+
+    def test_no_exits_with_an_error_code_and_no_window(self):
+        self.config.write_text('{"socks_port": 1081', encoding="utf-8")
+        self.ask.return_value = False
+        self.assertEqual(app.main(), 1)
+        self.ask.assert_called_once()
+        self.window.assert_not_called()
+        self.assertEqual(self.config.read_text(encoding="utf-8"), '{"socks_port": 1081')
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["config.json"])
+
+    def test_a_config_that_cannot_be_renamed_is_reported_and_no_window_opens(self):
+        self.config.write_text('{"socks_port": 1081', encoding="utf-8")
+        error = self.start_patch(mock.patch("hydroxy.app.messagebox.showerror"))
+        self.start_patch(mock.patch("hydroxy.app.os.replace", side_effect=OSError(5, "Input/output error")))
+        self.assertEqual(app.main(), 1)
+        self.ask.assert_called_once()
+        error.assert_called_once()
+        self.window.assert_not_called()
+        self.assertEqual(self.config.read_text(encoding="utf-8"), '{"socks_port": 1081')
 
 
 class WindowBase(unittest.TestCase):

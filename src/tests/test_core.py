@@ -8,14 +8,16 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy.checks import CheckResult  # noqa: F401  (import check keeps module graph honest)
 from hydroxy.config import Config
 from hydroxy.core import (
-    CoreManager, extract_prepend_rules, port_free, prepare_config, redact, validate_config,
+    CoreManager, extract_prepend_rules, port_free, prepare_config, redact, SCRUBBED, validate_config,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +86,23 @@ class ConfigRewriteTests(unittest.TestCase):
         out = prepare_config(risky + PROFILE)
         for word in ("external-controller", "external-doh", "open-door", "tunnels", "6553", "tuic-server", "10443"):
             self.assertNotIn(word, out)
+        self.assertIn("MATCH,PROXY", out)
+
+    def test_merge_key_is_refused(self):
+        for lines in ("<<: *shared\n", "dns:\n  <<: *shared\n", '  "<<": *shared\n'):
+            with self.assertRaisesRegex(ValueError, "merge"):
+                prepare_config(lines + PROFILE)
+
+    def test_listen_setting_is_refused(self):
+        for lines in ("dns:\n  enable: true\n  listen: 0.0.0.0:1053\n", "listen: 0.0.0.0:53\n",
+                      'dns:\n  "listen": 0.0.0.0:1053\n', "dns: {enable: true, listen: 0.0.0.0:1053}\n",
+                      'dns: {"enable": true, "listen": "0.0.0.0:1053"}\n'):
+            with self.assertRaisesRegex(ValueError, "listen"):
+                prepare_config(lines + PROFILE)
+
+    def test_dns_without_listen_is_accepted(self):
+        out = prepare_config("dns:\n  enable: true\n  nameserver:\n    - 1.1.1.1\n" + PROFILE)
+        self.assertIn("nameserver:", out)
         self.assertIn("MATCH,PROXY", out)
 
     def test_proxies_and_rules_kept(self):
@@ -160,6 +179,19 @@ class RedactionTests(unittest.TestCase):
     def test_normal_lines_untouched(self):
         self.assertEqual(redact("listening on 127.0.0.1:7897"), "listening on 127.0.0.1:7897")
 
+    def test_auth_str_values_hidden(self):
+        for line in ("auth_str = abc-123", "auth_str: abc-123", 'auth-str = "abc-123"', "AUTH_STR=abc-123"):
+            self.assertNotIn("abc-123", redact(line), line)
+        self.assertEqual(redact("auth_str = abc-123"), "auth_str = [redacted]")
+
+    def test_proxy_links_hidden(self):
+        for scheme in ("vmess", "vless", "trojan", "ss"):
+            link = f"{scheme}://secret@host:443?token=abc"
+            self.assertEqual(redact(f"added {link} and more"), "added [redacted] and more")
+            self.assertEqual(redact(link), "[redacted]")
+        self.assertEqual(redact("node ss://YWVzLTEyOC1nY206cGFzc3dvcmQ"), "node [redacted]")
+        self.assertEqual(redact("not a link: class://keep and address://keep"), "not a link: class://keep and address://keep")
+
 
 class PortTests(unittest.TestCase):
     def test_port_in_use_is_detected(self):
@@ -205,6 +237,30 @@ class StopTests(unittest.TestCase):
     def test_stop_when_nothing_running(self):
         mgr = CoreManager(self.cfg, FakeFacts())
         self.assertEqual(mgr.stop(), "Core is not running.")
+
+    def key_file(self, mgr):
+        written = mgr.work_dir / "config.yaml"
+        written.parent.mkdir(parents=True)
+        written.write_text('{"secret": "controller-key", "private-key": "vpn-key"}\n', encoding="utf-8")
+        mgr.secret_file = written
+        return written
+
+    def test_stop_wipes_the_key_file_when_the_core_already_exited(self):
+        mgr = CoreManager(self.cfg, FakeFacts())
+        gone = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])
+        gone.wait(timeout=10)
+        written = self.key_file(mgr)
+        mgr.proc = gone
+        self.assertEqual(mgr.stop(), "Core is not running.")
+        self.assertEqual(written.read_text(encoding="utf-8"), SCRUBBED)
+        self.assertIsNone(mgr.secret_file)
+
+    def test_stop_wipes_the_key_file_when_no_core_is_left(self):
+        mgr = CoreManager(self.cfg, FakeFacts())
+        written = self.key_file(mgr)
+        self.assertEqual(mgr.stop(), "Core is not running.")
+        self.assertEqual(written.read_text(encoding="utf-8"), SCRUBBED)
+        self.assertIsNone(mgr.secret_file)
 
 
 class StartGuardTests(unittest.TestCase):
@@ -282,6 +338,133 @@ class StartGuardTests(unittest.TestCase):
         self.assertIn("Config test failed", mgr.start())
         self.assertEqual(calls, [])
 
+    def written_config(self):
+        return (Path(self.cfg.data_dir) / "core" / "config.yaml").read_text(encoding="utf-8")
+
+    def test_config_file_holds_no_keys_when_the_config_test_fails(self):
+        class R:
+            returncode, stdout, stderr = 1, "", "bad rule"
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        self.assertIn("Config test failed", mgr.start())
+        self.assertEqual(calls, [])
+        self.assertEqual(self.written_config(), SCRUBBED)
+
+    def test_a_profile_with_credentials_has_its_key_file_wiped_once_the_core_listens(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        for key in ("password", "uuid", "private-key"):
+            with self.subTest(key=key):
+                self.profile.write_text(f"proxies:\n  - name: node\n    type: ss\n    {key}: abc-123\n"
+                                        "rules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+                proc = mock.Mock(pid=5, stdout=iter(()), poll=lambda: None,
+                                 spec=["pid", "stdout", "poll", "terminate", "wait"])
+                mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: proc, run=lambda *a, **k: R(),
+                                  admin_check=lambda: False)
+                self.assertIn("Core started", mgr.start())
+                self.assertIn("abc-123", self.written_config())
+                with mock.patch.object(mgr, "health_ok", return_value=True):
+                    mgr.supervise()
+                self.assertEqual(self.written_config(), SCRUBBED)
+
+    def test_a_profile_without_credentials_keeps_its_config_on_disk(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        proc = mock.Mock(pid=5, stdout=iter(()), poll=lambda: None, spec=["pid", "stdout", "poll", "terminate", "wait"])
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: proc, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        self.profile.write_text("rules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+        self.assertIn("Core started", mgr.start())
+        with mock.patch.object(mgr, "health_ok", return_value=True):
+            mgr.supervise()
+        self.assertIn("MATCH,DIRECT", self.written_config())
+
+    def test_a_profile_with_a_merge_key_is_explained(self):
+        self.profile.write_text("<<: *shared\nrules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+        mgr = CoreManager(self.cfg, FakeFacts(), admin_check=lambda: False)
+        self.assertIn("Core not started. The profile uses a YAML merge key", mgr.start())
+
+    def test_prepare_tests_the_config_and_launch_starts_what_was_tested(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        started = []
+
+        def popen(argv, **options):
+            started.append(argv)
+            return mock.Mock(pid=5, stdout=iter(()), poll=lambda: None,
+                             spec=["pid", "stdout", "poll", "terminate", "wait"])
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        prepared = mgr.prepare()
+        self.assertEqual(started, [])
+        self.assertEqual(prepared, (Path(self.cfg.core_path), mgr.work_dir / "config.yaml", prepared.link))
+        self.assertIn("Core started", mgr.launch(prepared))
+        self.assertEqual(started, [[str(prepared.core), "-d", str(mgr.work_dir), "-f", str(prepared.config)]])
+
+    def test_launch_without_a_tested_config_says_why_and_starts_nothing(self):
+        class R:
+            returncode, stdout, stderr = 1, "", "bad rule"
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        self.assertIsNone(mgr.prepare())
+        self.assertIn("Config test failed", mgr.launch(None))
+        self.assertEqual(calls, [])
+        self.assertEqual(self.log_text().count("Config test failed"), 1)
+
+    def test_a_start_stopped_before_the_config_is_tested_leaves_no_keys(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        mgr.request_start()
+        mgr.stop()
+        self.assertIsNone(mgr.prepare())
+        self.assertEqual((mgr.work_dir / "config.yaml").read_text(encoding="utf-8"), SCRUBBED)
+        self.assertFalse(mgr.want_running)
+        self.assertEqual(calls, [])
+
+    def test_a_stop_during_the_config_test_cancels_the_start(self):
+        entered, release, box = threading.Event(), threading.Event(), {}
+
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+
+        def run(*args, **options):
+            entered.set()
+            release.wait(10)
+            return R()
+
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=run, admin_check=lambda: False)
+        mgr.request_start()
+        worker = threading.Thread(target=lambda: box.update(prepared=mgr.prepare()), daemon=True)
+        worker.start()
+        self.assertTrue(entered.wait(5))
+        mgr.stop()
+        release.set()
+        worker.join(10)
+        self.assertIsNone(box["prepared"])
+        self.assertEqual((mgr.work_dir / "config.yaml").read_text(encoding="utf-8"), SCRUBBED)
+        self.assertEqual(calls, [])
+
+    def test_supervise_hands_the_restart_over_or_does_it_itself(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        handed = []
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: None, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        mgr.want_running, mgr.next_retry = True, 0.0
+        mgr.proc = mock.Mock(poll=lambda: 1, spec=["pid", "poll"])
+        self.assertIsNone(mgr.supervise(now=1.0, restart=lambda: handed.append(1)))
+        self.assertEqual((handed, mgr.proc, mgr.want_running), ([1], None, True))
+        refused = mock.Mock(side_effect=OSError("no launch in tests"))
+        mgr.popen = refused
+        mgr.proc = mock.Mock(poll=lambda: 1, spec=["pid", "poll"])
+        mgr.next_retry = 0.0
+        self.assertIn("Core not started. OSError: no launch in tests", mgr.supervise(now=1.0))
+        refused.assert_called_once()
+        self.assertFalse(mgr.want_running)
+
 
 class ForceStopTests(unittest.TestCase):
     def test_force_stop_kills_the_process_and_falls_back_to_taskkill(self):
@@ -308,6 +491,89 @@ class ForceStopTests(unittest.TestCase):
             self.assertIsNone(mgr.proc)
             self.assertEqual(proc.killed, not fail)
         self.assertEqual(ran, [["taskkill.exe", "/PID", "4242", "/T", "/F"]])
+
+
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.mgr = CoreManager(Config(gateway_host="192.168.1.10", data_dir=str(self.tmp)), FakeFacts())
+        self.children = []
+
+    def tearDown(self):
+        for child in self.children:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+            child.stdout.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def talker(self, count):
+        code = f"for i in range({count}): print('core line', i, flush=True)"
+        child = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        self.children.append(child)
+        return child
+
+    def core_lines(self, limit=200):
+        return [line for line in self.mgr.log_lines(limit) if not line.startswith("Hydroxy:")]
+
+    def notes(self):
+        return [line for line in self.mgr.log_lines() if line.startswith("Hydroxy:")]
+
+    def test_the_log_is_written_and_nothing_is_reported(self):
+        self.mgr.log_error = "OSError"
+        self.mgr._reader(self.talker(3))
+        self.assertIsNone(self.mgr.log_error)
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.core_lines(), ["core line 0", "core line 1", "core line 2"])
+        self.assertEqual(self.mgr.log_file.read_text(encoding="utf-8"), "core line 0\ncore line 1\ncore line 2\n")
+
+    def test_output_is_kept_when_the_log_cannot_be_opened(self):
+        self.mgr.log_file.mkdir()
+        with self.assertRaises(OSError) as refused:
+            self.mgr.log_file.open("a", encoding="utf-8")
+        self.mgr._reader(self.talker(3))
+        self.assertEqual(self.mgr.log_error, type(refused.exception).__name__)
+        self.assertEqual(len(self.notes()), 1)
+        self.assertIn("not being written", self.notes()[0])
+        self.assertIn(self.mgr.log_error, self.notes()[0])
+        self.assertEqual(self.core_lines(), ["core line 0", "core line 1", "core line 2"])
+
+    def test_a_talkative_core_is_not_blocked_when_the_log_cannot_be_opened(self):
+        self.mgr.log_file.mkdir()
+        count = 20000
+        child = self.talker(count)
+        self.mgr._reader(child)
+        self.assertEqual(child.wait(timeout=30), 0)
+        self.assertIsNotNone(self.mgr.log_error)
+        self.assertEqual(self.core_lines(1000), [f"core line {i}" for i in range(count - 500, count)])
+
+    def test_output_is_kept_when_a_write_to_the_log_fails(self):
+        class Full:
+            def __init__(self):
+                self.written = []
+                self.closed = False
+
+            def write(self, text):
+                if self.written:
+                    raise OSError(28, "No space left on device")
+                self.written.append(text)
+
+            def close(self):
+                self.closed = True
+        full = Full()
+        real_open = Path.open
+
+        def open_full(path, mode="r", *args, **options):
+            return full if "a" in mode else real_open(path, mode, *args, **options)
+
+        with mock.patch.object(Path, "open", open_full):
+            self.mgr._reader(self.talker(4))
+        self.assertEqual(full.written, ["core line 0\n"])
+        self.assertTrue(full.closed)
+        self.assertEqual(self.mgr.log_error, "OSError")
+        self.assertEqual(len(self.notes()), 1)
+        self.assertEqual(self.core_lines(), [f"core line {i}" for i in range(4)])
 
 
 def still_running(pid: int) -> bool:

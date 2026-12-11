@@ -25,7 +25,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple, TextIO
 
 from . import autoroute, api, hops, routing, winjob
 from .config import Config
@@ -41,6 +41,9 @@ REPLACED_KEYS = (
 REPLACED_PREFIX = "external-"
 _TOP_KEY = re.compile(r"^([A-Za-z0-9_-]+):")
 _ANY_TOP_KEY = re.compile(r"""^["']?([A-Za-z0-9_-]+)["']?\s*:""")  # quoted keys must not slip through
+_MERGE_KEY = re.compile(r"""^\s*["']?<<["']?\s*:""")
+_LISTEN_KEY = re.compile(r"""^\s*["']?listen["']?\s*:""")
+_LISTEN_IN_MAP = re.compile(r"""[{,]\s*["']?listen["']?\s*:""")
 OVERRIDES = (
     "# --- Hydroxy overrides (added by Hydroxy) ---\n"
     "mixed-port: 7897\n"
@@ -49,11 +52,13 @@ OVERRIDES = (
     "tun:\n"
     "  enable: false\n"
 )
+_PROXY_LINK = re.compile(r"\b(?:vmess|vless|trojan|ss)://\S*", re.IGNORECASE)
 _URL_QUERY = re.compile(r"(https?://[^\s?'\"]+)\?[^\s'\"]*", re.IGNORECASE)
 _SECRET_KV = re.compile(
-    r"((?:password|passwd|secret|uuid|token|private-key|pre-shared-key|psk|auth-str|obfs-password)\"?\s*[:=]\s*)(\S.*)$",
+    r"((?:password|passwd|secret|uuid|token|private-key|pre-shared-key|psk|auth[-_]str|obfs-password)\"?\s*[:=]\s*)(\S.*)$",
     re.IGNORECASE,
 )
+_CREDENTIAL_KEY = re.compile(r"""["']?\b(?:private-key|password|uuid)\b["']?\s*:""")
 
 
 # a bare WireGuard key (32 bytes in base64) is hidden even without a label beside it
@@ -94,6 +99,7 @@ def is_admin() -> bool:
 
 def redact(line: str) -> str:
     """Hide secrets in one log or config line before it is shown or saved."""
+    line = _PROXY_LINK.sub("[redacted]", line)
     line = _URL_QUERY.sub(r"\1?[redacted]", line)
     line = _SECRET_KV.sub(lambda m: m.group(1) + "[redacted]", line)
     return _BARE_KEY.sub("[redacted]", line)
@@ -172,6 +178,12 @@ def prepare_config(profile_text: str, route_choice: str = "", prepend_rules: lis
             continue  # "-": a list may start at the left edge
         else:
             skipping = False
+        if _MERGE_KEY.match(line):
+            raise ValueError("The profile uses a YAML merge key (<<:), which can bring back settings Hydroxy "
+                             "removes. Remove the merge key from the profile.")
+        if _LISTEN_KEY.match(line) or _LISTEN_IN_MAP.search(line):
+            raise ValueError("The profile has a listen: setting, which can make the core accept connections from "
+                             "other devices. Remove it from the profile.")
         kept.append(line)
     return "\n".join(kept) + "\n" + OVERRIDES
 
@@ -200,6 +212,12 @@ def port_free(port: int, host: str = "127.0.0.1") -> bool:
         probe.close()
 
 
+class Prepared(NamedTuple):
+    core: Path
+    config: Path
+    link: tuple[int, str]
+
+
 class CoreManager:
     MAX_RESTARTS = 5
     HEALTHY_RESET_S = 60.0
@@ -216,9 +234,12 @@ class CoreManager:
         self.secret_file: Path | None = None  # a written config that holds VPN keys
         self.work_dir = Path(cfg.data_dir) / "core"
         self.log_file = Path(cfg.data_dir) / "core.log"
+        self.log_error: str | None = None
         self.lines: deque[str] = deque(maxlen=500)
         self.lock = threading.Lock()
         self.want_running = False
+        self.stops = 0
+        self.start_stops = 0
         self.restarts = 0
         self.next_retry: float | None = None
         self.started_at: float | None = None
@@ -246,24 +267,54 @@ class CoreManager:
     # ----- start / stop -----
     def start(self) -> str:
         """Start the core. Every outcome, including a crash, is shown and saved to the log."""
+        self.request_start()
+        return self.launch(self.prepare())
+
+    def request_start(self) -> None:
+        self.want_running = True
+        self.start_stops = self.stops
+
+    def prepare(self) -> Prepared | None:
         try:
-            message = self._start()
+            prepared = self._prepare()
+            if prepared is not None and self.stops != self.start_stops:
+                self.scrub()
+                self.message = "The core start was cancelled."
+                prepared = None
+        except Exception as exc:
+            self.message = redact(f"Core not started. {type(exc).__name__}: {exc}")
+            prepared = None
+        if prepared is None:
+            self._failed()
+        return prepared
+
+    def launch(self, prepared: Prepared | None) -> str:
+        if prepared is None:
+            if not self.running:
+                self.want_running = False
+            return self.message
+        try:
+            return self._launch(prepared)
         except Exception as exc:  # without this, pythonw hides the error completely
-            message = self.message = redact(f"Core not started. {type(exc).__name__}: {exc}")
+            self.message = redact(f"Core not started. {type(exc).__name__}: {exc}")
+            self._failed()
+            return self.message
+
+    def _failed(self) -> None:
         if not self.running:
             self.scrub()
-        self._note(message)
-        return message
+        self._note(self.message)
 
     def scrub(self) -> None:
         """Wipe a written config that holds keys. The core keeps its own copy in memory."""
-        if self.secret_file is None:
-            return
-        try:
-            self.secret_file.write_text(SCRUBBED, encoding="utf-8")
-            self.secret_file = None
-        except OSError:
-            pass  # tried again at the next stop or health check
+        with self.lock:
+            if self.secret_file is None:
+                return
+            try:
+                self.secret_file.write_text(SCRUBBED, encoding="utf-8")
+                self.secret_file = None
+            except OSError:
+                pass  # tried again at the next stop or health check
 
     def _note(self, message: str) -> None:
         line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} Hydroxy: {redact(message)}"
@@ -276,28 +327,28 @@ class CoreManager:
             except OSError:
                 pass  # the message is still shown in the window
 
-    def _start(self) -> str:
+    def _prepare(self) -> Prepared | None:
         if self.admin_check():
             self.message = "Hydroxy will not start the core while Hydroxy runs as administrator. Start Hydroxy normally."
-            return self.message
+            return None
         if self.running:
             self.message = f"Core is already running (process id {self.pid})."
-            return self.message
+            return None
         core = Path(self.cfg.core_path)
         if not core.is_file():
             self.message = "Core not found. Install mihomo (or Clash Verge), or set core_path in config.json."
-            return self.message
+            return None
         setup = routing.setup_path(self.cfg)
         profile = Path(self.cfg.profile_path) if self.cfg.profile_path else None
         if not setup.is_file() and (profile is None or not profile.is_file()):
             self.message = ("No routes yet. Open the Route tab and press Create my setup"
                             "(or set profile_path in config.json).")
-            return self.message
+            return None
         if not port_free(self.cfg.clash_mixed_port):
             owner = self.port_owner()
             self.message = (f"Port {self.cfg.clash_mixed_port} is already in use by {owner}. "
                             "If that is Clash Verge's core, you can keep using it. Hydroxy did not start a second core.")
-            return self.message
+            return None
 
         self.work_dir.mkdir(parents=True, exist_ok=True)
         cfg_file = self.work_dir / "config.yaml"
@@ -306,23 +357,26 @@ class CoreManager:
             prepared = self._build_config(setup, profile, link)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.message = f"Core not started. {exc}"
-            return self.message
-        if any(f'"{key}"' in prepared for key in ("private-key", "password", "uuid")):
-            self.secret_file = cfg_file
-        cfg_file.write_text(prepared, encoding="utf-8")
+            return None
+        with self.lock:
+            if _CREDENTIAL_KEY.search(prepared):
+                self.secret_file = cfg_file
+            cfg_file.write_text(prepared, encoding="utf-8")
         ok, detail = validate_config(core, self.work_dir, cfg_file, run=self.run)
         if not ok:
             self.message = f"Config test failed: {detail}"
-            return self.message
+            return None
+        return Prepared(core, cfg_file, link)
 
+    def _launch(self, prepared: Prepared) -> str:
         self.proc = self.popen(
-            [str(core), "-d", str(self.work_dir), "-f", str(cfg_file)],
+            [str(prepared.core), "-d", str(self.work_dir), "-f", str(prepared.config)],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             shell=False, creationflags=CREATE_NO_WINDOW,
             text=True, encoding="utf-8", errors="replace", **_core_child_options(),
         )
         winjob.end_with_this_process(self.proc)  # if Hydroxy dies, Windows ends the core too
-        self.controller = api.Controller(*link)
+        self.controller = api.Controller(*prepared.link)
         self.want_running = True
         self.started_at = time.monotonic()
         threading.Thread(target=self._reader, args=(self.proc,), daemon=True).start()
@@ -359,11 +413,13 @@ class CoreManager:
     def stop(self) -> str:
         """Stops only the process Hydroxy created. Never searches by name."""
         self.controller = None
+        self.stops += 1
         self.want_running = False
         self.next_retry = None
         proc = self.proc
         if proc is None or proc.poll() is not None:
             self.proc = None
+            self.scrub()
             self.message = "Core is not running."
             return self.message
         pid = proc.pid
@@ -392,23 +448,51 @@ class CoreManager:
 
     # ----- logs -----
     def _reader(self, proc: subprocess.Popen) -> None:
-        from . import logkeep
-        self.log_file.parent.mkdir(parents=True, exist_ok=True)
-        logkeep.prepare(self.log_file, logkeep.keep(self.log_file.parent))
+        self.log_error = None
         # one open file for the whole run: opening it again for every line costs time in busy traffic
-        with self.log_file.open("a", encoding="utf-8", buffering=1) as log:
+        log = self._open_log()
+        writing = log is not None
+        try:
             for raw in proc.stdout:
                 clean = redact(raw.rstrip("\r\n"))
+                failure = None
                 with self.lock:
                     self.lines.append(clean)
-                    log.write(clean + "\n")
+                    if writing:
+                        try:
+                            log.write(clean + "\n")
+                        except (OSError, ValueError) as exc:
+                            writing, failure = False, exc
+                if failure is not None:
+                    self._log_not_written(failure)
+        finally:
+            if log is not None:
+                try:
+                    log.close()
+                except (OSError, ValueError):
+                    pass
+
+    def _open_log(self) -> TextIO | None:
+        from . import logkeep
+        try:
+            self.log_file.parent.mkdir(parents=True, exist_ok=True)
+            logkeep.prepare(self.log_file, logkeep.keep(self.log_file.parent))
+            return self.log_file.open("a", encoding="utf-8", buffering=1)
+        except OSError as exc:
+            self._log_not_written(exc)
+            return None
+
+    def _log_not_written(self, exc: Exception) -> None:
+        with self.lock:
+            self.log_error = type(exc).__name__
+            self.lines.append(f"Hydroxy: the core log is not being written ({self.log_error}).")
 
     def log_lines(self, limit: int = 200) -> list[str]:
         with self.lock:
             return list(self.lines)[-limit:]
 
     # ----- supervision (call every few seconds) -----
-    def supervise(self, now: float | None = None) -> str | None:
+    def supervise(self, now: float | None = None, restart: Callable[[], str | None] | None = None) -> str | None:
         if not self.want_running or self.proc is None:
             return None
         now = time.monotonic() if now is None else now
@@ -436,8 +520,11 @@ class CoreManager:
         if now >= self.next_retry:
             self.next_retry = None
             self.proc = None
-            msg = self.start()
-            if not self.running:
-                self.want_running = False
-            return msg
+            return (restart or self.restart)()
         return None
+
+    def restart(self) -> str:
+        message = self.start()
+        if not self.running:
+            self.want_running = False
+        return message
