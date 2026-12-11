@@ -1,6 +1,7 @@
 """The WireGuard tunnel switch: what it reads from Windows, what it launches, and how it sits beside TUN."""
 import sys
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,6 +13,9 @@ from tests import test_startup
 
 RUNNING = "SERVICE_NAME: x\n        TYPE : 10\n        STATE              : 4  RUNNING\n"
 REPLY = "Reply from 10.10.0.1: bytes=32 time=3ms TTL=64\n"
+SH = shutil.which("sh") if os.name != "nt" else None
+TUNNEL_SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "pc" / "hydroxy-wg.sh"
+ORDINARY_USER = not hasattr(os, "geteuid") or os.geteuid() != 0
 
 
 def fake(service_code=0, service_text=RUNNING, ping_text=REPLY):
@@ -128,6 +132,33 @@ class TunnelTests(unittest.TestCase):
         self.pi.save()
         again = wgpc.Tunnel(self.folder.name)
         self.assertEqual((again.want, again.took), ("on", {"vpn"}))
+
+
+@unittest.skipUnless(SH and ORDINARY_USER and TUNNEL_SCRIPT.is_file(), "runs the Linux tunnel script as an ordinary user")
+class TunnelScriptOnLinuxTests(unittest.TestCase):
+    def run_script(self, log):
+        return subprocess.run([SH, str(TUNNEL_SCRIPT), "status", "10.10.0.1", log], capture_output=True, text=True,
+                              timeout=20)
+
+    def test_a_log_outside_var_log_hydroxy_is_refused_before_anything_is_done(self):
+        with tempfile.TemporaryDirectory() as folder:
+            asked = (str(Path(folder) / "hydroxy-wg.log"), str(Path.home() / "hydroxy-wg.log"), "/var/log/hydroxy",
+                     "/var/log/hydroxy/../hydroxy-wg.log", "/var/log/hydroxy/../../etc/passwd", "hydroxy-wg.log")
+            for log in asked:
+                with self.subTest(log=log):
+                    done = self.run_script(log)
+                    output = done.stdout + done.stderr
+                    self.assertEqual(done.returncode, 2)
+                    self.assertIn("refused", output)
+            self.assertEqual(os.listdir(folder), [])
+
+    def test_an_allowed_log_gets_as_far_as_the_root_check(self):
+        for log in ("/var/log/hydroxy/hydroxy-wg.log", "/dev/null"):
+            with self.subTest(log=log):
+                done = self.run_script(log)
+                output = done.stdout + done.stderr
+                self.assertEqual(done.returncode, 1)
+                self.assertIn("run as root", output)
 
 
 @unittest.skipUnless(sys.platform == "win32", "the PC to WireGuard tunnel switch is Windows only")
