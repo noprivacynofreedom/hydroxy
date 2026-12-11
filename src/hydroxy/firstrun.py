@@ -68,7 +68,9 @@ def merge(path: Path, values: dict) -> dict:
 
 def save(path: Path, values: dict) -> dict:
     data = merge(path, values)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
     return data
 
 

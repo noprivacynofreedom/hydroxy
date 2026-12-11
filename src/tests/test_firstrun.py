@@ -1,9 +1,11 @@
 """First-run setup: what it saves and which WireGuard files it accepts."""
 import json
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy import firstrun
 
@@ -36,6 +38,32 @@ class SaveTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 firstrun.save(self.path, values)
         self.assertFalse(self.path.exists())
+
+    def test_a_write_that_fails_half_way_leaves_the_old_file_untouched(self):
+        self.path.write_text('{"gateway_host": "192.168.1.9"}', encoding="utf-8")
+        write = Path.write_text
+
+        def half(file, text, *args, **options):
+            write(file, text[:len(text) // 2], *args, **options)
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(Path, "write_text", half):
+            with self.assertRaises(OSError):
+                firstrun.save(self.path, {"gateway_host": "192.168.1.10"})
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"gateway_host": "192.168.1.9"})
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_new_file_is_as_private_as_one_written_directly(self):
+        for mask in (0o022, 0o077):
+            with self.subTest(umask=oct(mask)):
+                saved, direct = (Path(self.dir.name) / f"{name}{mask:o}.json" for name in ("saved", "direct"))
+                old = os.umask(mask)
+                try:
+                    firstrun.save(saved, {"gateway_host": "192.168.1.10"})
+                    direct.write_text("{}", encoding="utf-8")
+                finally:
+                    os.umask(old)
+                self.assertEqual(stat.S_IMODE(saved.stat().st_mode), stat.S_IMODE(direct.stat().st_mode))
 
 
 class WireGuardFileTests(unittest.TestCase):

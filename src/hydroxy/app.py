@@ -1490,12 +1490,41 @@ class App(tk.Tk):
             self.render()
 
 
+def _ask_to_set_config_aside() -> bool:
+    return bool(messagebox.askokcancel(
+        "Hydroxy cannot read config.json",
+        "Hydroxy cannot read its settings file config.json.\n\n"
+        "Rename it to config.json.broken and start over with the default settings?\n\n"
+        "Cancel keeps the file as it is. Hydroxy then does not start."))
+
+
+def _load_config_or_start_over(load, ask, rename) -> Config | None:
+    try:
+        return load()
+    except (OSError, ValueError):
+        if not ask():
+            return None
+        rename()
+        return load()
+
+
 def main() -> int:
     if sys.platform != "win32":
         os.umask(0o077)   # files Hydroxy and its core write (keys among them) are this user's alone
     if sys.platform == "win32":  # its own taskbar button and icon, not Python's
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Hydroxy")
-    cfg = load_config()
+    from . import firstrun
+    config = firstrun.config_path()
+    try:
+        cfg = _load_config_or_start_over(load_config, _ask_to_set_config_aside,
+                                         lambda: os.replace(config, config.with_name(config.name + ".broken")))
+    except OSError as exc:
+        messagebox.showerror("Hydroxy cannot read config.json",
+                             f"config.json could not be renamed to config.json.broken ({exc}). "
+                             "Hydroxy does not start.")
+        return 1
+    if cfg is None:
+        return 1
     if not cfg.mullvad_enabled and shutil.which("mullvad"):
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
@@ -1505,7 +1534,6 @@ def main() -> int:
     window.enable_tray()
     window.restore_window()
     window.run_startup()
-    from . import firstrun
     if firstrun.needed():              # first start: ask for the gateway and the WireGuard file
         window.after(800, lambda: firstrun.open_window(window))
     try:
