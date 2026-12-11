@@ -13,10 +13,14 @@ Rules enforced here:
 from __future__ import annotations
 
 import ctypes
+import functools
 import json
+import os
 import re
+import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -55,6 +59,28 @@ _SECRET_KV = re.compile(
 # a bare WireGuard key (32 bytes in base64) is hidden even without a label beside it
 _BARE_KEY = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
 SCRUBBED = "# Removed by Hydroxy: this file held VPN keys.\n"
+
+PR_SET_PDEATHSIG = 1
+_PRCTL = None
+if sys.platform.startswith("linux"):
+    try:
+        _PRCTL = ctypes.CDLL(None).prctl
+    except (OSError, AttributeError):
+        _PRCTL = None
+    if _PRCTL is not None:
+        _PRCTL.argtypes = (ctypes.c_int, ctypes.c_ulong)
+
+
+def _die_with_parent(parent_pid: int) -> None:
+    _PRCTL(PR_SET_PDEATHSIG, signal.SIGTERM)
+    if os.getppid() != parent_pid:
+        os._exit(1)
+
+
+def _core_child_options() -> dict:
+    if _PRCTL is None:
+        return {}
+    return {"preexec_fn": functools.partial(_die_with_parent, os.getpid())}
 
 
 def is_admin() -> bool:
@@ -293,7 +319,7 @@ class CoreManager:
             [str(core), "-d", str(self.work_dir), "-f", str(cfg_file)],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             shell=False, creationflags=CREATE_NO_WINDOW,
-            text=True, encoding="utf-8", errors="replace",
+            text=True, encoding="utf-8", errors="replace", **_core_child_options(),
         )
         winjob.end_with_this_process(self.proc)  # if Hydroxy dies, Windows ends the core too
         self.controller = api.Controller(*link)
