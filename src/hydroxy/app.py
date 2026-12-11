@@ -33,7 +33,7 @@ from .install import chosen_icon, choose_icon, icon_file, install
 from .router import router_overview
 from .system import system_facts, OS
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, NYX_LINE, OK, SMALL, TITLE, WAIT, WARN
-from .ui import button as _button, label as _label, use_desktop_scale
+from .ui import button as _button, label as _label, mono_family, use_desktop_scale
 
 try:
     from .build_info import BUILD  # written by build.py into the packed app
@@ -913,7 +913,7 @@ class App(tk.Tk):
                       "need it.")
         _button(logs, "Open log folder", lambda: _open_folder(self.cfg.data_dir)).pack(side="left", padx=(0, 8))
         _button(logs, "Clear logs", lambda: (logkeep.clear(self.core.log_file), self.render())).pack(side="left")
-        self.core_log = tk.Text(self.inner, height=16, bg="#0c0e12", fg="#b9c0cc", font=("Consolas", 9),
+        self.core_log = tk.Text(self.inner, height=16, bg="#0c0e12", fg="#b9c0cc", font=(mono_family(), 9),
                                 relief="flat", bd=0, wrap="none", padx=10, pady=8)
         self.core_log.pack(fill="x", padx=2, pady=(6, 0))
         self._fill_log()

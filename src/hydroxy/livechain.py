@@ -26,6 +26,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import chainmode, linktype
+from .ui import mono_family
 
 HISTORY_S = 90
 CHECK_EVERY_S = 30          # exit check
@@ -439,9 +440,9 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
 NYX = {"stage": "#07070B", "body": "#141118", "header": "#181220", "line": "#3A1F4F", "inset": "#0F0D13",
        "accent": "#A855F7", "text": "#EEEEEE", "muted": "#AAAAAA", "ok": "#6FD1A6", "bad": "#EF4444",
        "warn": "#E0A552", "off": "#5b6270"}
-MONO = ("Consolas", 10)
-MONO_S = ("Consolas", 9)
-MONO_T = ("Consolas", 11, "bold")
+MONO = (mono_family(), 10)
+MONO_S = (mono_family(), 9)
+MONO_T = (mono_family(), 11, "bold")
 
 
 def badge(status: str) -> str:
