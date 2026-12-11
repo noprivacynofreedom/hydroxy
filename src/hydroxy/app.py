@@ -61,6 +61,7 @@ DETAIL_TABS = [("vpn", "VPN"), ("status", "Checks"), ("route", "Hop test"), ("le
                ("settings", "Settings")]
 TABS = MAIN_TABS + DETAIL_TABS
 DETAIL_KEYS = tuple(key for key, _ in DETAIL_TABS)
+PROXY_LEFT_ON = "proxy_left_on"
 
 
 def _open_folder(folder) -> None:
@@ -480,6 +481,9 @@ class App(tk.Tk):
 
     def _on_startup(self, result: startup.Cleanup) -> None:
         text = result.message
+        warning = self._proxy_left_on_last_time()
+        if warning:
+            text = f"{warning} {text}".strip()
         self._offer_tunnel_start()
         if not self.core.running:
             self._start_core(lambda message: self._core_started(f"{text} {message}".strip(), warn=False))
@@ -814,12 +818,29 @@ class App(tk.Tk):
             try:
                 self._proxy_off()
             except Exception:
-                pass
+                self._mark_proxy_left_on()
         self.closed = True
         try:
             self.destroy()
         except Exception:
             self.quit()
+
+    def _mark_proxy_left_on(self) -> None:
+        try:
+            (Path(self.cfg.data_dir) / PROXY_LEFT_ON).touch()
+        except OSError:
+            pass
+
+    def _proxy_left_on_last_time(self) -> str:
+        marker = Path(self.cfg.data_dir) / PROXY_LEFT_ON
+        try:
+            if not marker.is_file():
+                return ""
+            marker.unlink()
+        except OSError:
+            return ""
+        return (f"Hydroxy could not switch the {OS} proxy off when it last quit. "
+                "If apps have no internet, switch the system proxy off by hand.")
 
     hard_exit_after: float | None = None    # set by main(): seconds after Exit before the process is ended outright
 
