@@ -25,7 +25,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TextIO
 
 from . import autoroute, api, hops, routing, winjob
 from .config import Config
@@ -217,6 +217,7 @@ class CoreManager:
         self.secret_file: Path | None = None  # a written config that holds VPN keys
         self.work_dir = Path(cfg.data_dir) / "core"
         self.log_file = Path(cfg.data_dir) / "core.log"
+        self.log_error: str | None = None
         self.lines: deque[str] = deque(maxlen=500)
         self.lock = threading.Lock()
         self.want_running = False
@@ -394,16 +395,44 @@ class CoreManager:
 
     # ----- logs -----
     def _reader(self, proc: subprocess.Popen) -> None:
-        from . import logkeep
-        self.log_file.parent.mkdir(parents=True, exist_ok=True)
-        logkeep.prepare(self.log_file, logkeep.keep(self.log_file.parent))
+        self.log_error = None
         # one open file for the whole run: opening it again for every line costs time in busy traffic
-        with self.log_file.open("a", encoding="utf-8", buffering=1) as log:
+        log = self._open_log()
+        writing = log is not None
+        try:
             for raw in proc.stdout:
                 clean = redact(raw.rstrip("\r\n"))
+                failure = None
                 with self.lock:
                     self.lines.append(clean)
-                    log.write(clean + "\n")
+                    if writing:
+                        try:
+                            log.write(clean + "\n")
+                        except (OSError, ValueError) as exc:
+                            writing, failure = False, exc
+                if failure is not None:
+                    self._log_not_written(failure)
+        finally:
+            if log is not None:
+                try:
+                    log.close()
+                except (OSError, ValueError):
+                    pass
+
+    def _open_log(self) -> TextIO | None:
+        from . import logkeep
+        try:
+            self.log_file.parent.mkdir(parents=True, exist_ok=True)
+            logkeep.prepare(self.log_file, logkeep.keep(self.log_file.parent))
+            return self.log_file.open("a", encoding="utf-8", buffering=1)
+        except OSError as exc:
+            self._log_not_written(exc)
+            return None
+
+    def _log_not_written(self, exc: Exception) -> None:
+        with self.lock:
+            self.log_error = type(exc).__name__
+            self.lines.append(f"Hydroxy: the core log is not being written ({self.log_error}).")
 
     def log_lines(self, limit: int = 200) -> list[str]:
         with self.lock:
