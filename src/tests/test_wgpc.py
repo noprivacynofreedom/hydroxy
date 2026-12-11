@@ -77,6 +77,54 @@ class LaunchTests(unittest.TestCase):
         self.assertFalse(wgpc.launch("up", None, shell=lambda *a: 42)[0])
 
 
+class RootOwnedTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.file = self.folder / "hydroxy-wg.sh"
+        self.file.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    @staticmethod
+    def seen_by_stat(mode, uid=0):
+        return os.stat_result((mode, 0, 0, 1, uid, 0, 0, 0, 0, 0))
+
+    def test_only_a_regular_file_of_root_that_group_and_others_cannot_write_is_root_owned(self):
+        for mode in (0o100755, 0o100700, 0o100644):
+            with self.subTest(mode=oct(mode)):
+                self.assertTrue(wgpc.root_owned(self.file, self.seen_by_stat(mode)))
+        refused = ((0o100775, 0, self.file), (0o100757, 0, self.file), (0o100777, 0, self.file),
+                   (0o100755, 1000, self.file), (0o40755, 0, self.folder))
+        for mode, uid, path in refused:
+            with self.subTest(mode=oct(mode), uid=uid, path=path.name):
+                self.assertFalse(wgpc.root_owned(path, self.seen_by_stat(mode, uid)))
+
+    @unittest.skipIf(sys.platform == "win32", "making a symbolic link needs a right Windows does not give by default")
+    def test_a_link_is_not_root_owned_even_when_it_leads_to_such_a_file(self):
+        link = self.folder / "installed.sh"
+        link.symlink_to(self.file)
+        self.assertFalse(wgpc.root_owned(link, self.seen_by_stat(0o100755)))
+
+
+class ScriptPathTests(unittest.TestCase):
+    def chosen(self, uid=0, mode=0o100755, is_link=False):
+        with tempfile.TemporaryDirectory() as folder:
+            mine = Path(folder) / "tools" / "pc" / wgpc.SCRIPT
+            mine.parent.mkdir(parents=True)
+            mine.write_text("beside the app", encoding="utf-8")
+            seen = mock.patch.multiple(Path, stat=mock.Mock(return_value=os.stat_result((mode, 0, 0, 1, uid, 0, 0, 0, 0, 0))),
+                                       is_symlink=mock.Mock(return_value=is_link))
+            with seen, mock.patch.object(wgpc, "WINDOWS", False):
+                return wgpc.script_path(Path(folder)), mine
+
+    def test_the_copy_that_only_root_can_change_is_preferred(self):
+        self.assertEqual(self.chosen()[0], wgpc.ROOT_SCRIPT)
+        for uid, mode, is_link in ((0, 0o100775, False), (0, 0o100757, False), (1000, 0o100755, False), (0, 0o100755, True)):
+            with self.subTest(uid=uid, mode=oct(mode), is_link=is_link):
+                chosen, mine = self.chosen(uid, mode, is_link)
+                self.assertEqual(chosen, mine)
+
+
 def write_log(folder, *lines):
     log = Path(folder) / "hydroxy-wg.log"
     log.write_text("".join(f"t {line}{chr(10)}" for line in lines), encoding="utf-8")
@@ -91,6 +139,12 @@ class OutcomeTests(unittest.TestCase):
             self.assertEqual(wgpc.outcome(when - 5, log), "PRE-FLIGHT FAILED: no handshake")
             self.assertEqual(wgpc.outcome(when + 5, log), "")
             self.assertEqual(wgpc.outcome(0, write_log(folder, "start: cmd=up", "UP. Whole PC")), "up")
+
+
+@unittest.skipIf(sys.platform == "win32", "Windows keeps the log in the user's folder")
+class LogOnLinuxTests(unittest.TestCase):
+    def test_the_log_is_a_file_only_root_can_write(self):
+        self.assertEqual(wgpc.LOG, Path("/var/log/hydroxy/hydroxy-wg.log"))
 
 
 class TunnelTests(unittest.TestCase):
