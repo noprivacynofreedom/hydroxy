@@ -4,12 +4,12 @@ import json
 import os
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -71,19 +71,19 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(chainmode.plan("separate", "a@b", "ubuntu@203.0.113.5", None)["relay_ip"], "203.0.113.5")
 
 
-class NotesFirstLine(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def parse_request(self):
-        self.server.asked.append(self.raw_requestline)
-        return super().parse_request()
+class NotesFirstBytes(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.request.settimeout(5)
+        try:
+            self.server.asked.append(self.request.recv(64))
+        except OSError:
+            self.server.asked.append(b"")
 
 
 class RunnerProxyTests(unittest.TestCase):
     def setUp(self):
         self.asked = []
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), NotesFirstLine)
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), NotesFirstBytes)
         self.server.asked = self.asked
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
