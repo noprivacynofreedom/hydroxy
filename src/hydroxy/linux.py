@@ -141,7 +141,19 @@ def service_state(name: str, runner=run) -> str | None:
 
 
 # ----- system proxy -----
-def read_proxy(runner=run) -> tuple[bool, str]:
+GNOME_DESKTOP_TAGS = ("gnome", "cinnamon", "budgie", "unity", "mate", "pantheon")
+
+
+def follows_gnome_proxy(desktop: str | None) -> bool:
+    if not desktop:
+        return True
+    return any(tag in name for name in desktop.lower().split(":") for tag in GNOME_DESKTOP_TAGS)
+
+
+def read_proxy(runner=run, desktop: str | None = None) -> tuple[bool, str]:
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP") if desktop is None else desktop
+    if not follows_gnome_proxy(desktop):
+        return False, ""
     mode = runner(["gsettings", "get", _PROXY, "mode"]).strip().strip("'")
     if not mode:
         return False, ""
@@ -159,7 +171,11 @@ def _gsettings(*args: str, runner=subprocess.run) -> None:
         raise RuntimeError("this desktop has no GNOME proxy settings: set the proxy by hand in its network settings")
 
 
-def set_proxy(port: int, runner=subprocess.run) -> None:
+def set_proxy(port: int, runner=subprocess.run, desktop: str | None = None) -> None:
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP") if desktop is None else desktop
+    if not follows_gnome_proxy(desktop):
+        raise RuntimeError("this desktop does not follow the GNOME proxy setting: "
+                           "set the proxy by hand in its network settings")
     if runner is subprocess.run and not shutil.which("gsettings"):
         raise RuntimeError("gsettings is missing: set the proxy by hand in your desktop's network settings")
     for kind in ("http", "https", "socks"):
