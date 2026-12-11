@@ -1,6 +1,6 @@
 import unittest
 
-from hydroxy import ui
+from hydroxy import scene, ui
 
 
 class DesktopDpiTests(unittest.TestCase):
@@ -11,6 +11,16 @@ class DesktopDpiTests(unittest.TestCase):
         for resource in ("", None, "garbage", "0", "-96", "inf", "nan"):
             with self.subTest(resource=resource):
                 self.assertEqual(ui.desktop_dpi(resource), 96.0)
+
+
+class MonoFamilyTests(unittest.TestCase):
+    def test_each_system_gets_the_monospace_family_it_has(self):
+        self.assertEqual(ui.mono_family("win32"), "Consolas")
+        self.assertEqual(ui.mono_family("linux"), "DejaVu Sans Mono")
+
+    def test_every_monospace_font_of_the_window_is_made_of_it(self):
+        for family in (ui.MONO[0], ui.MONO_BOLD[0], scene.LABEL[0], scene.VALUE[0]):
+            self.assertEqual(family, ui.mono_family())
 
 
 if __name__ == "__main__":

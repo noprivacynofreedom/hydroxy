@@ -3,6 +3,11 @@ import math
 import sys
 import tkinter as tk
 
+
+def mono_family(platform: str = sys.platform) -> str:
+    return "Consolas" if platform == "win32" else "DejaVu Sans Mono"
+
+
 BG = "#0D0D0D"
 CARD = "#141118"     # Nyx card body
 HOVER = "#1A1A1A"
@@ -24,8 +29,8 @@ NYX_BODY = "#141118"
 NYX_HEAD = "#181220"
 NYX_LINE = "#3A1F4F"
 NYX_ACCENT = "#A855F7"
-MONO = ("Consolas", 10)
-MONO_BOLD = ("Consolas", 10, "bold")
+MONO = (mono_family(), 10)
+MONO_BOLD = (mono_family(), 10, "bold")
 
 
 def label(parent, text="", fg=FG, font=FONT, bg=CARD, **kw):
