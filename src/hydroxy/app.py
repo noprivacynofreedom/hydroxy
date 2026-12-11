@@ -72,6 +72,16 @@ def _open_folder(folder) -> None:
             subprocess.Popen([opener, str(folder)])
 
 
+def _tunnel_down(read=None, sleep=time.sleep, clock=time.monotonic, timeout: float = wgpc.WAIT_S) -> bool:
+    read = read or wgpc.read
+    end = clock() + timeout
+    while read()["state"] != "off":
+        if clock() >= end:
+            return False
+        sleep(1.0)
+    return True
+
+
 class Tip:
     """Small hover tooltip."""
 
@@ -658,6 +668,9 @@ class App(tk.Tk):
         if not shutdown.needs_admin(found):
             self.exit_app()
             return
+        if sys.platform != "win32":
+            self._quit_linux(found)
+            return
         self.show_window()
         lines = "\n".join(f"- {line}" for line in shutdown.words(found) + [f"Hydroxy's core and the {OS} proxy"])
         verge = "\n\nClash Verge is open and uses the same SSH proxy link. It will lose it." if found["verge"] else ""
@@ -684,6 +697,36 @@ class App(tk.Tk):
             except Exception:
                 return found        # unknown: say it may still be running
         self._run("quit", wait, self._on_quit)
+
+    def _quit_linux(self, found: dict) -> None:
+        if not found["pi"]:
+            self.exit_app()
+            return
+        self.show_window()
+        if not messagebox.askokcancel("Quit Hydroxy", f"Quitting stops:\n- The WireGuard tunnel\n- Hydroxy's core and the "
+                                      f"{OS} proxy\n\n{OS} asks for your administrator password once. The tunnel script "
+                                      "runs through pkexec. After that your internet goes out directly, not protected."):
+            return
+        done, text = wgpc.launch("down", wgpc.script_path(), popen=subprocess.Popen)
+        if not done:
+            messagebox.showwarning("Not quit", f"{text} Hydroxy stays open.")
+            return
+        self.quitting = True
+        self.footer.configure(text="Quitting: taking the WireGuard tunnel down. Type your password when asked.")
+
+        def wait():
+            try:
+                return _tunnel_down()
+            except Exception:
+                return False
+        self._run("quit", wait, self._on_tunnel_down)
+
+    def _on_tunnel_down(self, gone: bool) -> None:
+        self.quitting = False
+        if not gone:
+            self.footer.configure(text="The WireGuard tunnel did not stop. Hydroxy stays open.")
+            return
+        self.exit_app()
 
     def _on_quit(self, left: dict) -> None:
         self.quitting = False
