@@ -186,6 +186,15 @@ class KillSwitchTests(unittest.TestCase):
         killswitch.set_state(self.tmp, True)
         self.assertTrue(killswitch.get_state(self.tmp)["enabled"])
 
+    def test_a_broken_file_reads_as_off_but_one_of_another_shape_is_refused(self):
+        path = Path(self.tmp) / killswitch.STATE_FILE
+        path.write_text("{", encoding="utf-8")
+        self.assertFalse(killswitch.get_state(self.tmp)["enabled"])
+        for wrong in ("[]", "null", '"on"'):
+            path.write_text(wrong, encoding="utf-8")
+            with self.assertRaises(ValueError, msg=wrong):
+                killswitch.get_state(self.tmp)
+
     def test_action_requires_exact_confirm(self):
         cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp)
         self.assertFalse(actions.run_action("kill_switch_on", "yes", cfg)["ok"])
