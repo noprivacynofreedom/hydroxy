@@ -41,6 +41,9 @@ REPLACED_KEYS = (
 REPLACED_PREFIX = "external-"
 _TOP_KEY = re.compile(r"^([A-Za-z0-9_-]+):")
 _ANY_TOP_KEY = re.compile(r"""^["']?([A-Za-z0-9_-]+)["']?\s*:""")  # quoted keys must not slip through
+_MERGE_KEY = re.compile(r"""^\s*["']?<<["']?\s*:""")
+_LISTEN_KEY = re.compile(r"""^\s*["']?listen["']?\s*:""")
+_LISTEN_IN_MAP = re.compile(r"""[{,]\s*["']?listen["']?\s*:""")
 OVERRIDES = (
     "# --- Hydroxy overrides (added by Hydroxy) ---\n"
     "mixed-port: 7897\n"
@@ -173,6 +176,12 @@ def prepare_config(profile_text: str, route_choice: str = "", prepend_rules: lis
             continue  # "-": a list may start at the left edge
         else:
             skipping = False
+        if _MERGE_KEY.match(line):
+            raise ValueError("The profile uses a YAML merge key (<<:), which can bring back settings Hydroxy "
+                             "removes. Remove the merge key from the profile.")
+        if _LISTEN_KEY.match(line) or _LISTEN_IN_MAP.search(line):
+            raise ValueError("The profile has a listen: setting, which can make the core accept connections from "
+                             "other devices. Remove it from the profile.")
         kept.append(line)
     return "\n".join(kept) + "\n" + OVERRIDES
 

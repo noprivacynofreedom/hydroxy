@@ -87,6 +87,23 @@ class ConfigRewriteTests(unittest.TestCase):
             self.assertNotIn(word, out)
         self.assertIn("MATCH,PROXY", out)
 
+    def test_merge_key_is_refused(self):
+        for lines in ("<<: *shared\n", "dns:\n  <<: *shared\n", '  "<<": *shared\n'):
+            with self.assertRaisesRegex(ValueError, "merge"):
+                prepare_config(lines + PROFILE)
+
+    def test_listen_setting_is_refused(self):
+        for lines in ("dns:\n  enable: true\n  listen: 0.0.0.0:1053\n", "listen: 0.0.0.0:53\n",
+                      'dns:\n  "listen": 0.0.0.0:1053\n', "dns: {enable: true, listen: 0.0.0.0:1053}\n",
+                      'dns: {"enable": true, "listen": "0.0.0.0:1053"}\n'):
+            with self.assertRaisesRegex(ValueError, "listen"):
+                prepare_config(lines + PROFILE)
+
+    def test_dns_without_listen_is_accepted(self):
+        out = prepare_config("dns:\n  enable: true\n  nameserver:\n    - 1.1.1.1\n" + PROFILE)
+        self.assertIn("nameserver:", out)
+        self.assertIn("MATCH,PROXY", out)
+
     def test_proxies_and_rules_kept(self):
         out = prepare_config(PROFILE)
         self.assertIn("proxy-groups:", out)
@@ -348,6 +365,11 @@ class StartGuardTests(unittest.TestCase):
         with mock.patch.object(mgr, "health_ok", return_value=True):
             mgr.supervise()
         self.assertIn("MATCH,DIRECT", self.written_config())
+
+    def test_a_profile_with_a_merge_key_is_explained(self):
+        self.profile.write_text("<<: *shared\nrules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+        mgr = CoreManager(self.cfg, FakeFacts(), admin_check=lambda: False)
+        self.assertIn("Core not started. The profile uses a YAML merge key", mgr.start())
 
 
 class ForceStopTests(unittest.TestCase):
