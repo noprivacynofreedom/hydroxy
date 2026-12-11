@@ -368,9 +368,12 @@ def _tunnel_state() -> str:
     return nic.state()
 
 
+UNPROXIED = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _fetch_json(url: str):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "doxy"}), timeout=15) as resp:
+        with UNPROXIED.open(urllib.request.Request(url, headers={"User-Agent": "doxy"}), timeout=15) as resp:
             return json.load(resp)
     except Exception:
         return None

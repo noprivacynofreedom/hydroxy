@@ -316,7 +316,8 @@ for step in plan["steps"]:
         continue
     if step.get("pc_check"):
         try:
-            with urllib.request.urlopen("https://am.i.mullvad.net/json", timeout=15) as resp:
+            unproxied = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with unproxied.open("https://am.i.mullvad.net/json", timeout=15) as resp:
                 info = json.load(resp)
         except Exception as exc:
             print("FAIL this PC could not reach am.i.mullvad.net: %s" % exc); ok = False; continue
