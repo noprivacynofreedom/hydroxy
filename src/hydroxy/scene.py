@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from .system import OS
 from . import mapcard, pacing
 from .api import human_bytes
-from .ui import MUTED, STAGE
+from .ui import MUTED, STAGE, mono_family
 
 PURPLE, VIOLET = "#A855F7", "#C084FC"
 DOWN_COLOUR, UP_COLOUR = "#4ADE80", "#E5484D"   # green comes in, red goes out; the SHAPE (not the colour) says which protocol
@@ -36,8 +36,8 @@ MAP_OK, MAP_WARN, MAP_BAD, MAP_WAIT = "#6FD1A6", "#E0A552", "#EF4444", "#6A6A78"
 STATUS_COLOUR = {"ok": MAP_OK, "warn": MAP_WARN, "bad": MAP_BAD, "unknown": MAP_WAIT, "off": IDLE, "vpn": VIOLET}
 MAP_LOCAL = "#6FB6FF"   # a step that never leaves this PC
 TAG_COLOUR = {"hidden": MAP_OK, "seen": MAP_WARN, "readable": MAP_BAD, "unknown": "#9A9AA8", "local": MAP_LOCAL}
-LABEL = ("Consolas", 10, "bold")
-VALUE = ("Consolas", 9)
+LABEL = (mono_family(), 10, "bold")
+VALUE = (mono_family(), 9)
 REST_MS = 250          # nothing to animate: just look again now and then
 PITCH = math.radians(24)
 CAMERA = 17.0
