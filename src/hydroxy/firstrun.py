@@ -83,6 +83,9 @@ def check_wireguard(text: str) -> list[str]:
         problems.append("It is not a full tunnel: AllowedIPs needs 0.0.0.0/0, so every connection goes inside.")
     if not re.search(r"^\s*DNS\s*=", text, re.M):
         problems.append("It has no DNS line, so name lookups could go around the tunnel.")
+    if re.search(r"^\s*(PreUp|PostUp|PreDown|PostDown)\s*=", text, re.I | re.M):
+        problems.append("It has PreUp, PostUp, PreDown or PostDown lines, which run commands as administrator. "
+                        "Remove them.")
     if len(re.findall(r"^\s*\[Peer\]", text, re.M)) != 1:
         problems.append("It must have exactly one [Peer] (your gateway).")
     return problems
