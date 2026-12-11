@@ -22,19 +22,40 @@ def fake(service_code=0, service_text=RUNNING, ping_text=REPLY):
     return run
 
 
+def linux_fake(link_code=0, ping_code=0):
+    def run(args, **_):
+        code = {"ip": link_code, "ping": ping_code}[args[0]]
+        return subprocess.CompletedProcess(args, code, "", "")
+    return run
+
+
 class ReadTests(unittest.TestCase):
     def test_on_only_when_the_service_runs_and_the_pi_answers(self):
-        self.assertEqual(wgpc.read(fake())["state"], "on")
-        self.assertEqual(wgpc.read(fake(ping_text="Request timed out.\n"))["state"], "no-pi")
+        self.assertEqual(wgpc.read(fake(), linux=False)["state"], "on")
+        self.assertEqual(wgpc.read(fake(ping_text="Request timed out.\n"), linux=False)["state"], "no-pi")
 
     def test_a_missing_service_is_off(self):
-        self.assertEqual(wgpc.read(fake(service_code=1060, service_text=""))["state"], "off")
+        self.assertEqual(wgpc.read(fake(service_code=1060, service_text=""), linux=False)["state"], "off")
 
     def test_a_failed_question_is_unknown_not_off(self):
         def broken(*_, **__):
             raise OSError("no sc")
-        self.assertEqual(wgpc.read(broken)["state"], "unknown")
-        self.assertEqual(wgpc.read(fake(service_code=5, service_text=""))["state"], "unknown")
+        self.assertEqual(wgpc.read(broken, linux=False)["state"], "unknown")
+        self.assertEqual(wgpc.read(fake(service_code=5, service_text=""), linux=False)["state"], "unknown")
+
+
+class ReadOnLinuxTests(unittest.TestCase):
+    def test_on_only_when_the_interface_exists_and_the_pi_answers(self):
+        self.assertEqual(wgpc.read(linux_fake(), linux=True)["state"], "on")
+        self.assertEqual(wgpc.read(linux_fake(ping_code=1), linux=True)["state"], "no-pi")
+
+    def test_a_missing_interface_is_off(self):
+        self.assertEqual(wgpc.read(linux_fake(link_code=1), linux=True)["state"], "off")
+
+    def test_a_failed_question_is_unknown_not_off(self):
+        def broken(*_, **__):
+            raise OSError("no ip")
+        self.assertEqual(wgpc.read(broken, linux=True)["state"], "unknown")
 
 
 class LaunchTests(unittest.TestCase):
