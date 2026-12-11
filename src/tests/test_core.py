@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -383,6 +384,86 @@ class StartGuardTests(unittest.TestCase):
         self.profile.write_text("<<: *shared\nrules:\n  - MATCH,DIRECT\n", encoding="utf-8")
         mgr = CoreManager(self.cfg, FakeFacts(), admin_check=lambda: False)
         self.assertIn("Core not started. The profile uses a YAML merge key", mgr.start())
+
+    def test_prepare_tests_the_config_and_launch_starts_what_was_tested(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        started = []
+
+        def popen(argv, **options):
+            started.append(argv)
+            return mock.Mock(pid=5, stdout=iter(()), poll=lambda: None,
+                             spec=["pid", "stdout", "poll", "terminate", "wait"])
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        prepared = mgr.prepare()
+        self.assertEqual(started, [])
+        self.assertEqual(prepared, (Path(self.cfg.core_path), mgr.work_dir / "config.yaml", prepared.link))
+        self.assertIn("Core started", mgr.launch(prepared))
+        self.assertEqual(started, [[str(prepared.core), "-d", str(mgr.work_dir), "-f", str(prepared.config)]])
+
+    def test_launch_without_a_tested_config_says_why_and_starts_nothing(self):
+        class R:
+            returncode, stdout, stderr = 1, "", "bad rule"
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        self.assertIsNone(mgr.prepare())
+        self.assertIn("Config test failed", mgr.launch(None))
+        self.assertEqual(calls, [])
+        self.assertEqual(self.log_text().count("Config test failed"), 1)
+
+    def test_a_start_stopped_before_the_config_is_tested_leaves_no_keys(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=lambda *a, **k: R(), admin_check=lambda: False)
+        mgr.request_start()
+        mgr.stop()
+        self.assertIsNone(mgr.prepare())
+        self.assertEqual((mgr.work_dir / "config.yaml").read_text(encoding="utf-8"), SCRUBBED)
+        self.assertFalse(mgr.want_running)
+        self.assertEqual(calls, [])
+
+    def test_a_stop_during_the_config_test_cancels_the_start(self):
+        entered, release, box = threading.Event(), threading.Event(), {}
+
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+
+        def run(*args, **options):
+            entered.set()
+            release.wait(10)
+            return R()
+
+        popen, calls = self.spawn_spy()
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=popen, run=run, admin_check=lambda: False)
+        mgr.request_start()
+        worker = threading.Thread(target=lambda: box.update(prepared=mgr.prepare()), daemon=True)
+        worker.start()
+        self.assertTrue(entered.wait(5))
+        mgr.stop()
+        release.set()
+        worker.join(10)
+        self.assertIsNone(box["prepared"])
+        self.assertEqual((mgr.work_dir / "config.yaml").read_text(encoding="utf-8"), SCRUBBED)
+        self.assertEqual(calls, [])
+
+    def test_supervise_hands_the_restart_over_or_does_it_itself(self):
+        class R:
+            returncode, stdout, stderr = 0, "ok", ""
+        handed = []
+        mgr = CoreManager(self.cfg, FakeFacts(), popen=lambda *a, **k: None, run=lambda *a, **k: R(),
+                          admin_check=lambda: False)
+        mgr.want_running, mgr.next_retry = True, 0.0
+        mgr.proc = mock.Mock(poll=lambda: 1, spec=["pid", "poll"])
+        self.assertIsNone(mgr.supervise(now=1.0, restart=lambda: handed.append(1)))
+        self.assertEqual((handed, mgr.proc, mgr.want_running), ([1], None, True))
+        refused = mock.Mock(side_effect=OSError("no launch in tests"))
+        mgr.popen = refused
+        mgr.proc = mock.Mock(poll=lambda: 1, spec=["pid", "poll"])
+        mgr.next_retry = 0.0
+        self.assertIn("Core not started. OSError: no launch in tests", mgr.supervise(now=1.0))
+        refused.assert_called_once()
+        self.assertFalse(mgr.want_running)
 
 
 class ForceStopTests(unittest.TestCase):
