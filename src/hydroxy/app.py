@@ -737,8 +737,8 @@ class App(tk.Tk):
         self._run("quit", wait, self._on_tunnel_down)
 
     def _on_tunnel_down(self, gone: bool) -> None:
-        self.quitting = False
         if not gone:
+            self.quitting = False
             self.footer.configure(text="The WireGuard tunnel did not stop. Hydroxy stays open.")
             return
         self.exit_app()
