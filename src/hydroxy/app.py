@@ -32,7 +32,7 @@ from .install import chosen_icon, choose_icon, icon_file, install
 from .router import router_overview
 from .system import system_facts, OS
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, NYX_LINE, OK, SMALL, TITLE, WAIT, WARN
-from .ui import button as _button, label as _label
+from .ui import button as _button, label as _label, use_desktop_scale
 
 try:
     from .build_info import BUILD  # written by build.py into the packed app
@@ -106,6 +106,7 @@ class Tip:
 class App(tk.Tk):
     def __init__(self, cfg: Config, facts=None):
         super().__init__()
+        use_desktop_scale(self)
         self.cfg = cfg
         self.facts = facts or system_facts()
         self.fns = services.NetFns.for_config(cfg)
