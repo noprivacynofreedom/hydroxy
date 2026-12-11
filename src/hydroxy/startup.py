@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import procs
 
-PYTHONS = ("python.exe", "pythonw.exe", "python3")
+PYTHONS = ("python.exe", "pythonw.exe", "python", "python3")
 _APP = re.compile(r'(\s-m\s+hydroxy|[\\/ "](droxy|doxy|hydroxy)\.pyzw"?)(\s|$)', re.IGNORECASE)   # all three names: an old copy may still be open
 
 

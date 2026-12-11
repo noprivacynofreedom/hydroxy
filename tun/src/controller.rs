@@ -56,7 +56,7 @@ fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, String> {
         let line_end = body.windows(2).position(|w| w == b"\r\n").ok_or("bad chunk")?;
         let size = usize::from_str_radix(std::str::from_utf8(&body[..line_end]).map_err(|_| "bad chunk")?.split(';').next().unwrap_or("").trim(), 16)
             .map_err(|_| "bad chunk size")?;
-        if out.len() + size > LIMIT { return Err("the core's answer is too large".into()); }
+        if !matches!(out.len().checked_add(size), Some(total) if total <= LIMIT) { return Err("the core's answer is too large".into()); }
         body = &body[line_end + 2..];
         if size == 0 { return Ok(out); }
         if size > LIMIT || body.len() < size + 2 { return Err("short chunk".into()); }
@@ -154,6 +154,7 @@ mod tests {
         assert!(decode(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nabc\r\n").is_err());
         assert!(decode(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\nxx\r\n").is_err());
         assert!(decode(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfffffffffffffffe\r\n").is_err());
+        assert!(decode(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\nffffffffffffffff\r\n").is_err());
     }
 
     #[test]

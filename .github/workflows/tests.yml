@@ -27,6 +27,8 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -s tests
         working-directory: src
+      - run: cargo test
+        working-directory: tun
 
   tun:
     runs-on: ubuntu-latest

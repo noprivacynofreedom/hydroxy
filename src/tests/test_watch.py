@@ -1,6 +1,8 @@
 """Router exposure check, the kill switch on the map, and the quiet timed leak test."""
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from hydroxy import exposure, home, hoptest, layouts, routercheck, tunservice
@@ -58,6 +60,64 @@ class RouterParseTests(unittest.TestCase):
         entries, reason = routercheck.read_mappings(fetch=lambda *a, **k: "", find=lambda: "")
         self.assertIsNone(entries)
         self.assertEqual(routercheck.judge(entries, reason, [])[0].status, "info")
+
+
+class Elsewhere(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.server.reached.append(self.path)
+        body = b"the page the redirect points to"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Redirector(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_response(self.server.status)
+        self.send_header("Location", self.server.elsewhere)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class RouterFetchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.landing = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+        cls.landing.reached = []
+        cls.router = ThreadingHTTPServer(("127.0.0.1", 0), Redirector)
+        cls.router.status = 302
+        cls.router.elsewhere = f"http://127.0.0.1:{cls.landing.server_address[1]}/page"
+        for server in (cls.landing, cls.router):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        for server in (cls.landing, cls.router):
+            server.shutdown()
+            server.server_close()
+
+    def setUp(self):
+        self.landing.reached.clear()
+        self.url = f"http://127.0.0.1:{self.router.server_address[1]}/rootDesc.xml"
+
+    def test_a_redirect_to_another_private_address_is_followed(self):
+        self.assertEqual(routercheck._get(self.url), "the page the redirect points to")
+        self.assertEqual(self.landing.reached, ["/page"])
+
+    def test_a_redirect_outside_the_private_addresses_is_refused(self):
+        only_the_router = lambda asked: asked == self.url
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status), mock.patch.object(routercheck, "private_url", only_the_router):
+                self.router.status = status
+                self.assertEqual(routercheck._get(self.url), "")
+        self.assertEqual(self.landing.reached, [])
 
 
 class RouterJudgeTests(unittest.TestCase):
