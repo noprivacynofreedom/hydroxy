@@ -1,5 +1,6 @@
 """Colours, fonts and the two widget helpers shared by the window and its editor."""
 import math
+import sys
 import tkinter as tk
 
 BG = "#0D0D0D"
@@ -48,6 +49,21 @@ def button(parent, text, command, primary=False, bg=None):
         relief="flat", bd=0, padx=14, pady=6, cursor="hand2",
     )
     return btn
+
+
+def desktop_dpi(resource: str | None) -> float:
+    try:
+        dpi = float(resource)
+    except (TypeError, ValueError):
+        dpi = 0.0
+    return dpi if 0 < dpi < math.inf else 96.0
+
+
+def use_desktop_scale(root: tk.Tk) -> None:
+    if sys.platform == "win32":
+        return
+    dpi = desktop_dpi(root.option_get("dpi", "Xft"))
+    root.tk.call("tk", "scaling", dpi / 72)
 
 
 def _mix(top: str, under: str, cover: float) -> str:
