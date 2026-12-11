@@ -54,6 +54,7 @@ _SECRET_KV = re.compile(
     r"((?:password|passwd|secret|uuid|token|private-key|pre-shared-key|psk|auth-str|obfs-password)\"?\s*[:=]\s*)(\S.*)$",
     re.IGNORECASE,
 )
+_CREDENTIAL_KEY = re.compile(r"""["']?\b(?:private-key|password|uuid)\b["']?\s*:""")
 
 
 # a bare WireGuard key (32 bytes in base64) is hidden even without a label beside it
@@ -307,7 +308,7 @@ class CoreManager:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.message = f"Core not started. {exc}"
             return self.message
-        if any(f'"{key}"' in prepared for key in ("private-key", "password", "uuid")):
+        if _CREDENTIAL_KEY.search(prepared):
             self.secret_file = cfg_file
         cfg_file.write_text(prepared, encoding="utf-8")
         ok, detail = validate_config(core, self.work_dir, cfg_file, run=self.run)
