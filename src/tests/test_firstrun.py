@@ -96,6 +96,46 @@ class WireGuardFileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 firstrun.import_wireguard(src, home=Path(folder))
 
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_the_copy_is_private_from_the_moment_it_is_created(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            old = os.umask(0)
+            try:
+                target = firstrun.import_wireguard(src, home=Path(folder))
+            finally:
+                os.umask(old)
+            self.assertEqual((stat.S_IMODE(target.stat().st_mode), target.read_text()), (0o600, FULL))
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_chmod_that_fails_leaves_no_key_readable_by_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            old = os.umask(0)
+            try:
+                with mock.patch("os.fchmod", side_effect=OSError("chmod failed")), \
+                        mock.patch("os.chmod", side_effect=OSError("chmod failed")):
+                    with self.assertRaises(OSError):
+                        firstrun.import_wireguard(src, home=Path(folder))
+            finally:
+                os.umask(old)
+            target = Path(folder) / "hydroxy-pc.conf"
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            self.assertNotIn("AAAA", target.read_text())
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_a_copy_that_already_exists_and_is_readable_is_tightened(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "pc.conf"
+            src.write_text(FULL)
+            target = Path(folder) / "hydroxy-pc.conf"
+            target.write_text("old")
+            target.chmod(0o644)
+            self.assertEqual(firstrun.import_wireguard(src, home=Path(folder)), target)
+            self.assertEqual((stat.S_IMODE(target.stat().st_mode), target.read_text()), (0o600, FULL))
+
 
 class DetectAndSetupTests(unittest.TestCase):
     def test_each_hop_says_what_is_in_place(self):
