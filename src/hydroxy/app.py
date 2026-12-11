@@ -15,6 +15,7 @@ import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -80,6 +81,19 @@ def _tunnel_down(read=None, sleep=time.sleep, clock=time.monotonic, timeout: flo
             return False
         sleep(1.0)
     return True
+
+
+def _exit_on_signal(window) -> None:
+    window.exit_requested = True
+
+
+def _watch_exit_signals(window, install=signal.signal) -> None:
+    def asked(*_args):
+        _exit_on_signal(window)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is not None:
+            install(number, asked)
 
 
 class Tip:
@@ -612,6 +626,7 @@ class App(tk.Tk):
     quitting = False        # Quit accepted: nothing may be switched back on from here
     asking = False          # the Quit question is open
     closed = False
+    exit_requested = False
 
     def _offer_tunnel_start(self) -> None:
         """The last Quit switched the SSH proxy link off: switch it on again, which needs the administrator prompt."""
@@ -1032,6 +1047,10 @@ class App(tk.Tk):
     def _poll(self) -> None:
         if not self._read_tray():
             return
+        if self.exit_requested:
+            self.exit_app()
+            if self.closed:
+                return
         try:
             while True:
                 key, on_done, result, error = self.jobs.get_nowait()
@@ -1481,6 +1500,8 @@ def main() -> int:
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
     window.hard_exit_after = 6.0
+    if sys.platform != "win32":
+        _watch_exit_signals(window)
     window.enable_tray()
     window.restore_window()
     window.run_startup()
