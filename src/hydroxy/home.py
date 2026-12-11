@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
 from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, mapcard, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MONO_BOLD, MUTED, NYX_ACCENT, OK, SMALL, WAIT, WARN, Switch, button, card_title, label
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MONO_BOLD, MUTED, NYX_ACCENT, OK, SMALL, WAIT, WARN, Switch, button, card_title, label, mono_family
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
@@ -2385,7 +2385,7 @@ class HomeView:
                                f"Upload {api.human_bytes(history[i][1])}/s")
 
 
-FONT_MONO = ("Consolas", 10)
+FONT_MONO = (mono_family(), 10)
 FONT_ROW = ("Segoe UI", 10)
 
 COLUMNS = [("program", "Program", 150), ("host", "Destination", 260), ("path", "Route taken", 170),
