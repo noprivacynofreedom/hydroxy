@@ -57,6 +57,12 @@ class ValidationTests(unittest.TestCase):
         for rule in ("PROCESS-NAME,a.exe,REJECT", "MATCH,x", "IP-CIDR,not-an-ip", "DOMAIN-SUFFIX,a\nb"):
             self.assert_bad(setup_with(direct_rules=[rule]))
 
+    def test_a_server_that_is_not_an_entry_is_a_value_error(self):
+        for wrong in (1, "Far", None, ["Far"]):
+            data = setup_with()
+            data["servers"] = [wrong]
+            self.assert_bad(data)
+
 
 class CoreConfigTests(unittest.TestCase):
     def test_chain_links_each_hop_to_the_one_before(self):

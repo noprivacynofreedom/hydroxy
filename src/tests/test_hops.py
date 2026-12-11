@@ -67,6 +67,13 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(item)):
                 hops.put_hop(hops.empty(), item, seal=seal)
 
+    def test_a_hop_that_is_not_an_entry_is_a_value_error(self):
+        for wrong in (1, "Relay", None, ["Relay"]):
+            data = hops.empty()
+            data["hops"] = [wrong]
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                hops.validate(data)
+
     def test_errors_never_contain_the_secret(self):
         with self.assertRaises(ValueError) as caught:
             hops.put_hop(hops.empty(), wg(private_key=SS_SECRET), seal=seal)
