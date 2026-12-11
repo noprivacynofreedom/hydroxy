@@ -50,19 +50,20 @@ def private_words(root: Path = ROOT) -> set[str]:
             for item in value:
                 collect(item)
 
-    config = root / "config.json"
-    if config.is_file():
-        collect(json.loads(config.read_text(encoding="utf-8")))
-    for hop_file, key in ((root / "data" / "profiles.json", "hops"), (root / "data" / "routing.json", "servers")):
-        if hop_file.is_file():
-            for entry in json.loads(hop_file.read_text(encoding="utf-8")).get(key, []):
-                words.add(str(entry.get("server", "")))
-    for saved in sorted((root / "data").glob("*.json")):   # every address saved by this PC (relays, home, exits)
-        text = saved.read_text(encoding="utf-8", errors="ignore")
-        words.update(ip for ip in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text) if public(ip))
-    extra = root / "data" / "release-private-words.txt"   # git-ignored
-    if extra.is_file():
-        words.update(line.strip() for line in extra.read_text(encoding="utf-8").splitlines())
+    for place in (root, root / "src"):
+        config = place / "config.json"
+        if config.is_file():
+            collect(json.loads(config.read_text(encoding="utf-8")))
+        for hop_file, key in ((place / "data" / "profiles.json", "hops"), (place / "data" / "routing.json", "servers")):
+            if hop_file.is_file():
+                for entry in json.loads(hop_file.read_text(encoding="utf-8")).get(key, []):
+                    words.add(str(entry.get("server", "")))
+        for saved in sorted((place / "data").glob("*.json")):   # every address saved by this PC (relays, home, exits)
+            text = saved.read_text(encoding="utf-8", errors="ignore")
+            words.update(ip for ip in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text) if public(ip))
+        extra = place / "data" / "release-private-words.txt"   # git-ignored
+        if extra.is_file():
+            words.update(line.strip() for line in extra.read_text(encoding="utf-8").splitlines())
     shared = ("c:" + chr(92) + "program files", "/usr/")   # standard install places are the same on every PC
     return {w for w in words if len(w) >= 3 and w not in GENERIC and not w.lower().startswith(shared)}
 
