@@ -45,6 +45,14 @@ class WireGuardFileTests(unittest.TestCase):
         self.assertTrue(firstrun.check_wireguard(FULL.replace("DNS = 1.1.1.1\n", "")))
         self.assertTrue(firstrun.check_wireguard(FULL + "\n[Peer]\nPublicKey = C\nAllowedIPs = 10.0.0.0/8\n"))
 
+    def test_lines_that_run_commands_as_administrator_are_refused(self):
+        for key in ("PreUp", "PostUp", "PreDown", "PostDown", "postup"):
+            with self.subTest(key=key):
+                problems = firstrun.check_wireguard(FULL.replace("DNS = 1.1.1.1\n", f"DNS = 1.1.1.1\n{key} = ip rule add\n"))
+                self.assertEqual(len(problems), 1)
+                self.assertIn("administrator", problems[0])
+        self.assertEqual(firstrun.check_wireguard(FULL), [])
+
     def test_a_problem_never_shows_the_key(self):
         bad = FULL.replace("0.0.0.0/0", "10.10.0.1/32")
         self.assertNotIn("AAAA", " ".join(firstrun.check_wireguard(bad)))

@@ -20,3 +20,13 @@ cp "$here/Hydroxy.pyzw" "$dest/"
 python3 "$dest/Hydroxy.pyzw" --install
 echo "Hydroxy is in $dest"
 echo "It also needs the mihomo core, and for NIC: wireguard-tools, nftables and resolvconf. See README.txt."
+
+script="$here/hydroxy-wg.sh"
+if [ -f "$script" ] && command -v sudo >/dev/null 2>&1 && command -v pkexec >/dev/null 2>&1; then
+    echo "The tunnel script can be installed owned by root, so that only root can change it. sudo may ask for your password."
+    if sudo install -d -m 755 /usr/libexec/hydroxy && sudo install -o root -g root -m 755 "$script" /usr/libexec/hydroxy/; then
+        echo "The tunnel script is in /usr/libexec/hydroxy, owned by root."
+    else
+        echo "The tunnel script stays in your user folder, where your own user can change it."
+    fi
+fi
