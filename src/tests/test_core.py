@@ -178,6 +178,19 @@ class RedactionTests(unittest.TestCase):
     def test_normal_lines_untouched(self):
         self.assertEqual(redact("listening on 127.0.0.1:7897"), "listening on 127.0.0.1:7897")
 
+    def test_auth_str_values_hidden(self):
+        for line in ("auth_str = abc-123", "auth_str: abc-123", 'auth-str = "abc-123"', "AUTH_STR=abc-123"):
+            self.assertNotIn("abc-123", redact(line), line)
+        self.assertEqual(redact("auth_str = abc-123"), "auth_str = [redacted]")
+
+    def test_proxy_links_hidden(self):
+        for scheme in ("vmess", "vless", "trojan", "ss"):
+            link = f"{scheme}://secret@host:443?token=abc"
+            self.assertEqual(redact(f"added {link} and more"), "added [redacted] and more")
+            self.assertEqual(redact(link), "[redacted]")
+        self.assertEqual(redact("node ss://YWVzLTEyOC1nY206cGFzc3dvcmQ"), "node [redacted]")
+        self.assertEqual(redact("not a link: class://keep and address://keep"), "not a link: class://keep and address://keep")
+
 
 class PortTests(unittest.TestCase):
     def test_port_in_use_is_detected(self):

@@ -52,9 +52,10 @@ OVERRIDES = (
     "tun:\n"
     "  enable: false\n"
 )
+_PROXY_LINK = re.compile(r"\b(?:vmess|vless|trojan|ss)://\S*", re.IGNORECASE)
 _URL_QUERY = re.compile(r"(https?://[^\s?'\"]+)\?[^\s'\"]*", re.IGNORECASE)
 _SECRET_KV = re.compile(
-    r"((?:password|passwd|secret|uuid|token|private-key|pre-shared-key|psk|auth-str|obfs-password)\"?\s*[:=]\s*)(\S.*)$",
+    r"((?:password|passwd|secret|uuid|token|private-key|pre-shared-key|psk|auth[-_]str|obfs-password)\"?\s*[:=]\s*)(\S.*)$",
     re.IGNORECASE,
 )
 _CREDENTIAL_KEY = re.compile(r"""["']?\b(?:private-key|password|uuid)\b["']?\s*:""")
@@ -98,6 +99,7 @@ def is_admin() -> bool:
 
 def redact(line: str) -> str:
     """Hide secrets in one log or config line before it is shown or saved."""
+    line = _PROXY_LINK.sub("[redacted]", line)
     line = _URL_QUERY.sub(r"\1?[redacted]", line)
     line = _SECRET_KV.sub(lambda m: m.group(1) + "[redacted]", line)
     return _BARE_KEY.sub("[redacted]", line)
