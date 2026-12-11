@@ -511,10 +511,11 @@ def run_in_console(steps: dict) -> None:
     if sys.platform == "win32":
         subprocess.Popen(argv, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=os.environ.get("USERPROFILE"))
         return
-    for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e")):
+    for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e"),
+                           ("qterminal", "-e"), ("alacritty", "-e"), ("kitty", "")):
         found = shutil.which(terminal)
         if found:
-            subprocess.Popen([found, flag, *argv], start_new_session=True)
+            subprocess.Popen([found, *([flag] if flag else []), *argv], start_new_session=True)
             return
     raise OSError("No terminal program was found.")
 

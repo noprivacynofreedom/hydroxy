@@ -2,6 +2,7 @@
 import dataclasses
 import gc
 import shutil
+import sys
 import tempfile
 import time
 import tkinter as tk
@@ -9,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from hydroxy import app, startup
+from hydroxy import app, startup, ui
 from hydroxy.config import Config
 from tests.test_checks import healthy_facts
 
@@ -79,10 +80,16 @@ class WindowBase(unittest.TestCase):
                                return_value={"tun": False, "pi": False, "tunnel": False, "verge": False})
         self.find = quit_find.start()
         self.addCleanup(quit_find.stop)
+        scale = mock.patch("hydroxy.app.use_desktop_scale")
+        scale.start()
+        self.addCleanup(scale.stop)
         self.tmp = tempfile.mkdtemp()
+        self.cfg = dataclasses.replace(Config(gateway_host="192.168.1.10"), data_dir=self.tmp)
+        self.build_window()
+
+    def build_window(self):
         try:
-            cfg = dataclasses.replace(Config(gateway_host="192.168.1.10"), data_dir=self.tmp)
-            self.win = app.App(cfg, facts=healthy_facts(cfg))
+            self.win = app.App(self.cfg, facts=healthy_facts(self.cfg))
         except tk.TclError:
             self.skipTest("no display")
         self.win.withdraw()
@@ -110,6 +117,26 @@ class WindowBase(unittest.TestCase):
             yield from self.buttons(child)
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows keeps Tk's own scale")
+class DesktopScaleTests(WindowBase):
+    def window_scaled_by(self, dpi):
+        self.pump(lambda: not self.win.busy)
+        self.win.destroy()
+        self.win = None
+        gc.collect()
+        with mock.patch("hydroxy.app.use_desktop_scale", ui.use_desktop_scale), \
+                mock.patch.object(tk.Tk, "option_get", return_value=dpi):
+            self.build_window()
+
+    def test_without_a_desktop_dpi_the_window_is_scaled_for_96(self):
+        self.window_scaled_by("")
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 96 / 72, delta=0.02)
+
+    def test_the_desktop_dpi_sets_the_scale_of_the_window(self):
+        self.window_scaled_by("192")
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 192 / 72, delta=0.04)
+
+
 class WindowTests(WindowBase):
     def test_control_tab_loads_router_details(self):
         self.win.show_tab("control")
@@ -130,6 +157,32 @@ class WindowTests(WindowBase):
         self.win._supervise_tick()
         self.assertTrue(button.winfo_exists())
         self.assertIn("new log line", self.win.core_log.get("1.0", "end"))
+
+
+@unittest.skipIf(sys.platform == "win32", "Windows runs the firewall commands")
+class PortsOnLinuxTests(WindowBase):
+    def setUp(self):
+        super().setUp()
+        for name in ("askokcancel", "askyesno", "showwarning", "showerror"):
+            patch = mock.patch(f"hydroxy.app.messagebox.{name}", side_effect=AssertionError(f"{name} is a dialog"))
+            patch.start()
+            self.addCleanup(patch.stop)
+        info = mock.patch("hydroxy.app.messagebox.showinfo")
+        self.info = info.start()
+        self.addCleanup(info.stop)
+
+    def test_port_blocks_say_they_are_for_windows_only(self):
+        self.assertFalse(self.win._run_firewall("Block from the internet", ["x"]))
+        self.info.assert_called_once_with("Block from the internet", mock.ANY)
+        self.assertIn("Windows only", self.info.call_args.args[1])
+        self.assertFalse((Path(self.tmp) / "port_limits.ps1").exists())
+
+    def test_the_undo_button_changes_nothing(self):
+        self.win.footer.configure(text="before")
+        self.win._unlimit_ports()
+        self.info.assert_called_once()
+        self.assertEqual(self.win.footer.cget("text"), "before")
+        self.assertFalse(self.win._port_limits_file().exists())
 
 
 if __name__ == "__main__":

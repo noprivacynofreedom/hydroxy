@@ -1,9 +1,13 @@
 """Tests for the built-in core: config rewrite and test, port conflict, PID-only stop, admin refusal, redaction."""
+import os
+import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 from pathlib import Path
@@ -14,6 +18,7 @@ from hydroxy.core import (
     CoreManager, extract_prepend_rules, port_free, prepare_config, redact, validate_config,
 )
 
+ROOT = Path(__file__).resolve().parent.parent
 PROFILE = """proxy-groups:
   - name: PROXY
     type: select
@@ -303,6 +308,91 @@ class ForceStopTests(unittest.TestCase):
             self.assertIsNone(mgr.proc)
             self.assertEqual(proc.killed, not fail)
         self.assertEqual(ran, [["taskkill.exe", "/PID", "4242", "/T", "/F"]])
+
+
+def still_running(pid: int) -> bool:
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return False
+    return state != "Z"
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux ends a child when the thread that started it ends")
+class CoreDiesWithHydroxyTests(unittest.TestCase):
+    def end_leftovers(self, *pids):
+        for pid in pids:
+            if still_running(pid):
+                os.kill(pid, signal.SIGKILL)
+
+    def test_the_core_ends_when_hydroxy_is_killed_without_cleanup(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        fake = folder / "core"
+        fake.write_text('#!/bin/sh\n[ "$1" = -t ] && exit 0\ntrap \'echo TERM > "$0.ended"; exit 0\' TERM\n'
+                        'while :; do sleep 1; done\n')
+        fake.chmod(0o755)
+        (folder / "profile.yaml").write_text("rules:\n  - MATCH,DIRECT\n", encoding="utf-8")
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        parent_code = textwrap.dedent("""
+            import subprocess, sys, threading, time
+            from pathlib import Path
+            sys.path.insert(0, sys.argv[1])
+            from hydroxy import core
+            from hydroxy.config import Config
+            folder = Path(sys.argv[2])
+
+            class Facts:
+                def tcp_open(self, host, port):
+                    return False
+
+                def listeners(self):
+                    return []
+
+            def spin():
+                total = 0
+                while True:
+                    total = sum(i * i for i in range(2000)) + total
+
+            def chatter():
+                while True:
+                    sys.stderr.write("." * 200 + "\\n")
+
+            for work in (spin, spin, spin, spin, chatter):
+                threading.Thread(target=work, daemon=True).start()
+            time.sleep(0.2)
+            cfg = Config(gateway_host="192.168.1.10", data_dir=str(folder / "data"), core_path=str(folder / "core"),
+                         profile_path=str(folder / "profile.yaml"), clash_mixed_port=int(sys.argv[3]))
+            manager = core.CoreManager(cfg, Facts())
+            message = manager.start()
+            plain = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(manager.pid, plain.pid, manager.running, message, flush=True)
+            time.sleep(60)
+        """)
+        parent = subprocess.Popen([sys.executable, "-c", parent_code, str(ROOT), str(folder), str(port)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(parent.kill)
+        self.assertTrue(select.select([parent.stdout], [], [], 60)[0], "the parent never started a core")
+        line = parent.stdout.readline().strip()
+        if not line:
+            self.fail(parent.stderr.read())
+        core_pid, plain_pid, running = line.split()[:3]
+        self.assertEqual(running, "True", line)
+        self.addCleanup(self.end_leftovers, int(core_pid), int(plain_pid))
+        parent.kill()
+        parent.wait(timeout=10)
+        end = time.time() + 5
+        while time.time() < end and still_running(int(core_pid)):
+            time.sleep(0.05)
+        parent.communicate(timeout=10)
+        self.assertFalse(still_running(int(core_pid)), "the core outlived Hydroxy")
+        self.assertTrue(still_running(int(plain_pid)), "the check itself is broken: an untied child died too")
+        report = folder / "core.ended"
+        self.assertEqual(report.read_text().strip() if report.exists() else "nothing", "TERM")
+        self.end_leftovers(int(core_pid), int(plain_pid))
 
 
 if __name__ == "__main__":

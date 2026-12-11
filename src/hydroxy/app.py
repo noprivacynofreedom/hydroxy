@@ -15,6 +15,7 @@ import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -32,7 +33,7 @@ from .install import chosen_icon, choose_icon, icon_file, install
 from .router import router_overview
 from .system import system_facts, OS
 from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, FONT, HOVER, MUTED, NYX_LINE, OK, SMALL, TITLE, WAIT, WARN
-from .ui import button as _button, label as _label
+from .ui import button as _button, label as _label, use_desktop_scale
 
 try:
     from .build_info import BUILD  # written by build.py into the packed app
@@ -72,6 +73,29 @@ def _open_folder(folder) -> None:
             subprocess.Popen([opener, str(folder)])
 
 
+def _tunnel_down(read=None, sleep=time.sleep, clock=time.monotonic, timeout: float = wgpc.WAIT_S) -> bool:
+    read = read or wgpc.read
+    end = clock() + timeout
+    while read()["state"] != "off":
+        if clock() >= end:
+            return False
+        sleep(1.0)
+    return True
+
+
+def _exit_on_signal(window) -> None:
+    window.exit_requested = True
+
+
+def _watch_exit_signals(window, install=signal.signal) -> None:
+    def asked(*_args):
+        _exit_on_signal(window)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is not None:
+            install(number, asked)
+
+
 class Tip:
     """Small hover tooltip."""
 
@@ -106,6 +130,7 @@ class Tip:
 class App(tk.Tk):
     def __init__(self, cfg: Config, facts=None):
         super().__init__()
+        use_desktop_scale(self)
         self.cfg = cfg
         self.facts = facts or system_facts()
         self.fns = services.NetFns.for_config(cfg)
@@ -601,6 +626,7 @@ class App(tk.Tk):
     quitting = False        # Quit accepted: nothing may be switched back on from here
     asking = False          # the Quit question is open
     closed = False
+    exit_requested = False
 
     def _offer_tunnel_start(self) -> None:
         """The last Quit switched the SSH proxy link off: switch it on again, which needs the administrator prompt."""
@@ -657,6 +683,9 @@ class App(tk.Tk):
         if not shutdown.needs_admin(found):
             self.exit_app()
             return
+        if sys.platform != "win32":
+            self._quit_linux(found)
+            return
         self.show_window()
         lines = "\n".join(f"- {line}" for line in shutdown.words(found) + [f"Hydroxy's core and the {OS} proxy"])
         verge = "\n\nClash Verge is open and uses the same SSH proxy link. It will lose it." if found["verge"] else ""
@@ -683,6 +712,36 @@ class App(tk.Tk):
             except Exception:
                 return found        # unknown: say it may still be running
         self._run("quit", wait, self._on_quit)
+
+    def _quit_linux(self, found: dict) -> None:
+        if not found["pi"]:
+            self.exit_app()
+            return
+        self.show_window()
+        if not messagebox.askokcancel("Quit Hydroxy", f"Quitting stops:\n- The WireGuard tunnel\n- Hydroxy's core and the "
+                                      f"{OS} proxy\n\n{OS} asks for your administrator password once. The tunnel script "
+                                      "runs through pkexec. After that your internet goes out directly, not protected."):
+            return
+        done, text = wgpc.launch("down", wgpc.script_path(), popen=subprocess.Popen)
+        if not done:
+            messagebox.showwarning("Not quit", f"{text} Hydroxy stays open.")
+            return
+        self.quitting = True
+        self.footer.configure(text="Quitting: taking the WireGuard tunnel down. Type your password when asked.")
+
+        def wait():
+            try:
+                return _tunnel_down()
+            except Exception:
+                return False
+        self._run("quit", wait, self._on_tunnel_down)
+
+    def _on_tunnel_down(self, gone: bool) -> None:
+        if not gone:
+            self.quitting = False
+            self.footer.configure(text="The WireGuard tunnel did not stop. Hydroxy stays open.")
+            return
+        self.exit_app()
 
     def _on_quit(self, left: dict) -> None:
         self.quitting = False
@@ -988,6 +1047,10 @@ class App(tk.Tk):
     def _poll(self) -> None:
         if not self._read_tray():
             return
+        if self.exit_requested:
+            self.exit_app()
+            if self.closed:
+                return
         try:
             while True:
                 key, on_done, result, error = self.jobs.get_nowait()
@@ -1387,7 +1450,9 @@ class App(tk.Tk):
             return []
 
     def _run_firewall(self, title: str, lines: list[str]) -> bool:
-        """Show the exact commands, and run them with one administrator prompt only after a yes."""
+        if sys.platform != "win32":
+            messagebox.showinfo(title, "Port blocks use Windows Firewall and are available on Windows only.")
+            return False
         shown = "\n".join(lines[:12]) + (f"\n... and {len(lines) - 12} more like these" if len(lines) > 12 else "")
         if not messagebox.askokcancel(title, f"Hydroxy will run these Windows Firewall commands:\n\n{shown}\n\n"
                                              "Windows asks for administrator rights once. You can undo them all later "
@@ -1435,6 +1500,8 @@ def main() -> int:
         cfg = dataclasses.replace(cfg, mullvad_enabled=True)  # installed, so show its controls
     window = App(cfg)
     window.hard_exit_after = 6.0
+    if sys.platform != "win32":
+        _watch_exit_signals(window)
     window.enable_tray()
     window.restore_window()
     window.run_startup()
