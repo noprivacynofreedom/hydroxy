@@ -2,9 +2,11 @@ import base64
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy import exitpick
 
@@ -37,6 +39,36 @@ class PickTests(unittest.TestCase):
         for bad in ("USER@203.0.113.9", "-oProxyCommand=x@h", "ubuntu@h; reboot", "ubuntu"):
             with self.assertRaises(ValueError):
                 exitpick.check_target(bad)
+
+
+@unittest.skipIf(sys.platform == "win32", "opens a Linux terminal")
+class ConsoleTests(unittest.TestCase):
+    KNOWN = ("x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "lxterminal", "xterm")
+    NEW = ("qterminal", "alacritty", "kitty")
+
+    def opened(self, installed):
+        started = []
+        which = mock.patch("shutil.which", side_effect=lambda name: f"/opt/{name}" if name in installed else None)
+        popen = mock.patch("subprocess.Popen", side_effect=lambda args, **options: started.append(args))
+        with which, popen:
+            exitpick.run_in_console("ubuntu@203.0.113.9", SERVER)
+        return started[0]
+
+    def command(self):
+        return [sys.executable, "-I", "-c", mock.ANY, "/opt/ssh", "-t", "ubuntu@203.0.113.9", exitpick.remote_command(SERVER)]
+
+    def test_qterminal_and_alacritty_get_the_command_after_e(self):
+        for terminal in ("qterminal", "alacritty"):
+            with self.subTest(terminal=terminal):
+                self.assertEqual(self.opened({"ssh", terminal}), [f"/opt/{terminal}", "-e", *self.command()])
+
+    def test_kitty_gets_the_command_without_a_flag(self):
+        self.assertEqual(self.opened({"ssh", "kitty"}), ["/opt/kitty", *self.command()])
+
+    def test_the_new_terminals_are_tried_only_after_the_known_ones(self):
+        for terminal in self.KNOWN:
+            with self.subTest(terminal=terminal):
+                self.assertEqual(self.opened({"ssh", *self.NEW, terminal})[0], f"/opt/{terminal}")
 
 
 @unittest.skipUnless(BASH, "no bash")
