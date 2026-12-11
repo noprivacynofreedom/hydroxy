@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import tunservice, wgpc
 from .config import Config
-from .system import CREATE_NO_WINDOW, SSH, WindowsFacts
+from .system import CREATE_NO_WINDOW, SSH, system_facts
 
 MARKER = "tunnel_stopped"           # in the data folder: Quit stopped the tunnel, so the next start brings it back
 SETTLE_S = 7.0                      # the tunnel script reconnects after 5 s: gone must stay gone
@@ -33,7 +33,7 @@ def find(cfg: Config, tun_read=None, pi_read=None, stopped: bool = False, run=su
     if tun and stopped and tun_state == "unknown" and _service_stopped(run):
         tun = False
     pi = (pi_read or wgpc.read)()["state"] in ("on", "no-pi", "stopped", "starting", "stopping")
-    facts = facts or WindowsFacts()
+    facts = facts or system_facts()
     try:
         listening = any(l.proto == "TCP" and l.port == cfg.socks_port and l.process.lower() == SSH
                         for l in facts.listeners())

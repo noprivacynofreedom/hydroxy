@@ -68,6 +68,22 @@ class FindTests(unittest.TestCase):
         self.assertTrue(self.look("unknown")["tun"])
         self.assertFalse(self.look("unknown", stopped=True)["tun"])
 
+    def test_without_injected_facts_the_system_is_asked(self):
+        with mock.patch("hydroxy.shutdown.system_facts", return_value=Facts([ssh_on(1080)], {"clash-verge.exe"})) as facts:
+            result = shutdown.find(Config(gateway_host="192.168.1.10"), tun_read=lambda: {"state": "off"},
+                                   pi_read=lambda: {"state": "off"})
+        facts.assert_called_once_with()
+        self.assertEqual(result, found(tunnel=True, verge=True))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows asks Windows")
+    def test_on_linux_no_windows_facts_are_made(self):
+        with mock.patch("hydroxy.system.WindowsFacts", side_effect=AssertionError("Windows facts on Linux")) as windows, \
+                mock.patch("hydroxy.system.LinuxFacts", return_value=Facts([ssh_on(1080)], {"clash-verge.exe"})):
+            result = shutdown.find(Config(gateway_host="192.168.1.10"), tun_read=lambda: {"state": "off"},
+                                   pi_read=lambda: {"state": "off"})
+        windows.assert_not_called()
+        self.assertEqual(result, found(tunnel=True, verge=True))
+
 
 class CommandTests(unittest.TestCase):
     def test_one_command_in_a_safe_order_with_full_paths(self):
