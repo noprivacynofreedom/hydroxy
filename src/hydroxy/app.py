@@ -1431,7 +1431,9 @@ class App(tk.Tk):
             return []
 
     def _run_firewall(self, title: str, lines: list[str]) -> bool:
-        """Show the exact commands, and run them with one administrator prompt only after a yes."""
+        if sys.platform != "win32":
+            messagebox.showinfo(title, "Port blocks use Windows Firewall and are available on Windows only.")
+            return False
         shown = "\n".join(lines[:12]) + (f"\n... and {len(lines) - 12} more like these" if len(lines) > 12 else "")
         if not messagebox.askokcancel(title, f"Hydroxy will run these Windows Firewall commands:\n\n{shown}\n\n"
                                              "Windows asks for administrator rights once. You can undo them all later "

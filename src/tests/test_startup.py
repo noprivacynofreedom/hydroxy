@@ -159,5 +159,31 @@ class WindowTests(WindowBase):
         self.assertIn("new log line", self.win.core_log.get("1.0", "end"))
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows runs the firewall commands")
+class PortsOnLinuxTests(WindowBase):
+    def setUp(self):
+        super().setUp()
+        for name in ("askokcancel", "askyesno", "showwarning", "showerror"):
+            patch = mock.patch(f"hydroxy.app.messagebox.{name}", side_effect=AssertionError(f"{name} is a dialog"))
+            patch.start()
+            self.addCleanup(patch.stop)
+        info = mock.patch("hydroxy.app.messagebox.showinfo")
+        self.info = info.start()
+        self.addCleanup(info.stop)
+
+    def test_port_blocks_say_they_are_for_windows_only(self):
+        self.assertFalse(self.win._run_firewall("Block from the internet", ["x"]))
+        self.info.assert_called_once_with("Block from the internet", mock.ANY)
+        self.assertIn("Windows only", self.info.call_args.args[1])
+        self.assertFalse((Path(self.tmp) / "port_limits.ps1").exists())
+
+    def test_the_undo_button_changes_nothing(self):
+        self.win.footer.configure(text="before")
+        self.win._unlimit_ports()
+        self.info.assert_called_once()
+        self.assertEqual(self.win.footer.cget("text"), "before")
+        self.assertFalse(self.win._port_limits_file().exists())
+
+
 if __name__ == "__main__":
     unittest.main()
