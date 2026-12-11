@@ -120,6 +120,8 @@ fn start_core(config: &serde_json::Value) -> Result<Child, String> {
 
 /// Looks at the installed files and returns the validated settings. Refuses anything that does not match.
 pub fn load() -> Result<settings::Settings, String> {
+    let me = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string();
+    if sha256_file(&me)? != manifest_hash("hydroxy-tun.exe")? { return Err("this program does not match the installed copy".into()); }
     if sha256_file(CORE)? != manifest_hash("mihomo.exe")? { return Err("the core does not match the installed copy".into()); }
     settings::parse(&read_small(SETTINGS, settings::MAX_BYTES)?)
 }
@@ -260,7 +262,7 @@ pub fn run(stop: &AtomicBool) -> Result<(), String> {
         if snap.state != "error" && snap.state != "route-down" { snap.state = if ruled { "core-down" } else { "starting" }; }
         snap.write();                       // before the pause, so the old state is never repeated
         if started.elapsed() > Duration::from_secs(60) { attempt = 0; }
-        pause(&stop, PAUSES[attempt.min(PAUSES.len() - 1)], &snap);
+        pause(stop, PAUSES[attempt.min(PAUSES.len() - 1)], &snap);
         attempt += 1;
     }
 

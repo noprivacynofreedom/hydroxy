@@ -152,7 +152,11 @@ fn check_server(obj: &Map<String, Value>) -> Result<(), String> {
 /// Direct programs in a folder that ordinary programs can write to: anything that replaces them also bypasses
 /// the blocking. Shown as a warning when settings are applied.
 pub fn risky_programs(settings: &Settings) -> Vec<String> {
-    let safe = |p: &str| { let p = p.to_ascii_lowercase(); p.starts_with("c:\\program files\\") || p.starts_with("c:\\windows\\") };
+    let safe = |p: &str| {
+        let p = p.to_ascii_lowercase();
+        let users_can_write = ["c:\\windows\\temp\\", "c:\\windows\\tasks\\"].iter().any(|folder| p.starts_with(folder));
+        !users_can_write && (p.starts_with("c:\\program files\\") || p.starts_with("c:\\windows\\"))
+    };
     settings.direct_programs.iter().filter(|p| !safe(p)).cloned().collect()
 }
 
@@ -443,5 +447,14 @@ mod tests {
     fn home_ranges_nest_correctly() {
         for ok in ["192.168.1.0/24", "10.1.2.3/32", "fe80::/10", "224.0.0.0/4"] { assert!(home_range(ok).is_ok(), "{ok}"); }
         for bad in ["192.168.0.0/15", "11.0.0.0/8", "172.15.0.0/16", "::1/128"] { assert!(home_range(bad).is_err(), "{bad}"); }
+    }
+
+    #[test]
+    fn programs_in_a_system_folder_users_can_write_to_are_risky() {
+        let mut value = sample();
+        value["direct_programs"] = json!([r"C:\Program Files\Hydroxy\mihomo.exe", r"C:\Windows\System32\cmd.exe",
+            r"C:\Windows\Temp\setup.exe", r"c:\windows\TASKS\job.exe", r"C:\Apps\game.exe"]);
+        assert_eq!(risky_programs(&load(&value).unwrap()),
+            [r"C:\Windows\Temp\setup.exe", r"c:\windows\TASKS\job.exe", r"C:\Apps\game.exe"]);
     }
 }

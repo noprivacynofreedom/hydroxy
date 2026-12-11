@@ -203,12 +203,13 @@ pub fn allow_pc() -> Result<(), String> {
     need_admin()?;
     if let Err(error) = control_stop() {
         println!("the service did not stop cleanly ({error}); ending its process");
-        if let Some(pid) = service_pid() {
-            let pid_text = pid.to_string();
-            let done = std::process::Command::new("taskkill").args(["/F", "/PID", pid_text.as_str()]).status()
-                .map_err(|e| format!("taskkill: {e}"))?;
-            if !done.success() { return Err(format!("could not end the service process {pid}; blocking is still on")); }
-        }
+        let Some(pid) = service_pid() else {
+            return Err("the service did not stop and its process was not found, so it may still be running; blocking may still be on".into());
+        };
+        let pid_text = pid.to_string();
+        let done = std::process::Command::new("taskkill").args(["/F", "/PID", pid_text.as_str()]).status()
+            .map_err(|e| format!("taskkill: {e}"))?;
+        if !done.success() { return Err(format!("could not end the service process {pid}; blocking is still on")); }
     }
     let engine = wfp::Engine::open(false)?;
     println!("removed {} filters", wfp::clear(&engine)?);
