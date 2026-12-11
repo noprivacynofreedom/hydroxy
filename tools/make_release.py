@@ -100,9 +100,13 @@ def files(app: bytes) -> dict[str, dict[str, bytes]]:
         windows["tun/dist/hydroxy-tun.release.exe"] = service.read_bytes()   # the name tun/manage.ps1 looks for
         windows["tun/manage.ps1"] = (ROOT / "tun" / "manage.ps1").read_bytes()
         windows["tun/settings.proposal.json"] = (json.dumps(TUN_START, indent=2) + "\n").encode()
+    linux = {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")}
+    script = ROOT / "tools" / "pc" / "hydroxy-wg.sh"
+    if script.is_file():
+        linux["hydroxy-wg.sh"] = script.read_bytes()
     return {
         "windows": windows,
-        "linux": {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")},
+        "linux": linux,
     }
 
 
