@@ -210,17 +210,43 @@ class App(tk.Tk):
                 self._proxy_off()
             self.refresh_local()
         else:
+            if self._core_start_pending():
+                return
             if not messagebox.askokcancel("Start the core",
                     "Start Hydroxy's core as your normal user, listening only on 127.0.0.1:"
                     f"{self.cfg.clash_mixed_port}. No admin rights, no service, no TUN. "
                     "The profile is copied into Hydroxy's folder and tested first."):
                 return
-            self.live.forget()
-            message = self.core.start()
-            self.footer.configure(text=message)
-            if not self.core.running:
-                messagebox.showwarning("Core not started", message)
-            self.refresh_local()
+            self._start_core(self._core_started)
+        self.render()
+
+    def _core_start_pending(self) -> bool:
+        if "core" in self.busy:
+            self.footer.configure(text="The core's settings are still being tested. Try again in a moment.")
+            return True
+        return False
+
+    def _start_core(self, started) -> None:
+        self.core.request_start()
+        self.live.forget()
+        self.footer.configure(text="Testing the core's settings...")
+        self.render()
+        self._run("core", self.core.prepare, lambda prepared: self._core_prepared(prepared, started))
+
+    def _core_prepared(self, prepared, started) -> None:
+        if self.quitting or not self.core.want_running:
+            self.core.scrub()
+            return
+        message = self.core.launch(prepared)
+        if not self.core.running:
+            self.core.want_running = False
+        started(message)
+
+    def _core_started(self, message: str, warn: bool = True) -> None:
+        self.footer.configure(text=message)
+        if warn and not self.core.running:
+            messagebox.showwarning("Core not started", message)
+        self.refresh_local()
         self.render()
 
     def _programs_tick(self) -> None:
@@ -383,21 +409,28 @@ class App(tk.Tk):
             return
         if {"proxy_on", "vpn_connect"} & set(steps) and self.pi_blocks(modes.MODES[mode]):
             return
+        if "core_start" in steps and self._core_start_pending():
+            return
         text = (modes.ABOUT[mode] + "\n\nHydroxy will:\n"
                 + "\n".join(f"{n}. {modes.STEP_WORDS[s]}" for n, s in enumerate(steps, 1)))
         if "vpn_disconnect" in steps:
             text += "\n\nIf the VPN's kill switch (lockdown mode) is on, disconnecting blocks all internet."
         if not messagebox.askokcancel(f"Switch to {modes.MODES[mode]}", text):
             return
-        if "core_start" in steps:           # on this thread: it updates the window's own state
-            self.live.forget()
-            message = self.core.start()
-            if not self.core.running:
-                messagebox.showwarning("Core not started", message + "\n\nNothing else was changed.")
-                return
-            steps = [s for s in steps if s != "core_start"]
+        if "core_start" in steps:
+            self._start_core(lambda message: self._mode_core_started(mode, steps, message))
+            return
         self.footer.configure(text=f"Switching to {modes.MODES[mode]}...")
         self._run("connection", lambda: modes.run(steps, self._mode_step),
+                  lambda result: self._mode_done(mode, result))
+
+    def _mode_core_started(self, mode: str, steps: list, message: str) -> None:
+        if not self.core.running:
+            self.footer.configure(text=message)
+            messagebox.showwarning("Core not started", message + "\n\nNothing else was changed.")
+            return
+        self.footer.configure(text=f"Switching to {modes.MODES[mode]}...")
+        self._run("connection", lambda: modes.run([s for s in steps if s != "core_start"], self._mode_step),
                   lambda result: self._mode_done(mode, result))
 
     def _mode_step(self, step: str) -> tuple[bool, str]:
@@ -449,9 +482,9 @@ class App(tk.Tk):
         text = result.message
         self._offer_tunnel_start()
         if not self.core.running:
-            self.live.forget()
-            text = f"{text} {self.core.start()}".strip()
-        self.footer.configure(text=text)
+            self._start_core(lambda message: self._core_started(f"{text} {message}".strip(), warn=False))
+        else:
+            self.footer.configure(text=text)
         self.refresh_local()
         self.render()
         self.after(RESTORE_MS, self._restore_tick)
@@ -816,12 +849,20 @@ class App(tk.Tk):
 
     def _supervise_tick(self) -> None:
         self.remember()
-        msg = self.core.supervise()
+        msg = self.core.supervise(restart=self._restart_core)
         if msg:
             self.footer.configure(text=msg)
         if self.tab == "core":
             self.render()
         self.after(SUPERVISE_MS, self._supervise_tick)
+
+    def _restart_core(self) -> None:
+        self._start_core(self._core_restarted)
+
+    def _core_restarted(self, message: str) -> None:
+        self.footer.configure(text=message)
+        if self.tab == "core":
+            self.render()
 
     def _view_core(self) -> None:
         card = self._card()
@@ -1377,19 +1418,15 @@ class App(tk.Tk):
 
     def restart_core(self) -> None:
         """Apply the saved setup: stop Hydroxy's core (if running) and start it again."""
+        if self._core_start_pending():
+            return
         if not messagebox.askokcancel("Apply setup",
                 "Restart the core with this setup? Connections through port "
                 f"{self.cfg.clash_mixed_port} drop for a moment."):
             return
         if self.core.running or self.core.want_running:
             self.core.stop()
-        self.live.forget()
-        message = self.core.start()
-        self.footer.configure(text=message)
-        if not self.core.running:
-            messagebox.showwarning("Core not started", message)
-        self.refresh_local()
-        self.render()
+        self._start_core(self._core_started)
 
     def _view_history(self) -> None:
         events = self.data.get("history", []) if self.data else []

@@ -27,9 +27,12 @@ class StartAndExitTests(test_startup.WindowBase):
 
     def test_startup_starts_the_core_when_none_is_running(self):
         self.running(False)
-        with mock.patch.object(self.win.core, "start", return_value="Core started") as start:
+        with mock.patch.object(self.win.core, "prepare", return_value="tested config") as prepare, \
+                mock.patch.object(self.win.core, "launch", return_value="Core started") as launch:
             self.win._on_startup(startup.Cleanup("", False))
-        start.assert_called_once_with()
+            self.pump(lambda: launch.called)
+        prepare.assert_called_once_with()
+        launch.assert_called_once_with("tested config")
 
     def test_startup_leaves_a_running_core_alone(self):
         self.running(True)
