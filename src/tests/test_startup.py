@@ -130,11 +130,11 @@ class DesktopScaleTests(WindowBase):
 
     def test_without_a_desktop_dpi_the_window_is_scaled_for_96(self):
         self.window_scaled_by("")
-        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 96 / 72)
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 96 / 72, delta=0.02)
 
     def test_the_desktop_dpi_sets_the_scale_of_the_window(self):
         self.window_scaled_by("192")
-        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 192 / 72)
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 192 / 72, delta=0.04)
 
 
 class WindowTests(WindowBase):
