@@ -1814,6 +1814,15 @@ class HomeView:
             return {}
         return {h["name"]: hops.LABELS.get(h.get("protocol", ""), "") for h in data.get("hops", [])}
 
+    def _forget_key_copies(self, proposal, said: str = "") -> None:
+        from . import nic
+        left = nic.forget(proposal)
+        if left:
+            said = (f"Hydroxy could not remove the copies of the WireGuard key in {proposal.parent}. "
+                    "Delete that folder yourself.")
+        if said:
+            self.app.footer.configure(text=said)
+
     def toggle_nic(self):
         """NIC ON | OFF. With Hydroxy's TUN service: the service's adapter, sending everything through the core's
         WireGuard to the gateway (per-app rules keep working). Without it: the plain WireGuard adapter."""
@@ -1853,7 +1862,7 @@ class HomeView:
             return
         done, text = tunservice.apply_elevated(proposal, hwnd=self._hwnd(), keys=keys)
         if not done:
-            nic.forget(proposal)
+            self._forget_key_copies(proposal)
             messagebox.showerror("NIC", text)
             return
         self.app.footer.configure(text=text)
@@ -1869,13 +1878,12 @@ class HomeView:
         proposal, wanted, since = waiting
         if nic.in_place(wanted):
             self.app._nic_wait = None
-            nic.forget(proposal)
+            self._forget_key_copies(proposal)
             self.toggle_tun(via_nic=True)
             return
         if time.time() - since > 300:
             self.app._nic_wait = None
-            nic.forget(proposal)
-            self.app.footer.configure(text="NIC settings were not saved. Nothing changed.")
+            self._forget_key_copies(proposal, "NIC settings were not saved. Nothing changed.")
             return
         self.app.after(2000, self._nic_poll)
 
