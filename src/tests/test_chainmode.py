@@ -10,7 +10,18 @@ from hydroxy import chainmode
 
 BASH = shutil.which("bash") if os.name != "nt" else None
 NFT = shutil.which("nft")
+PROBE = "table inet hydroxy_probe {\n chain probe {\n }\n}\n"
 KEY = "A" * 43 + "="
+
+
+def nft_checks_rules():
+    if not NFT:
+        return False
+    try:
+        done = subprocess.run([NFT, "-c", "-f", "-"], input=PROBE, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
 
 
 class PlanTests(unittest.TestCase):
@@ -53,7 +64,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(chainmode.plan("separate", "a@b", "ubuntu@203.0.113.5", None)["relay_ip"], "203.0.113.5")
 
 
-@unittest.skipUnless(BASH and NFT, "needs bash and nft")
+@unittest.skipUnless(BASH and nft_checks_rules(), "needs bash and a working nft")
 class ScriptTests(unittest.TestCase):
     """Run both scripts against a fake root; system commands are stubs, nft -c is the real rule check."""
 
