@@ -37,6 +37,10 @@ Until you pick a server the route is DIRECT, which hides nothing.
 - **Leak tests:** exit address, DNS, IPv6 and a UDP / WebRTC test.
 - **System proxy switch**, route rules, direct rules and open-connection list.
 - **Mullvad controls**, if the Mullvad app is installed.
+- **NIC and Chain mode:** every program into WireGuard to your own gateway, then optionally a relay and Mullvad
+  (pick any entry and exit, multihop included) nested inside a Shadowsocks or VLESS link. Each hop is your own and
+  set in the app; see [QUICKSTART.md](QUICKSTART.md).
+- **Updates on request:** Advanced > Settings > Updates checks GitHub only when pressed, and updates the TUN service.
 
 ## Windows and Linux
 

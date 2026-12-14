@@ -6,11 +6,15 @@ the state is unknown (the service may have stopped, and blocking may still be in
 service manager to start it (the owner is allowed to). Turning off needs the Windows administrator prompt.
 """
 import ctypes
+import hashlib
 import json
+import os
 import re
 import subprocess
 import time
 from pathlib import Path
+
+from .config import APP_DIR
 
 _NEW = ("hydroxy-tun", Path(r"C:\ProgramData\Hydroxy\snapshot.json"), Path(r"C:\Program Files\Hydroxy\hydroxy-tun.exe"))
 _OLD = ("droxy-tun", Path(r"C:\ProgramData\Droxy\snapshot.json"), Path(r"C:\Program Files\Droxy\droxy-tun.exe"))
@@ -24,6 +28,48 @@ WORDS = {"not-installed": "Not set up", "off": "Off", "starting": "Starting", "o
          "error": "Problem", "unknown": "Unknown", "stopping": "Stopping", "route-down": "Route down"}
 PROBLEMS = ("core-down", "route-down", "error", "unknown")
 NUMBERS = ("active", "tcp", "udp", "down_total", "up_total", "down_rate", "up_rate")
+
+
+def bundled(app_dir: Path = APP_DIR) -> Path | None:
+    """The service build that came with this Hydroxy (tun/dist beside the app, or one level up from src/)."""
+    for base in (app_dir, app_dir.parent):
+        path = base / "tun" / "dist" / "hydroxy-tun.release.exe"
+        if path.is_file():
+            return path
+    return None
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def needs_update(exe: Path = EXE, build: Path | None = None) -> bool:
+    """The installed service is older than the build that came with this Hydroxy."""
+    build = build if build is not None else bundled()
+    try:
+        return build is not None and exe.is_file() and _sha256(exe) != _sha256(build)
+    except OSError:
+        return False
+
+
+def manage_in_console(action: str, build: Path | None = None, popen=subprocess.Popen) -> tuple[bool, str]:
+    """Run tun/manage.ps1 in its own PowerShell window. It asks for administrator rights itself and shows what it does."""
+    if action not in ("install", "update"):
+        raise ValueError(action)
+    build = build if build is not None else bundled()
+    if build is None:
+        return False, "This copy of Hydroxy has no TUN service build (tun/dist/hydroxy-tun.release.exe)."
+    script = build.parent.parent / "manage.ps1"
+    if not script.is_file():
+        return False, f"{script} is missing."
+    try:
+        popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-File", str(script),
+               "-Action", action], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+              cwd=os.environ.get("USERPROFILE"))
+    except OSError as exc:
+        return False, f"Could not open PowerShell: {exc}"
+    return True, "A PowerShell window opened. Answer the Windows prompts there."
 
 
 def installed(exe: Path = EXE) -> bool:

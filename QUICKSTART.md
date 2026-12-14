@@ -30,6 +30,17 @@ To update, unpack the new download and run the installer again. Your settings an
 3. Press **Use** on your server, then **Apply and restart core**.
 4. Turn **System proxy** on.
 
+## 2b. The full chain with NIC (optional, your own hops)
+Every hop is yours and every hop past the gateway is optional. Nothing in Hydroxy points at anyone else's servers.
+1. **Gateway**: a small Linux box at home or a VPS. `tools/homerelay/setup-wireguard.sh` sets it up and gives you this
+   computer's WireGuard file. Hydroxy's first-start window asks for it.
+2. **NIC** switch on the Overview tab: every program's traffic goes into that WireGuard tunnel.
+3. **Chain mode** button on the Overview tab: type your gateway and relay logins, pick the link (Shadowsocks-2022
+   or VLESS + Reality) and **Nested**, choose any Mullvad WireGuard file (it gives the gateway its own key), then
+   **Load servers** and pick the **Entry** and **Exit**. Press **Switch**: one window does every step, asks for the
+   sudo passwords, checks the exit and puts the old server back if a check fails. Passwords are never saved.
+4. While NIC is on, routes that dial the gateway on your home network show "not needed: NIC carries this".
+
 ## 3. Test the connection
 Stop and fix anything that fails before you rely on the connection.
 1. Press **Run full check** on the **Overview** tab and wait for it to finish.
@@ -37,6 +48,13 @@ Stop and fix anything that fails before you rely on the connection.
 3. **Diagnostics > Leaks**: no FAIL. Run it again after any change.
 4. The exit address is your server's, not your home address.
 5. Check WebRTC in your browser at [browserleaks.com/webrtc](https://browserleaks.com/webrtc).
+
+## 4. Updates
+- **Advanced > Settings > Updates > Check for updates** asks github.com once, only when pressed. A newer version
+  opens the download page after a yes; nothing is downloaded or installed by itself.
+- **TUN service**: when the installed service is older than the one in your download, Hydroxy offers the update a
+  few seconds after it starts, and **Advanced > Settings > Updates** has the button too. Windows asks twice; then
+  NIC or TUN asks for its settings once.
 
 ## Keep private
 - The `data` folder and `config.json` hold your keys, routes and logs. Never share or commit them.

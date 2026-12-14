@@ -104,3 +104,40 @@ class ActionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        (self.folder / "tun" / "dist").mkdir(parents=True)
+        self.build = self.folder / "tun" / "dist" / "hydroxy-tun.release.exe"
+        self.build.write_bytes(b"new build")
+        (self.folder / "tun" / "manage.ps1").write_text("# manage", encoding="utf-8")
+        self.installed = self.folder / "installed.exe"
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def test_finds_the_build_beside_the_app_or_one_level_up(self):
+        self.assertEqual(tunservice.bundled(self.folder), self.build)
+        self.assertEqual(tunservice.bundled(self.folder / "src"), self.build)
+        self.assertIsNone(tunservice.bundled(self.folder / "a" / "b"))
+
+    def test_an_update_is_needed_only_when_both_exist_and_differ(self):
+        self.assertFalse(tunservice.needs_update(self.installed, self.build))
+        self.installed.write_bytes(b"new build")
+        self.assertFalse(tunservice.needs_update(self.installed, self.build))
+        self.installed.write_bytes(b"old build")
+        self.assertTrue(tunservice.needs_update(self.installed, self.build))
+
+    def test_manage_runs_only_install_or_update_in_its_own_window(self):
+        calls = []
+        done, _ = tunservice.manage_in_console("update", self.build, popen=lambda argv, **k: calls.append(argv))
+        self.assertTrue(done)
+        self.assertEqual(calls[0][-2:], ["-Action", "update"])
+        self.assertIn(str(self.folder / "tun" / "manage.ps1"), calls[0])
+        with self.assertRaises(ValueError):
+            tunservice.manage_in_console("uninstall", self.build, popen=lambda *a, **k: None)
+        self.assertFalse(tunservice.manage_in_console("install", self.folder / "x" / "y.exe",
+                                                      popen=lambda *a, **k: None)[0])

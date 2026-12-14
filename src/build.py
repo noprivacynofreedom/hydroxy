@@ -36,7 +36,9 @@ def build(out: Path = OUT, icons: Path = HERE / "icons") -> Path:
         if gateway.is_file():
             shutil.copy(gateway, package / gateway.name)
         (Path(stage) / "__main__.py").write_text(LAUNCHER, encoding="utf-8")
-        (package / "build_info.py").write_text(f"BUILD = '{time.strftime('%d %b %H:%M')}'\n", encoding="utf-8")
+        (package / "build_info.py").write_text(f"BUILD = '{time.strftime('%d %b %H:%M')}'\n"
+                                               f"BUILT_AT = '{time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime())}'\n",
+                                               encoding="utf-8")
         out.parent.mkdir(parents=True, exist_ok=True)
         zipapp.create_archive(stage, out)
     return out

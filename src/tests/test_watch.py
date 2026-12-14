@@ -186,6 +186,14 @@ class TimerTests(test_home.DashboardTests):
                 win._auto_leak_tick()
             self.assertEqual(run.call_count, 0)
 
+    def test_a_nic_change_drops_the_old_udp_result(self):
+        win = self.win
+        with mock.patch.object(win, "render"):
+            win.merge_hop_results([hoptest.Result("This PC", "UDP / WebRTC leak", "fail", "leaks")])
+        win._nic_changed()
+        self.assertEqual(win.hop_leaks, ())
+        self.assertIsNone(win.live.ip)
+
     def test_a_failed_quiet_test_reaches_the_map_facts(self):
         win = self.win
         with mock.patch.object(win, "render"):

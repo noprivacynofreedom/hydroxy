@@ -355,7 +355,7 @@ def internet_up(connect=socket.create_connection) -> bool:
         return False
 
 
-def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
+def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up, nic_on: bool = False) -> Result:
     """Judge what a UDP/WebRTC request from this PC reveals, against the exit address of the route in use."""
     seen = []
     for host, port in STUN_HOSTS:       # one server at a time: an answer from the first is enough
@@ -372,11 +372,15 @@ def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
     ip = seen[0][1]
     if route_exit and ip == route_exit:
         return Result("This PC", "UDP / WebRTC leak", "ok", f"UDP is answered, and the address seen ({ip}) is your route's exit")
+    if not route_exit:      # nothing to compare with: not proof of a leak
+        return Result("This PC", "UDP / WebRTC leak", "info",
+                      f"a STUN server saw {ip}, and your exit address is not known yet to compare it with. "
+                      "Press Run full check, then test again. If it is your VPN's address, UDP is safe.")
     return Result("This PC", "UDP / WebRTC leak", "fail",
-                  f"UDP leaves this PC outside your route: a STUN server saw {ip}. System proxy cannot carry "
-                  "UDP; switch NIC on to close this"
-                  + ("" if route_exit else " (the route's exit address is not known yet, so compare it yourself)")
-                  + ". A browser's WebRTC would reveal this address.")
+                  f"UDP leaves this PC outside your route: a STUN server saw {ip}, your exit is {route_exit}. "
+                  + ("NIC is on, so check that NIC really is up." if nic_on
+                     else "System proxy cannot carry UDP; switch NIC on to close this.")
+                  + " A browser's WebRTC would reveal this address.")
 
 
 LEAK_TITLES = ("UDP / WebRTC leak", "Gateway uplink through WARP")   # a result that means traffic is exposed

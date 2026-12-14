@@ -359,9 +359,12 @@ class App(tk.Tk):
         if self.quitting:
             return      # Quit is taking the tunnel down: nothing may be handed back on the way out
         wanted = self.homerelay.want
+        before = self.homerelay.state
         failure = self.homerelay.update(found)
         if failure:
             self.footer.configure(text=failure)
+        if before is not None and self.homerelay.state != before:
+            self._nic_changed()
         if wanted == "on" and not self.homerelay.want and not failure and self._proxy_points_here():
             self._proxy_off()               # only now: until the tunnel is proven the proxy keeps working
             self.homerelay.took.add("proxy")
@@ -492,6 +495,8 @@ class App(tk.Tk):
         self.refresh_local()
         self.render()
         self.after(RESTORE_MS, self._restore_tick)
+        if sys.platform == "win32":     # the TUN service that came with this Hydroxy is newer than the installed one
+            self.after(4000, lambda: getattr(self.view, "offer_tun_update", lambda: None)())
 
     # ---------- coming back as it was left ----------
     def restore_window(self) -> None:
@@ -1150,7 +1155,17 @@ class App(tk.Tk):
             return
         if not self._udp_guarded() or any(title == "UDP / WebRTC leak" for title, *_ in self.hop_leaks):
             return
-        self._run("hoptest-auto", lambda: [hoptest.udp_leak(exit_ip)], self.merge_hop_results)
+        nic_on = self.homerelay.state == "on"
+        self._run("hoptest-auto", lambda: [hoptest.udp_leak(exit_ip, nic_on=nic_on)], self.merge_hop_results)
+
+    def _nic_changed(self) -> None:
+        """NIC came up or went down: an older UDP result and exit address say nothing about the new path."""
+        self.hop_results = [r for r in self.hop_results if r.title != "UDP / WebRTC leak"]
+        self.hop_leaks = hoptest.leak_facts(self.hop_results)
+        self.live.ip = None
+        text = getattr(getattr(self, "view", None), "hop_text", None)
+        if text is not None and "UDP / WebRTC" in str(text.cget("text")):
+            text.configure(text="NIC changed: run the UDP / WebRTC leak test again.", fg=MUTED)
 
     def merge_hop_results(self, results: list) -> None:
         self.hop_results = hoptest.merge(self.hop_results, results)

@@ -166,6 +166,65 @@ def settings_view(app) -> None:
     _start_card(app)
     _vpn_card(app)
     _icon_card(app)
+    _update_card(app)
+
+
+def _update_card(app) -> None:
+    import threading
+    import webbrowser
+    from . import updater
+    card = _section(app, "Updates")
+    result = label(card, "", MUTED, SMALL, wraplength=760)
+
+    def check():
+        result.configure(text="Asking GitHub...", fg=MUTED)
+
+        def work():
+            try:
+                newer, words = updater.verdict(updater.latest()[0], updater.built_at())
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                newer, words = False, f"Could not reach GitHub ({type(exc).__name__}). Nothing changed."
+
+            def show():
+                if not result.winfo_exists():
+                    return
+                result.configure(text=words, fg=FG if newer else MUTED)
+                if newer and messagebox.askyesno("Hydroxy update", words + "\n\nOpen the download page in your browser?"):
+                    webbrowser.open(updater.PAGE)
+            app.after(0, show)
+        threading.Thread(target=work, daemon=True).start()
+    button(card, "Check for updates", check).pack(anchor="w", pady=(6, 0))
+    label(card, updater.TIP, MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 0))
+    result.pack(anchor="w", pady=(4, 0))
+    _tun_update_row(app, card)
+
+
+def tun_update_words(installed: bool, build, needs: bool) -> tuple[str, str | None]:
+    """(what the TUN service row says, the action its button runs or None for no button)."""
+    if build is None:
+        return "This copy of Hydroxy has no TUN service build to install.", None
+    if not installed:
+        return "The TUN service is not installed. Install opens a PowerShell window with one Windows prompt.", "install"
+    if needs:
+        return ("The TUN service is older than this Hydroxy. Update opens a PowerShell window with two Windows "
+                "prompts; then NIC or TUN asks for its settings once."), "update"
+    return "The TUN service is up to date.", None
+
+
+def _tun_update_row(app, card) -> None:
+    import sys
+    if sys.platform != "win32":
+        return
+    from . import tunservice
+    build = tunservice.bundled()
+    words, action = tun_update_words(tunservice.installed(), build,
+                                     build is not None and tunservice.needs_update(build=build))
+    row = tk.Frame(card, bg=CARD)
+    row.pack(fill="x", pady=(10, 0))
+    if action:
+        button(row, "Install TUN service" if action == "install" else "Update TUN service",
+               lambda: app.footer.configure(text=tunservice.manage_in_console(action, build)[1])).pack(side="left")
+    label(row, words, MUTED, SMALL, wraplength=640).pack(side="left", padx=(10 if action else 0, 0))
 
 
 def _vpn_card(app) -> None:
