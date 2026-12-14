@@ -166,6 +166,36 @@ def settings_view(app) -> None:
     _start_card(app)
     _vpn_card(app)
     _icon_card(app)
+    _update_card(app)
+
+
+def _update_card(app) -> None:
+    import threading
+    import webbrowser
+    from . import updater
+    card = _section(app, "Updates")
+    result = label(card, "", MUTED, SMALL, wraplength=760)
+
+    def check():
+        result.configure(text="Asking GitHub...", fg=MUTED)
+
+        def work():
+            try:
+                newer, words = updater.verdict(updater.latest()[0], updater.built_at())
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                newer, words = False, f"Could not reach GitHub ({type(exc).__name__}). Nothing changed."
+
+            def show():
+                if not result.winfo_exists():
+                    return
+                result.configure(text=words, fg=FG if newer else MUTED)
+                if newer and messagebox.askyesno("Hydroxy update", words + "\n\nOpen the download page in your browser?"):
+                    webbrowser.open(updater.PAGE)
+            app.after(0, show)
+        threading.Thread(target=work, daemon=True).start()
+    button(card, "Check for updates", check).pack(anchor="w", pady=(6, 0))
+    label(card, updater.TIP, MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 0))
+    result.pack(anchor="w", pady=(4, 0))
 
 
 def _vpn_card(app) -> None:
