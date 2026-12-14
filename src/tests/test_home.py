@@ -143,6 +143,18 @@ class DashboardTests(test_startup.WindowBase):
         self.assertEqual(self.win.view.route_widgets["PI-WARP"][0].cget("text"), "In use")
         self.assertEqual(self.win.view.stats["active"].cget("text"), "1")
 
+    def test_with_nic_on_a_failed_gateway_route_is_not_shown_as_a_fault(self):
+        self.snapshot()
+        gateway = home.GATEWAY_ROUTES[1]
+        self.win.live.pings = {gateway: None, "DIRECT": None}
+        self.win.pi.state = "on"
+        self.snapshot()
+        self.assertEqual(self.win.view.route_widgets[gateway][1].cget("text"), "not needed: NIC carries this")
+        self.assertNotEqual(self.win.view.route_widgets["DIRECT"][1].cget("text"), "not needed: NIC carries this")
+        self.win.pi.state = "off"
+        self.snapshot()
+        self.assertNotEqual(self.win.view.route_widgets[gateway][1].cget("text"), "not needed: NIC carries this")
+
     def mode_screen(self, mode, proxy_on=False):
         self.snapshot()
         self.win.live.mode = mode

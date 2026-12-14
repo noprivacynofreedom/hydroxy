@@ -492,6 +492,8 @@ class App(tk.Tk):
         self.refresh_local()
         self.render()
         self.after(RESTORE_MS, self._restore_tick)
+        if sys.platform == "win32":     # the TUN service that came with this Hydroxy is newer than the installed one
+            self.after(4000, lambda: getattr(self.view, "offer_tun_update", lambda: None)())
 
     # ---------- coming back as it was left ----------
     def restore_window(self) -> None:

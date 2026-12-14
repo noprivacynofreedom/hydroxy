@@ -188,6 +188,9 @@ def probe_names(options: list[str], current: str, setup: dict | None, hop_data: 
     return [n for n in options if n == current or (n not in ("DIRECT", autoroute.NAME) and n not in wireguard)]
 
 
+GATEWAY_ROUTES = tuple(layouts.ROUTE_PARTS)     # the SSH proxy link routes to the gateway
+
+
 def row_is_red(ping, blocked: bool) -> bool:
     """A proxy row goes red when its ping failed or the rules block it. Not tested yet is not red."""
     return ping is None or blocked
@@ -1631,6 +1634,12 @@ class HomeView:
 
         self.app._run("mode", work, done)
 
+    def _covered_by_nic(self, route: str) -> bool:
+        """NIC is on and this route reaches the gateway over the home network, which NIC blocks by design."""
+        if self.app.pi.state != "on":
+            return False
+        return route in GATEWAY_ROUTES or route == nic_gateway_name(self.app)
+
     def _blocked_by_tun(self, route: str) -> bool:
         """While TUN is on, going straight out is blocked by design: a failed DIRECT test is that, not a fault."""
         return route == "DIRECT" and getattr(self, "_tun", {}).get("state", "") in layouts.TUN_ACTIVE
@@ -1665,12 +1674,36 @@ class HomeView:
         return "off", f"{OS} proxy is off: apps connect on their own"
 
     def explain_tun(self):
-        messagebox.showinfo("TUN mode", "TUN is not installed yet.\n\n"
-                            "It captures every program's traffic through a virtual network adapter. Hydroxy's own "
-                            "service does this, so no program of yours runs with administrator rights. Install it "
-                            "once with tun/manage.ps1 from Hydroxy's folder; Windows asks for administrator rights "
-                            "and shows exactly what it will do first. No design can honestly be promised as 100% "
-                            "secure.\n\nUntil then, use System proxy or the VPN.")
+        if not messagebox.askyesno("TUN mode", "TUN is not installed yet.\n\n"
+                                   "It captures every program's traffic through a virtual network adapter. Hydroxy's "
+                                   "own service does this, so no program of yours runs with administrator rights. "
+                                   "Windows asks for administrator rights once and the installer shows exactly what "
+                                   "it will do first. No design can honestly be promised as 100% secure.\n\n"
+                                   "Install it now?"):
+            return
+        self.app.footer.configure(text=tunservice.manage_in_console("install")[1])
+
+    def offer_tun_update(self) -> None:
+        """The installed TUN service is older than this Hydroxy: offer the update once per build."""
+        build = tunservice.bundled()
+        if build is None or not tunservice.needs_update(build=build):
+            return
+        marker = Path(self.app.cfg.data_dir) / "tun_update_declined"
+        stamp = str(build.stat().st_mtime_ns)
+        try:
+            if marker.read_text(encoding="utf-8").strip() == stamp:
+                return
+        except OSError:
+            pass
+        if messagebox.askyesno("Update the TUN service", "The TUN service on this PC is older than this Hydroxy.\n\n"
+                               "Update it now? Windows asks for administrator rights twice (remove the old one, "
+                               "install the new one). After that, NIC or TUN asks for its settings once."):
+            self.app.footer.configure(text=tunservice.manage_in_console("update", build)[1])
+            return
+        try:
+            marker.write_text(stamp, encoding="utf-8")
+        except OSError:
+            pass
 
     def toggle_tun(self, via_nic: bool = False):
         tun = tunservice.read()
@@ -2143,6 +2176,10 @@ class HomeView:
                 bar.create_rectangle(opened + 2, 0, opened + 2 + max(3, split["trip"] * unit), 8,
                                      fill=TRIP_COLOUR, width=0, tags="trip")
                 value.configure(text=f"open {split['setup']} + trip {split['trip']} ms", fg=FG)
+                continue
+            if name in live.pings and not live.pings[name] and self._covered_by_nic(name):
+                # NIC blocks this PC's home network, and these routes dial the gateway there: not a fault
+                value.configure(text="not needed: NIC carries this", fg=MUTED)
                 continue
             if name in live.pings:
                 ms = live.pings[name]
