@@ -45,7 +45,7 @@ class ListTests(unittest.TestCase):
 
 class ServerPlanTests(unittest.TestCase):
     def steps(self):
-        return chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None,
+        return chainmode.plan("nested", "pi@192.0.2.10", "ubuntu@203.0.113.5", None,
                               server=(KEY_B, "203.0.113.3", 3307))["steps"]
 
     def test_relay_allows_both_before_the_switch_and_narrows_only_after_a_pass(self):
@@ -65,7 +65,7 @@ class ServerPlanTests(unittest.TestCase):
     def test_refuses_a_bad_server(self):
         for server in (("bad key", "203.0.113.3", 3307), (KEY_B, "not an ip", 3307), (KEY_B, "203.0.113.3", 0)):
             with self.assertRaises(ValueError):
-                chainmode.plan("nested", "pi@192.168.1.10", "ubuntu@203.0.113.5", None, server=server)
+                chainmode.plan("nested", "pi@192.0.2.10", "ubuntu@203.0.113.5", None, server=server)
 
 
 class RunnerUndoTests(unittest.TestCase):
@@ -125,7 +125,7 @@ class WindowTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
-        root.cfg = types.SimpleNamespace(data_dir=folder, gateway_user="", gateway_host="192.168.1.10", relay_hop="")
+        root.cfg = types.SimpleNamespace(data_dir=folder, gateway_user="", gateway_host="192.0.2.10", relay_hop="")
         root.footer = tk.Label(root)
         chainmode.open_window(root)
         root.update()
