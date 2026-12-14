@@ -44,9 +44,10 @@ Optional extra hops on the gateway: `tools/pi/setup-ss-exit.sh` (Shadowsocks to 
 [SERVER_SETUP.md](SERVER_SETUP.md).
 
 With both extra hops in place, **Chain mode > nested** gives the full chain with NIC on:
-this computer > gateway > relay > Mullvad entry > Mullvad exit > internet. For the HOP 3 file, make a WireGuard file on
-Mullvad's configuration page with **Multihop** on, and pick the entry and exit at different hosting companies, so no
-single Mullvad server sees both your relay's address and your traffic. Every hop is your own: nothing in Hydroxy
+this computer > gateway > relay > Mullvad entry > Mullvad exit > internet. HOP 3 takes any Mullvad WireGuard file (it gives the
+gateway its own Mullvad key). Then press **Load servers** and pick the **Entry** and **Exit**, best at different
+hosting companies, so no single Mullvad server sees both your relay's address and your traffic. Hydroxy changes the
+gateway and the relay's firewall for you, checks the exit, and puts the old server back if the check fails. Every hop is your own: nothing in Hydroxy
 points at anyone else's servers.
 
 ## 2. Install Hydroxy

@@ -24,18 +24,20 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import exitpick
+from . import exitpick, mullvadlist
 
 MODES = ("separate", "nested")
-MULTIHOP_TIP = ("Recommended: make this file on Mullvad's WireGuard configuration page with Multihop on, the entry and "
-                "exit servers at different hosting companies. Then no single Mullvad server sees both your relay's "
-                "address and your traffic. A plain one-server file works too.")
+MULTIHOP_TIP = ("Any Mullvad WireGuard file works: it gives the gateway its own Mullvad key. Then pick the Entry and Exit "
+                "below (recommended: at different hosting companies), so no single Mullvad server sees both your "
+                "relay's address and your traffic.")
 PI_KEY_FILE = "doxy-mv.conf"          # name of the uploaded Mullvad file in the gateway user's home (shredded on install)
 
 PI_SCRIPT = r'''#!/bin/bash
 # Hydroxy chain mode on the gateway. Runs as root.
 #   install <mullvad.conf>  store the gateway's own Mullvad WireGuard key as mv0 (does not switch; the file is shredded)
 #   endpoint                print "IP PORT" of the gateway's Mullvad server (also in /etc/doxy-mv-endpoint, no sudo needed)
+#   server <pubkey> <ip> <port>  point mv0 at another Mullvad server (or entry ip + exit multihop port); keeps a backup
+#   undo-server             put back the server from before the last "server"
 #   nested                  PC traffic: wg0 > mv0 (Mullvad WireGuard on the gateway) > ss0 (Shadowsocks to the relay) > Mullvad
 #   separate                PC traffic: wg0 > ss0 > relay, which decrypts and sends it into its own Mullvad tunnel
 #   status | check          show the mode / run the gateway-side leak checks
@@ -130,6 +132,24 @@ EOF
   case "${END##*:}" in 51820) HOPS="one server" ;; *) HOPS="multihop: entry $END, exit chosen by the port" ;; esac
   echo "Stored. Mullvad server for nested mode: $END ($HOPS). The file you copied over is deleted."
   ;;
+server)
+  PUB=${2:?pubkey}; IP=${3:?ip}; PORT=${4:?port}
+  echo "$PUB" | grep -Eq "$KEY_RE" || { echo "Bad server key. Nothing changed."; exit 1; }
+  echo "$IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' && echo "$PORT" | grep -Eq '^[0-9]{1,5}$' \
+    || { echo "Bad server address. Nothing changed."; exit 1; }
+  [ -f "$MV" ] || { echo "The gateway has no Mullvad key yet. Pick the Mullvad file in Hydroxy first."; exit 1; }
+  cp -p "$MV" "$MV.before"; cp -p "$R/etc/doxy-mv-endpoint" "$R/etc/doxy-mv-endpoint.before" 2>/dev/null || true
+  sed -i -E "s#^Endpoint *=.*#Endpoint = $IP:$PORT#; s#^PublicKey *=.*#PublicKey = $PUB#" "$MV"
+  echo "$IP $PORT" > "$R/etc/doxy-mv-endpoint"; chmod 644 "$R/etc/doxy-mv-endpoint"
+  echo "Gateway Mullvad server set to $IP:$PORT (takes effect when nested mode starts)."
+  ;;
+undo-server)
+  [ -f "$MV.before" ] || { echo "No earlier server saved. Nothing changed."; exit 0; }
+  cp -p "$MV.before" "$MV"
+  [ -f "$R/etc/doxy-mv-endpoint.before" ] && cp -p "$R/etc/doxy-mv-endpoint.before" "$R/etc/doxy-mv-endpoint"
+  [ "$(mode)" = nested ] && systemctl restart wg-quick@mv0
+  echo "Gateway: earlier Mullvad server put back: $(endpoint)"
+  ;;
 endpoint)
   [ -f "$MV" ] || { echo "NO-KEY"; exit 3; }
   endpoint
@@ -190,14 +210,15 @@ check)
   echo "INFO ss0 MTU $(cat /sys/class/net/ss0/mtu 2>/dev/null) (needs 1400 or more), mv0 MTU $(cat /sys/class/net/mv0/mtu 2>/dev/null)"
   exit $fail
   ;;
-*) echo "use: install FILE | endpoint | nested | separate | status | check"; exit 2 ;;
+*) echo "use: install FILE | server KEY IP PORT | undo-server | endpoint | nested | separate | status | check"; exit 2 ;;
 esac
 '''
 
 ORACLE_SCRIPT = r'''#!/bin/bash
 # Hydroxy chain mode on the relay server. Runs as root.
-#   nested <ip> <port>   the relay forwards ONLY the gateway's Mullvad WireGuard packets (UDP to ip:port), from the relay's
-#                        own address. It cannot see sites: it carries Mullvad ciphertext. Everything else is dropped.
+#   nested <ip> <port> [<ip2> <port2>]   the relay forwards ONLY the gateway's Mullvad WireGuard packets (UDP to
+#                        ip:port, and ip2:port2 while the gateway changes server), from the relay's own address.
+#                        It cannot see sites: it carries Mullvad ciphertext. Everything else is dropped.
 #   separate             back to the setup from mullvad-exit.sh: the relay decrypts and sends traffic into its own
 #                        Mullvad tunnel, with that tunnel's kill switch.
 #   status
@@ -219,9 +240,9 @@ relay() { if [ "$(cat "$R/etc/doxy-link" 2>/dev/null)" = vless ]; then echo doxy
 
 case "${1:-}" in
 nested)
-  IP=${2:?ip}; PORT=${3:?port}
-  echo "$IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' && echo "$PORT" | grep -Eq '^[0-9]{1,5}$' \
-    || { echo "Bad endpoint. Nothing changed."; exit 1; }
+  IP=${2:?ip}; PORT=${3:?port}; IP2=${4:-$IP}; PORT2=${5:-$PORT}
+  for v in "$IP" "$IP2"; do echo "$v" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || { echo "Bad endpoint. Nothing changed."; exit 1; }; done
+  for v in "$PORT" "$PORT2"; do echo "$v" | grep -Eq '^[0-9]{1,5}$' || { echo "Bad endpoint. Nothing changed."; exit 1; }; done
   [ -f "$SS" ] || { echo "No relay here (run harden-oracle.sh). Nothing changed."; exit 1; }
   SSUID=$(id -u ss)
   [ "$(mode)" = nested ] || [ -f "$DROPIN" ] || cp -p "$SS" "$SAVED"
@@ -234,6 +255,7 @@ table ip doxy_mv {
   chain guard_out {
     type filter hook output priority 0; policy accept;
     meta skuid $SSUID ip daddr $IP udp dport $PORT accept
+    meta skuid $SSUID ip daddr $IP2 udp dport $PORT2 accept
     meta skuid $SSUID ct direction original oifname != "lo" drop
   }
 }
@@ -286,21 +308,28 @@ with open(sys.argv[1], encoding="utf-8") as f:
     plan = json.load(f)
 os.remove(sys.argv[1])
 ok = True
+stopped = False         # a step failed: from here only the steps marked only_if "failed" run (they undo)
 endpoint = None
+old_endpoint = None     # the first server read, so the relay can allow it while the gateway changes server
 secrets = {}
 SECRET_PATTERNS = {
     "vless": r"^HYDROXYVLESS [0-9a-f-]{36} [A-Za-z0-9_-]{43} [0-9a-f]{2,16} [A-Za-z0-9.-]{1,80}\s*$",
     "ss": r"^HYDROXYSS [0-9]{1,5} [a-z0-9-]{3,40} [A-Za-z0-9+/=]{16,100}\s*$",
 }
 for step in plan["steps"]:
+    only = step.get("only_if")
+    if (only == "ok" and not ok) or (only == "failed" and ok) or (stopped and only != "failed"):
+        continue
     print("\n== " + step["title"] + " ==", flush=True)
-    argv = [a.replace("{ENDPOINT}", endpoint or "") for a in step["argv"]]
+    argv = [a.replace("{ENDPOINT}", endpoint or "").replace("{OLD_ENDPOINT}", old_endpoint or endpoint or "")
+            for a in step["argv"]]
     if step.get("capture"):
         r = subprocess.run(argv, capture_output=True, text=True)
         m = re.search(r"^(\d{1,3}(?:\.\d{1,3}){3}) (\d{1,5})\s*$", r.stdout, re.M)
         if not m:
-            print("Could not read the gateway's Mullvad server: " + (r.stdout + r.stderr).strip()[:200]); ok = False; break
+            print("Could not read the gateway's Mullvad server: " + (r.stdout + r.stderr).strip()[:200]); ok = False; stopped = True; continue
         endpoint = m.group(1) + " " + m.group(2)
+        old_endpoint = old_endpoint or endpoint
         print("Gateway's Mullvad server: " + endpoint)
         continue
     if step.get("capture_secret"):
@@ -309,14 +338,14 @@ for step in plan["steps"]:
         r = subprocess.run(argv, capture_output=True, text=True)
         m = re.search(SECRET_PATTERNS[name], r.stdout, re.M)
         if not m:
-            print("Could not read the relay's client keys."); ok = False; break
+            print("Could not read the relay's client keys."); ok = False; stopped = True; continue
         secrets[name] = m.group(0).strip()
         print("Read (not shown).")
         continue
     if step.get("stdin_secret"):
         code = subprocess.run(argv, input=secrets.get(step["stdin_secret"], "") + "\n", text=True).returncode
         if code != 0:
-            print("This step failed (code %d)." % code); ok = False; break
+            print("This step failed (code %d)." % code); ok = False; stopped = True
         continue
     if step.get("pc_check"):
         try:
@@ -347,7 +376,7 @@ for step in plan["steps"]:
         print("This step failed (code %d)." % code)
         ok = False
         if step.get("stop_on_fail", True):
-            break
+            stopped = True
 print("\nRESULT: " + ("PASS" if ok else "FAIL"))
 input("\nPress Enter to close. ")
 '''
@@ -365,7 +394,7 @@ def check_login(text: str, what: str) -> str:
 def remote(script: str, *args: str) -> str:
     """The shell line for the remote side: the script goes over base64, the arguments are checked plain words."""
     for a in args:
-        if not re.fullmatch(r"[A-Za-z0-9._~/-]+", a):
+        if not re.fullmatch(r"[A-Za-z0-9._~/+=-]+", a):
             raise ValueError(f"Refused argument: {a!r}")
     packed = base64.b64encode(script.encode()).decode()
     return f'f=$(mktemp) && echo {packed} | base64 -d > "$f" && sudo bash "$f" {" ".join(args)}; c=$?; rm -f "$f"; exit $c'
@@ -380,7 +409,8 @@ def relay_ip(login: str) -> str | None:
 
 
 def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh", scp: str = "scp",
-         link: str | None = None, sni: str = "", new_relay: bool = False) -> dict:
+         link: str | None = None, sni: str = "", new_relay: bool = False,
+         server: tuple[str, str, int] | None = None) -> dict:
     """The steps for one switch. Order keeps the chain closed: nested sets the relay first, separate the gateway first.
     new_relay first moves the gateway's link to this relay (HOP 2 switch); with link set, the link type is changed next."""
     from . import linktype
@@ -396,13 +426,16 @@ def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh",
             steps += [{"title": "Copy the gateway's Mullvad file to the gateway", "argv": [scp, key_file, f"{pi}:{PI_KEY_FILE}"]},
                       {"title": "Store the gateway's Mullvad key (sudo on the gateway)",
                        "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "install", PI_KEY_FILE)]}]
-        steps += [
-            {"title": "Read the gateway's Mullvad server", "capture": True, "argv": [ssh, pi, "cat /etc/doxy-mv-endpoint"]},
-            {"title": "Relay: forward only Mullvad packets (sudo on the relay)",
-             "argv": [ssh, "-t", relay, "{RELAY_NESTED}"]},
-            {"title": "Gateway: start Mullvad inside the relay link (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "nested")]},
-            {"title": "Gateway leak checks (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "check")], "stop_on_fail": False},
-        ]
+        if server is None:
+            steps += [
+                {"title": "Read the gateway's Mullvad server", "capture": True, "argv": [ssh, pi, "cat /etc/doxy-mv-endpoint"]},
+                {"title": "Relay: forward only Mullvad packets (sudo on the relay)",
+                 "argv": [ssh, "-t", relay, "{RELAY_NESTED}"]},
+                {"title": "Gateway: start Mullvad inside the relay link (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "nested")]},
+                {"title": "Gateway leak checks (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "check")], "stop_on_fail": False},
+            ]
+        else:
+            steps += server_steps(pi, relay, server, ssh)
     else:
         steps += [
             {"title": "Gateway: stop its Mullvad tunnel (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "separate")]},
@@ -416,10 +449,41 @@ def plan(mode: str, pi: str, relay: str, key_file: str | None, ssh: str = "ssh",
     return {"mode": mode, "relay_ip": relay_ip(relay), "steps": steps}
 
 
-def _relay_nested_line() -> str:
+def _relay_nested_line(also_old: bool = False) -> str:
     packed = base64.b64encode(ORACLE_SCRIPT.encode()).decode()
     # {ENDPOINT} is "IP PORT", filled by RUNNER only from a strict IPv4 + port match
-    return f'f=$(mktemp) && echo {packed} | base64 -d > "$f" && sudo bash "$f" nested {{ENDPOINT}}; c=$?; rm -f "$f"; exit $c'
+    extra = " {OLD_ENDPOINT}" if also_old else ""
+    return f'f=$(mktemp) && echo {packed} | base64 -d > "$f" && sudo bash "$f" nested {{ENDPOINT}}{extra}; c=$?; rm -f "$f"; exit $c'
+
+
+def server_steps(pi: str, relay: str, server: tuple[str, str, int], ssh: str = "ssh") -> list[dict]:
+    """Move the gateway's Mullvad link to another server (or an entry and exit), without a gap and with an undo.
+
+    The relay first allows the old and the new server, the gateway switches, the checks run. Passed: the relay is
+    narrowed to the new server. Failed: the gateway puts the old server back, which the relay still allows."""
+    pub, ip, port = server
+    if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", pub):
+        raise ValueError("The server's key is not a WireGuard key.")
+    ipaddress.IPv4Address(ip)
+    if not 1 <= int(port) <= 65535:
+        raise ValueError("The server's port is out of range.")
+    read = [ssh, pi, "cat /etc/doxy-mv-endpoint"]
+    return [
+        {"title": "Read the gateway's Mullvad server now", "capture": True, "argv": read},
+        {"title": "Gateway: set the new Mullvad server (sudo on the gateway)",
+         "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "server", pub, ip, str(port))]},
+        {"title": "Read the new server", "capture": True, "argv": read},
+        {"title": "Relay: allow the new and the old server while switching (sudo on the relay)",
+         "argv": [ssh, "-t", relay, _relay_nested_line(also_old=True)]},
+        {"title": "Gateway: start Mullvad on the new server (sudo on the gateway)",
+         "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "nested")]},
+        {"title": "Gateway leak checks (sudo on the gateway)", "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "check")],
+         "stop_on_fail": False},
+        {"title": "Relay: allow only the new server (sudo on the relay)", "only_if": "ok",
+         "argv": [ssh, "-t", relay, _relay_nested_line()]},
+        {"title": "It did not work: the gateway goes back to the old server (sudo on the gateway)", "only_if": "failed",
+         "argv": [ssh, "-t", pi, remote(PI_SCRIPT, "undo-server")]},
+    ]
 
 
 def fastest_relay(logins: list[str], connect=None, timeout: float = 2.0) -> tuple[str | None, dict]:
@@ -632,7 +696,61 @@ def open_window(app) -> None:
             shown.configure(text=Path(chosen).name)
     button(row, "Choose", browse).pack(side="left", padx=10)
     shown.pack(side="left")
-    label(window, MULTIHOP_TIP, MUTED, SMALL, bg=BG, wraplength=760, justify="left").pack(anchor="w", pady=(2, 0))
+    label(window, MULTIHOP_TIP, MUTED, SMALL, bg=BG, wraplength=760).pack(anchor="w", pady=(2, 0))
+
+    # Nested only: pick the gateway's Mullvad entry and exit from Mullvad's list. The key stays on the gateway.
+    servers: dict[str, mullvadlist.Server] = {}
+    ONE = "none: one server"
+    row = tk.Frame(window, bg=BG)
+    row.pack(fill="x", pady=(6, 0))
+    label(row, "Mullvad entry and exit", FG, SMALL, bg=BG, width=30).pack(side="left")
+    entry_box = ttk.Combobox(row, width=40, state="readonly", values=[ONE])
+    exit_box = ttk.Combobox(row, width=40, state="readonly", values=[])
+    entry_box.set(ONE)
+    servers_note = label(window, "Optional, Nested only. Press Load servers to choose; leave Exit empty to keep the "
+                                 "gateway's server as it is.", MUTED, SMALL, bg=BG)
+
+    def load_servers():
+        servers_note.configure(text="Loading Mullvad's server list...")
+
+        def work():
+            try:
+                found, error = mullvadlist.fetch(), None
+            except (OSError, ValueError) as exc:
+                found, error = [], exc
+
+            def show():
+                if error is not None or not found:
+                    servers_note.configure(text=f"Could not load Mullvad's server list ({type(error).__name__ if error else 'empty'}).")
+                    return
+                servers.clear()
+                servers.update({s.label(): s for s in found})
+                names = list(servers)
+                entry_box.configure(values=[ONE, *names])
+                exit_box.configure(values=names)
+                for box, key in ((entry_box, "mv_entry"), (exit_box, "mv_exit")):
+                    old = next((n for n in names if n.split()[0] == saved.get(key)), None)
+                    if old:
+                        box.set(old)
+                servers_note.configure(text=f"{len(names)} servers. Entry and exit at different hosting companies "
+                                            "keep any one company from seeing both ends.")
+            window.after(0, show)
+        threading.Thread(target=work, daemon=True).start()
+    button(row, "Load servers", load_servers).pack(side="left", padx=10)
+    entry_row = tk.Frame(window, bg=BG)
+    entry_row.pack(fill="x", pady=(2, 0))
+    label(entry_row, "Entry", MUTED, SMALL, bg=BG, width=8).pack(side="left", padx=(220, 0))
+    entry_box.pack(side="left")
+    label(entry_row, "Exit", MUTED, SMALL, bg=BG, width=6).pack(side="left", padx=(10, 0))
+    exit_box.pack(side="left")
+    servers_note.pack(anchor="w", pady=(2, 0))
+
+    def chosen_server():
+        exit_server = servers.get(exit_box.get())
+        if exit_server is None:
+            return None, None, None
+        entry = servers.get(entry_box.get())
+        return mullvadlist.endpoint(exit_server, entry), entry, exit_server
 
     label(window, "Turn the WireGuard tunnel off first if your relay only accepts SSH from your home address.\n"
                   "A window opens for the sudo passwords. Your SSH logins to the gateway and the relay are not changed.",
@@ -646,13 +764,18 @@ def open_window(app) -> None:
             new_relay = bool(saved.get("relay")) and relay != saved["relay"]
             # VLESS keys belong to one relay, so a new relay with VLESS sets the keys up again
             changed = link.get() if link.get() != saved.get("link", "ss") or (new_relay and link.get() == "vless") else None
+            server, entry, exit_server = chosen_server()
+            if server and picked.get() != "nested":
+                raise ValueError("The Mullvad entry and exit are for Nested mode. Pick Nested, or clear the Exit.")
             steps = plan(picked.get(), fields["pi"].get(), relay, key_file.get() or None,
                          shutil.which("ssh") or "ssh", shutil.which("scp") or "scp",
-                         link=changed, sni=fields["sni"].get(), new_relay=new_relay)
+                         link=changed, sni=fields["sni"].get(), new_relay=new_relay, server=server)
             relays = [relay] + [r for r in saved.get("relays", [saved.get("relay")]) if r and r != relay]
             save_settings(cfg, {**saved, "mode": picked.get(), "pi": fields["pi"].get().strip(),
                                 "relay": relay, "relays": relays[:10], "link": link.get(),
-                                "sni": linktype.check_sni(fields["sni"].get())})
+                                "sni": linktype.check_sni(fields["sni"].get()),
+                                **({"mv_entry": entry.hostname if entry else "", "mv_exit": exit_server.hostname}
+                                   if server else {})})
             run_in_console(steps)
         except (OSError, ValueError) as exc:
             message.configure(text=str(exc))
