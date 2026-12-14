@@ -23,9 +23,11 @@ def get_state(data_dir: str | Path) -> dict:
         return {"enabled": False, "changed_at": None}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return {"enabled": bool(data.get("enabled")), "changed_at": data.get("changed_at")}
     except (json.JSONDecodeError, OSError):
         return {"enabled": False, "changed_at": None}
+    if not isinstance(data, dict):
+        raise ValueError(f"{STATE_FILE} must hold an object with enabled and changed_at")
+    return {"enabled": bool(data.get("enabled")), "changed_at": data.get("changed_at")}
 
 
 def set_state(data_dir: str | Path, enabled: bool) -> dict:

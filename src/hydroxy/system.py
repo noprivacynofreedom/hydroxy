@@ -39,6 +39,8 @@ def _run(args: list[str], timeout: float = 10.0) -> str:
         args,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         shell=False,
         creationflags=CREATE_NO_WINDOW,

@@ -35,10 +35,10 @@ class SwitchTests(test_startup.WindowBase):
     def test_cancel_changes_nothing(self):
         self.win.data["mullvad"] = "disconnected"
         with mock.patch.object(app.messagebox, "askokcancel", return_value=False), \
-                mock.patch.object(self.win.core, "start") as start, \
+                mock.patch.object(self.win.core, "prepare") as prepare, \
                 mock.patch.object(app.vpn, "run") as runner, mock.patch.object(app.actions, "run_action") as act:
             self.win.set_connection_mode("both")
-        start.assert_not_called()
+        prepare.assert_not_called()
         runner.assert_not_called()
         act.assert_not_called()
 

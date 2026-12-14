@@ -29,7 +29,7 @@ def relay_facts(cfg) -> tuple[bool, str, bool]:
 
 def exitrelay_step(exit_ip: str | None, exitrelay_ip: str, home_ip: str | None, relay_on: bool) -> Hop:
     """One row for the Hop test: relay server -> exit. status is up, down or unknown."""
-    title = "Relay relay → exit"
+    title = "Relay → exit"
     if not relay_on:
         return Hop("exitrelay_exit", title, "unknown", None,
                    "Not tested: the relay server hop is off or not named in your settings.")

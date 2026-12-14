@@ -113,6 +113,14 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(home.verdict(True, self.state(a=False))[0], "Not getting through")
         self.assertEqual(home.verdict(False, self.state(a=True))[0], "Not connected")
 
+    def test_with_nic_on_the_sites_are_not_credited_to_the_route(self):
+        live = self.state(a=True)
+        live.pings = {live.route: None}
+        detail = home.verdict(True, live, nic_on=True)[1]
+        self.assertIn("through the WireGuard tunnel (NIC)", detail)
+        self.assertIn(f"{live.route} does not answer", detail)
+        self.assertNotIn("through Hydroxy", detail)
+
 
 class DashboardTests(test_startup.WindowBase):
     def setUp(self):

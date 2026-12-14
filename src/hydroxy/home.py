@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 
 from .system import IS_WINDOWS, OS
 from . import advice, allowpc, autoroute, autoui, chainmode, exitpick, livechain, mapcard, hops, routes, switchstate, actions, activity, addresses, api, exceptions, exposure, hoptest, layouts, routercheck, modes, routing, scene, tunservice, vpn, vpnview, wgpc
-from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MONO_BOLD, MUTED, NYX_ACCENT, OK, SMALL, WAIT, WARN, Switch, button, card_title, label
+from .ui import ACCENT, BAD, BG, BOLD, CARD, FG, HOVER, MONO, MONO_BOLD, MUTED, NYX_ACCENT, OK, SMALL, WAIT, WARN, Switch, button, card_title, label, mono_family
 
 DOWN_COLOUR, UP_COLOUR = scene.DOWN_COLOUR, scene.UP_COLOUR
 SETUP_COLOUR, TRIP_COLOUR = "#6D28D9", "#F0F0FF"   # opening a connection / one round trip
@@ -205,8 +205,9 @@ def auto_words(live: LiveState) -> dict:
     return {"text": f"Auto: {members[0]} is down, using {live.route}.", "fg": WARN}
 
 
-def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
-    """(headline, detail, colour). Says 'working' only after a real test got through."""
+def verdict(running: bool, live: LiveState, nic_on: bool = False) -> tuple[str, str, str]:
+    """(headline, detail, colour). Says 'working' only after a real test got through.
+    With NIC on, the website tests go out through the WireGuard tunnel, not through the core's route."""
     if not running:
         return "Not connected", "The core is stopped. Press Start core.", WAIT
     if live.updated is None:
@@ -214,7 +215,12 @@ def verdict(running: bool, live: LiveState) -> tuple[str, str, str]:
     reached = sum(1 for r in live.sites.values() if r["ok"])
     ping = live.pings.get(live.route, "untested")
     if live.sites:
-        detail = f"{reached} of {len(live.sites)} websites reached through Hydroxy. Route: {live.route or 'unknown'}."
+        if nic_on:
+            detail = f"{reached} of {len(live.sites)} websites reached through the WireGuard tunnel (NIC)."
+            if live.route and live.route in live.pings and live.pings[live.route] is None:
+                detail += f" The core's route {live.route} does not answer."
+        else:
+            detail = f"{reached} of {len(live.sites)} websites reached through Hydroxy. Route: {live.route or 'unknown'}."
         if reached == len(live.sites):
             return "Working end to end", detail, OK
         return ("Partly working", detail, WARN) if reached else ("Not getting through", detail, BAD)
@@ -1814,6 +1820,15 @@ class HomeView:
             return {}
         return {h["name"]: hops.LABELS.get(h.get("protocol", ""), "") for h in data.get("hops", [])}
 
+    def _forget_key_copies(self, proposal, said: str = "") -> None:
+        from . import nic
+        left = nic.forget(proposal)
+        if left:
+            said = (f"Hydroxy could not remove the copies of the WireGuard key in {proposal.parent}. "
+                    "Delete that folder yourself.")
+        if said:
+            self.app.footer.configure(text=said)
+
     def toggle_nic(self):
         """NIC ON | OFF. With Hydroxy's TUN service: the service's adapter, sending everything through the core's
         WireGuard to the gateway (per-app rules keep working). Without it: the plain WireGuard adapter."""
@@ -1853,7 +1868,7 @@ class HomeView:
             return
         done, text = tunservice.apply_elevated(proposal, hwnd=self._hwnd(), keys=keys)
         if not done:
-            nic.forget(proposal)
+            self._forget_key_copies(proposal)
             messagebox.showerror("NIC", text)
             return
         self.app.footer.configure(text=text)
@@ -1869,13 +1884,12 @@ class HomeView:
         proposal, wanted, since = waiting
         if nic.in_place(wanted):
             self.app._nic_wait = None
-            nic.forget(proposal)
+            self._forget_key_copies(proposal)
             self.toggle_tun(via_nic=True)
             return
         if time.time() - since > 300:
             self.app._nic_wait = None
-            nic.forget(proposal)
-            self.app.footer.configure(text="NIC settings were not saved. Nothing changed.")
+            self._forget_key_copies(proposal, "NIC settings were not saved. Nothing changed.")
             return
         self.app.after(2000, self._nic_poll)
 
@@ -2377,7 +2391,7 @@ class HomeView:
                                f"Upload {api.human_bytes(history[i][1])}/s")
 
 
-FONT_MONO = ("Consolas", 10)
+FONT_MONO = (mono_family(), 10)
 FONT_ROW = ("Segoe UI", 10)
 
 COLUMNS = [("program", "Program", 150), ("host", "Destination", 260), ("path", "Route taken", 170),

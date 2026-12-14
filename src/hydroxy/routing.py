@@ -69,6 +69,8 @@ def _for_core(server: dict) -> dict:
 
 def validate(data: dict) -> dict:
     seen: set[str] = set()
+    if not all(isinstance(s, dict) for s in data["servers"]):
+        raise ValueError("Every server must be an entry with name, type, server and port.")
     for s in data["servers"]:
         if s.get("icon", "") not in MACHINES:
             raise ValueError(f"Unknown machine kind: {s.get('icon')!r}")

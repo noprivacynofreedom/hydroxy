@@ -1,7 +1,9 @@
 """Tests for route chain, leak tests, per-app view, history, kill switch, router, and config."""
+import json
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 
 from hydroxy import actions, history, killswitch
 from hydroxy.checks import ProbeError
@@ -139,6 +141,38 @@ class HistoryTests(unittest.TestCase):
     def test_empty_history(self):
         self.assertEqual(history.read_recent(self.tmp), [])
 
+    def test_a_history_that_cannot_be_written_raises_nothing(self):
+        (Path(self.tmp) / "blocked").write_text("not a folder")
+        history.record(Path(self.tmp) / "blocked", "route_down", "first")
+        (Path(self.tmp) / history.HISTORY_FILE).mkdir()
+        history.record(self.tmp, "route_down", "first")
+        history.record(self.tmp, "route_down", "first")
+
+    def lines(self):
+        return (Path(self.tmp) / history.HISTORY_FILE).read_text(encoding="utf-8").splitlines()
+
+    def test_the_history_keeps_the_newest_lines_once_it_grows_past_the_cap(self):
+        (Path(self.tmp) / history.HISTORY_FILE).write_text(
+            "".join(json.dumps({"n": n}) + "\n" for n in range(history.MAX_LINES + 5)), encoding="utf-8")
+        history.record(self.tmp, "route_down", "newest")
+        lines = self.lines()
+        self.assertEqual(len(lines), history.MAX_LINES)
+        self.assertEqual([json.loads(line).get("n") for line in lines[:1]], [6])
+        self.assertEqual([json.loads(line).get("n") for line in lines[-2:-1]], [history.MAX_LINES + 4])
+        self.assertEqual(json.loads(lines[-1])["event"], "route_down")
+
+    def test_nothing_is_dropped_while_the_history_is_within_the_cap(self):
+        (Path(self.tmp) / history.HISTORY_FILE).write_text(
+            "".join(json.dumps({"n": n}) + "\n" for n in range(history.MAX_LINES - 1)), encoding="utf-8")
+        history.record(self.tmp, "route_down", "the last that fits")
+        self.assertEqual(len(self.lines()), history.MAX_LINES)
+        self.assertEqual([json.loads(line).get("n") for line in self.lines()[:1]], [0])
+        history.record(self.tmp, "route_recovered", "one too many")
+        lines = self.lines()
+        self.assertEqual(len(lines), history.MAX_LINES)
+        self.assertEqual([json.loads(line).get("n") for line in lines[:1]], [1])
+        self.assertEqual(json.loads(lines[-1])["event"], "route_recovered")
+
 
 class KillSwitchTests(unittest.TestCase):
     def setUp(self):
@@ -151,6 +185,15 @@ class KillSwitchTests(unittest.TestCase):
         self.assertFalse(killswitch.get_state(self.tmp)["enabled"])
         killswitch.set_state(self.tmp, True)
         self.assertTrue(killswitch.get_state(self.tmp)["enabled"])
+
+    def test_a_broken_file_reads_as_off_but_one_of_another_shape_is_refused(self):
+        path = Path(self.tmp) / killswitch.STATE_FILE
+        path.write_text("{", encoding="utf-8")
+        self.assertFalse(killswitch.get_state(self.tmp)["enabled"])
+        for wrong in ("[]", "null", '"on"'):
+            path.write_text(wrong, encoding="utf-8")
+            with self.assertRaises(ValueError, msg=wrong):
+                killswitch.get_state(self.tmp)
 
     def test_action_requires_exact_confirm(self):
         cfg = Config(gateway_host="192.168.1.10", data_dir=self.tmp)

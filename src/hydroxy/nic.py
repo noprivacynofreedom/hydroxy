@@ -77,19 +77,21 @@ def write_proposal(hop: dict, folder: Path, unseal=None, block_rules: list[str] 
     return proposal, keys
 
 
-def forget(proposal: Path) -> None:
+def forget(proposal: Path) -> list[Path]:
     """Remove the temporary settings and key files."""
     folder = proposal.parent
+    left: list[Path] = []
     for item in folder.glob("*"):
         try:
             item.write_bytes(b"\0" * 64)
             item.unlink()
         except OSError:
-            pass
+            left.append(item)
     try:
         folder.rmdir()
     except OSError:
         pass
+    return left
 
 
 def available() -> bool:

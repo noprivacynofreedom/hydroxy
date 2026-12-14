@@ -198,7 +198,7 @@ def _routing_view(app) -> None:
     if not path.is_file():
         card = app._card()
         label(card, "No setup yet", FG, BOLD).pack(anchor="w")
-        what = ("Creates HOME-DIRECT (SSH proxy link to your gateway) plus your direct rules. Cloudflare WARP is "
+        what = ("Creates the SSH proxy link to your gateway plus your direct rules. Cloudflare WARP is "
                 "added only if you turn it on (warp_on_gateway)."
                 if app.cfg.has_gateway else "Creates an empty setup. Then add your own servers or import a WireGuard file.")
         label(card, f"{what} After that, everything is edited here.", MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 8))

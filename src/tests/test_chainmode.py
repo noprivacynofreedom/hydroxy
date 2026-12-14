@@ -1,10 +1,17 @@
+import contextlib
+import io
 import json
 import os
 import shutil
+import socket
+import socketserver
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hydroxy import chainmode
 
@@ -62,6 +69,75 @@ class PlanTests(unittest.TestCase):
 
     def test_relay_ip_is_kept_for_the_leak_test(self):
         self.assertEqual(chainmode.plan("separate", "a@b", "ubuntu@203.0.113.5", None)["relay_ip"], "203.0.113.5")
+
+
+class NotesFirstBytes(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.request.settimeout(5)
+        try:
+            self.server.asked.append(self.request.recv(64))
+        except OSError:
+            self.server.asked.append(b"")
+
+
+class RunnerProxyTests(unittest.TestCase):
+    def setUp(self):
+        self.asked = []
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), NotesFirstBytes)
+        self.server.asked = self.asked
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def test_the_exit_check_never_goes_through_a_proxy(self):
+        proxy = f"http://127.0.0.1:{self.server.server_address[1]}"
+        step = {"title": "Leak test from this PC", "argv": [], "pc_check": True}
+        with tempfile.TemporaryDirectory() as folder:
+            plan = Path(folder) / "plan.json"
+            plan.write_text(json.dumps({"steps": [step]}), encoding="utf-8")
+            said = self.run_runner(plan, proxy)
+        self.assertIn("could not reach am.i.mullvad.net", said)
+        self.assertEqual(len(self.asked), 1, self.asked)
+        self.assertFalse(self.asked[0].startswith(b"CONNECT"), self.asked)
+
+    def run_runner(self, plan, proxy):
+        real = socket.getaddrinfo
+        every_name_is_this_server = lambda host, port, *a, **k: real("127.0.0.1", self.server.server_address[1], *a, **k)
+        said = io.StringIO()
+        with mock.patch.object(sys, "argv", ["runner", str(plan)]), mock.patch("builtins.input", return_value=""), \
+                mock.patch("subprocess.run", return_value=mock.Mock(stdout="")), \
+                mock.patch.object(socket, "getaddrinfo", every_name_is_this_server), \
+                mock.patch.dict(os.environ, {"https_proxy": proxy, "HTTPS_PROXY": proxy, "no_proxy": "", "NO_PROXY": ""}), \
+                contextlib.redirect_stdout(said):
+            exec(compile(chainmode.RUNNER, "runner", "exec"), {"__name__": "__main__"})
+        return said.getvalue()
+
+
+@unittest.skipIf(sys.platform == "win32", "opens a Linux terminal")
+class ConsoleTests(unittest.TestCase):
+    KNOWN = ("x-terminal-emulator", "gnome-terminal", "konsole", "xterm")
+
+    def opened(self, installed):
+        started = []
+        which = mock.patch("shutil.which", side_effect=lambda name: f"/opt/{name}" if name in installed else None)
+        popen = mock.patch("subprocess.Popen", side_effect=lambda args, **options: started.append(args))
+        with which, popen:
+            chainmode.run_in_console({"steps": []})
+        self.addCleanup(Path(started[0][-1]).unlink, missing_ok=True)
+        return started[0]
+
+    def test_qterminal_and_alacritty_get_the_runner_after_e_and_kitty_without_a_flag(self):
+        for terminal, flag in (("qterminal", "-e"), ("alacritty", "-e"), ("kitty", "")):
+            with self.subTest(terminal=terminal):
+                argv = self.opened({terminal})
+                self.assertEqual(argv, [f"/opt/{terminal}", *([flag] if flag else []), sys.executable, "-I", "-c",
+                                      chainmode.RUNNER, mock.ANY])
+                self.assertEqual(json.loads(Path(argv[-1]).read_text(encoding="utf-8")), {"steps": []})
+
+    def test_the_new_terminals_are_tried_only_after_the_known_ones(self):
+        for terminal in self.KNOWN:
+            with self.subTest(terminal=terminal):
+                self.assertEqual(self.opened({"qterminal", "alacritty", "kitty", terminal})[0], f"/opt/{terminal}")
 
 
 @unittest.skipUnless(BASH and nft_checks_rules(), "needs bash and a working nft")

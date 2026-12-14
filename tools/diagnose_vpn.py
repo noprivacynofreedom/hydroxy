@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HOST, PATH = "www.gstatic.com", "/generate_204"
 def _homerelay_host() -> str:
-    """The home relay's address from config.json (gateway_host), so no address is written in this file."""
+    """The gateway's address from config.json (gateway_host), so no address is written in this file."""
     try:
         import json
         return json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("gateway_host") or "192.168.1.10"
@@ -86,7 +86,7 @@ print(lines[-1])
 
 droxy = attempt("1. Hydroxy's core is listening (7897)", lambda: connect(("127.0.0.1", 7897)))
 attempt("2. SSH tunnel ports are open (1080)", lambda: connect(("127.0.0.1", 1080)))
-homerelay = attempt("3. The home relay answers on the home network", lambda: connect(HOME))
+homerelay = attempt("3. The gateway answers on the home network", lambda: connect(HOME))
 names = attempt("4. This PC can look up a website name", lambda: socket.getaddrinfo(HOST, 80))
 plain = attempt("5. Internet with no proxy", web)
 direct_homerelay = attempt("6. Internet through HOME-DIRECT (tunnel only)", lambda: through_socks(1080))
@@ -96,9 +96,9 @@ through = attempt("8. Internet through Hydroxy", lambda: web("http://127.0.0.1:7
 if enabled and server.endswith(":7897") and not droxy:
     verdict = "Windows points at Hydroxy but nothing is listening. Turn the Windows proxy off, or start the core."
 elif not homerelay:
-    verdict = "The home relay cannot be reached. Check the VPN's local network sharing."
+    verdict = "The gateway cannot be reached. Check the VPN's local network sharing."
 elif not (direct_homerelay or warp):
-    verdict = "The home relay is reachable but the tunnel carries nothing. The SSH tunnel or the home relay is the problem."
+    verdict = "The gateway is reachable but the tunnel carries nothing. The SSH tunnel or the gateway is the problem."
 elif (direct_homerelay or warp) and not through:
     verdict = "The tunnel works but Hydroxy does not. Send this result and the Logs tab."
 elif not plain and through:

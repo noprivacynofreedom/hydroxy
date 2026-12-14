@@ -122,12 +122,13 @@ def run_in_console(target: str, server: dict) -> None:
     if sys.platform != "win32":
         run = [sys.executable, "-I", "-c", wrapper, ssh, "-t", check_target(target), remote_command(server)]
         for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"),
-                               ("xfce4-terminal", "-x"), ("lxterminal", "-e"), ("xterm", "-e")):
+                               ("xfce4-terminal", "-x"), ("lxterminal", "-e"), ("xterm", "-e"),
+                               ("qterminal", "-e"), ("alacritty", "-e"), ("kitty", "")):
             found = shutil.which(terminal)
             if found:
                 # lxterminal and xfce4 differ in how they take words, so hand them one quoted line where needed
                 words = [shlex.join(run)] if terminal == "lxterminal" else run
-                subprocess.Popen([found, flag, *words], start_new_session=True)
+                subprocess.Popen([found, *([flag] if flag else []), *words], start_new_session=True)
                 return
         raise OSError("No terminal program was found.")
     python = Path(sys.executable).with_name("python.exe")

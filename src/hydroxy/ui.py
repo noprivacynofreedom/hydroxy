@@ -1,6 +1,12 @@
 """Colours, fonts and the two widget helpers shared by the window and its editor."""
 import math
+import sys
 import tkinter as tk
+
+
+def mono_family(platform: str = sys.platform) -> str:
+    return "Consolas" if platform == "win32" else "DejaVu Sans Mono"
+
 
 BG = "#0D0D0D"
 CARD = "#141118"     # Nyx card body
@@ -23,8 +29,8 @@ NYX_BODY = "#141118"
 NYX_HEAD = "#181220"
 NYX_LINE = "#3A1F4F"
 NYX_ACCENT = "#A855F7"
-MONO = ("Consolas", 10)
-MONO_BOLD = ("Consolas", 10, "bold")
+MONO = (mono_family(), 10)
+MONO_BOLD = (mono_family(), 10, "bold")
 
 
 def label(parent, text="", fg=FG, font=FONT, bg=CARD, **kw):
@@ -48,6 +54,21 @@ def button(parent, text, command, primary=False, bg=None):
         relief="flat", bd=0, padx=14, pady=6, cursor="hand2",
     )
     return btn
+
+
+def desktop_dpi(resource: str | None) -> float:
+    try:
+        dpi = float(resource)
+    except (TypeError, ValueError):
+        dpi = 0.0
+    return dpi if 0 < dpi < math.inf else 96.0
+
+
+def use_desktop_scale(root: tk.Tk) -> None:
+    if sys.platform == "win32":
+        return
+    dpi = desktop_dpi(root.option_get("dpi", "Xft"))
+    root.tk.call("tk", "scaling", dpi / 72)
 
 
 def _mix(top: str, under: str, cover: float) -> str:

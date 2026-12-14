@@ -26,6 +26,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import chainmode, linktype
+from .ui import mono_family
 
 HISTORY_S = 90
 CHECK_EVERY_S = 30          # exit check
@@ -34,7 +35,7 @@ PING_EVERY_S = 5
 IP_RE = re.compile(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")
 
 HOPS = ("pc", "homerelay", "exitrelay", "mullvad", "internet")
-NAMES = {"pc": "This PC", "homerelay": "Gateway", "exitrelay": "Relay relay", "mullvad": "Mullvad", "internet": "Internet"}
+NAMES = {"pc": "This PC", "homerelay": "Gateway", "exitrelay": "Relay", "mullvad": "Mullvad", "internet": "Internet"}
 LINK = {"pc": "wg0", "homerelay": "wg0", "exitrelay": "ss0", "mullvad": "mv0"}     # whose counters a hop shows
 ENCRYPTION = {
     "pc": "WireGuard to the gateway (ChaCha20-Poly1305)",
@@ -368,9 +369,12 @@ def _tunnel_state() -> str:
     return nic.state()
 
 
+UNPROXIED = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _fetch_json(url: str):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "doxy"}), timeout=15) as resp:
+        with UNPROXIED.open(urllib.request.Request(url, headers={"User-Agent": "doxy"}), timeout=15) as resp:
             return json.load(resp)
     except Exception:
         return None
@@ -436,9 +440,9 @@ def details(mon: Monitor, key: str, show: bool) -> list[tuple[str, str]]:
 NYX = {"stage": "#07070B", "body": "#141118", "header": "#181220", "line": "#3A1F4F", "inset": "#0F0D13",
        "accent": "#A855F7", "text": "#EEEEEE", "muted": "#AAAAAA", "ok": "#6FD1A6", "bad": "#EF4444",
        "warn": "#E0A552", "off": "#5b6270"}
-MONO = ("Consolas", 10)
-MONO_S = ("Consolas", 9)
-MONO_T = ("Consolas", 11, "bold")
+MONO = (mono_family(), 10)
+MONO_S = (mono_family(), 9)
+MONO_T = (mono_family(), 11, "bold")
 
 
 def badge(status: str) -> str:
