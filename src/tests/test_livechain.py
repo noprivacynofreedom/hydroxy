@@ -128,3 +128,19 @@ class StreamTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModeVerdictTests(unittest.TestCase):
+    def test_no_hole_is_claimed_until_the_gateway_reports_its_mode(self):
+        mon, _ = monitor()
+        mon.tunnel = "on"
+        self.assertTrue(livechain.verdict(mon)[1].startswith("NOT YET KNOWN"))
+        mon.feed("MODE separate")
+        self.assertTrue(livechain.verdict(mon)[1].startswith("HOLE AT RELAY"))
+        mon.feed("MODE nested")
+        self.assertNotIn("HOLE", livechain.verdict(mon)[1])
+
+    def test_the_mode_last_set_from_this_pc_is_the_starting_guess(self):
+        mon = livechain.Monitor(None, "203.0.113.5", "198.51.100.10", mode="nested")
+        self.assertEqual(mon.mode, "nested")
+        self.assertFalse(mon.mode_read)

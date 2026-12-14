@@ -10,6 +10,9 @@ Written in Python with tkinter. No Python packages to install.
 **Hydroxy comes with no server.** You need your own: follow **[Set up your own server](docs/SERVER_SETUP.md)**, or use a
 link or WireGuard file from someone you trust (they can see where your traffic goes).
 
+Get the download from the **Releases** page of the repository: the `windows.zip` or the `linux.tar.gz`.
+Check it against `SHA256SUMS.txt` inside.
+
 1. **Install Python 3.12 or newer**, with tkinter.
    - Windows: [python.org](https://www.python.org/downloads/), with "tcl/tk" ticked.
    - Debian, Ubuntu, Raspberry Pi OS: `sudo apt install python3 python3-tk`
@@ -34,6 +37,10 @@ Until you pick a server the route is DIRECT, which hides nothing.
 - **Leak tests:** exit address, DNS, IPv6 and a UDP / WebRTC test.
 - **System proxy switch**, route rules, direct rules and open-connection list.
 - **Mullvad controls**, if the Mullvad app is installed.
+- **NIC and Chain mode:** every program into WireGuard to your own gateway, then optionally a relay and Mullvad
+  (pick any entry and exit, multihop included) nested inside a Shadowsocks or VLESS link. Each hop is your own and
+  set in the app; see [QUICKSTART.md](QUICKSTART.md).
+- **Updates on request:** Advanced > Settings > Updates checks GitHub only when pressed, and updates the TUN service.
 
 ## Windows and Linux
 
@@ -48,7 +55,7 @@ Until you pick a server the route is DIRECT, which hides nothing.
 ## Without Clash Verge Rev
 
 Take [mihomo](https://github.com/MetaCubeX/mihomo/releases), rename it to `mihomo.exe` (Windows) or `mihomo` (Linux)
-and put it in Hydroxy's folder after installing: `%LOCALAPPDATA%\Programs\Hydroxy` on Windows, `~/.local/share/doxy` on
+and put it in Hydroxy's folder after installing: `%LOCALAPPDATA%\Programs\Hydroxy` on Windows, `~/.local/share/hydroxy` on
 Linux (then `chmod +x` it).
 
 ## Limits
@@ -79,6 +86,12 @@ python tools/make_release.py     # dist/release/ : the Windows zip and the Linux
 ```
 
 The release script stops if a download would contain addresses or names from the builder's own settings.
+
+## More help
+
+- [QUICKSTART.md](QUICKSTART.md): install, update and first checks, step by step.
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md): every screen. [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md): your own server.
+- Found a problem? Open an issue on the repository. Never paste your `data` folder, keys or share links in it.
 
 ## Not affiliated
 

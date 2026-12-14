@@ -582,7 +582,7 @@ class HomeView:
                               + ("Tests: this PC, and the gateway over SSH with read-only commands."
                                  if self.app.cfg.has_gateway else "Tests run from this computer only."), MUTED, SMALL)
         self.hop_text.configure(justify="left", anchor="w")
-        self.hop_text.pack(anchor="w", pady=(4, 0))
+        self.hop_text.pack(anchor="w", pady=(4, 4), before=row)    # results above the buttons, not against the map
 
     def _exceptions_panel(self, card):
         """Programs that may skip the tunnel. Listed here, made real only by the service's own Windows step."""
@@ -752,7 +752,8 @@ class HomeView:
     def test_udp(self):
         exit_ip = (self.app.live.ip or {}).get("ip", "")
         self._busy_text("Sending a UDP request the way a browser's WebRTC does...")
-        self.app._run("hoptest-udp", lambda: [hoptest.udp_leak(exit_ip)],
+        nic_on = self.app.pi.state == "on"
+        self.app._run("hoptest-udp", lambda: [hoptest.udp_leak(exit_ip, nic_on=nic_on)],
                       lambda r: self._show_results("UDP / WebRTC", r))
 
     def _draw_key(self, c):
@@ -1561,7 +1562,8 @@ class HomeView:
     def check_ip(self):
         if not self._controller():
             return
-        port = self.app.cfg.clash_mixed_port
+        # with NIC on, ask the way every app goes: straight out, captured by NIC (the core's route may be unused)
+        port = 0 if self.app.pi.state == "on" else self.app.cfg.clash_mixed_port
 
         def done(info):
             self.app.live.ip = info

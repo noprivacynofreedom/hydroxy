@@ -180,7 +180,7 @@ class UdpLeakTests(unittest.TestCase):
         result = hoptest.udp_leak("203.0.113.9", lambda h, p: "198.51.100.77")
         self.assertEqual(result.status, "fail")
         self.assertIn("198.51.100.77", result.detail)
-        self.assertEqual(hoptest.udp_leak("", lambda h, p: "198.51.100.77").status, "fail")   # unknown exit: still flagged
+        self.assertEqual(hoptest.udp_leak("", lambda h, p: "198.51.100.77").status, "info")   # unknown exit: nothing to compare
 
 
 class MapReflectsTests(unittest.TestCase):
@@ -265,3 +265,11 @@ class AddressBehindTests(unittest.TestCase):
     def test_a_local_forward_also_shows_the_machine_it_leads_to(self):
         found = addresses.address_map(pc="", core_port=7897, hops=[("127.0.0.1", "1082", "192.168.1.10")], exit_ip="")
         self.assertEqual(found["hop0"], "127.0.0.1:1082\n> 192.168.1.10")
+
+
+class UdpNicWordsTests(unittest.TestCase):
+    def test_with_nic_on_the_advice_is_not_to_switch_nic_on(self):
+        on = hoptest.udp_leak("203.0.113.9", lambda h, p: "198.51.100.77", nic_on=True).detail
+        off = hoptest.udp_leak("203.0.113.9", lambda h, p: "198.51.100.77").detail
+        self.assertNotIn("switch NIC on", on)
+        self.assertIn("switch NIC on", off)

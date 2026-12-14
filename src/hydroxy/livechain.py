@@ -73,6 +73,9 @@ def verdict(mon) -> tuple[str, str]:
     """One line on the whole chain: ("ok" | "warn" | "bad", text)."""
     if mon.tunnel != "on":
         return "bad", f"NOT PROTECTED: the WireGuard tunnel is {mon.tunnel}, so this PC does not use the chain"
+    if not mon.mode_read:
+        return "warn", (f"NOT YET KNOWN: the gateway has not reported its chain mode (last set from this PC: "
+                        f"{mon.mode}). Press Check the chain now")
     if mon.mode == "separate":
         return "bad", "HOLE AT RELAY: the tunnel stops there and starts again. Switch Chain mode to Nested"
     if mon.hops["mullvad"].status == "down" or mon.hops["oracle"].status == "down":
@@ -149,12 +152,13 @@ class Monitor:
     """Collects the live data. Pure enough to test: feed() takes the gateway's lines, the probes are injectable."""
 
     def __init__(self, pi_login: str | None, relay_host: str, gateway_host: str, clock=time.time,
-                 tunnel_state=None, fetch=None, ping=None):
+                 tunnel_state=None, fetch=None, ping=None, mode: str | None = None):
         self.pi_login, self.clock = pi_login, clock
         self.hops = {k: Hop(k) for k in HOPS}
         self.hops["pi"].address = gateway_host
         self.hops["oracle"].address = relay_host
-        self.mode = chainmode.MODES[0]
+        self.mode = mode if mode in chainmode.MODES else chainmode.MODES[0]   # until the gateway says
+        self.mode_read = False      # the gateway itself reported the mode
         self.link = "ss"            # gateway > relay link: ss or vless (linktype.py)
         self.events: deque = deque(maxlen=200)
         self.lock = threading.Lock()
@@ -199,9 +203,9 @@ class Monitor:
         elif parts[0] == "MVEP" and len(parts) >= 2:
             self.hops["mullvad"].address = parts[1]
         elif parts[0] == "MODE" and len(parts) == 2 and parts[1] in chainmode.MODES:
-            if parts[1] != self.mode:
+            if parts[1] != self.mode or not self.mode_read:
                 self.event(f"Chain mode is {parts[1]}")
-            self.mode = parts[1]
+            self.mode, self.mode_read = parts[1], True
         elif parts[0] == "LINK" and len(parts) == 2 and parts[1] in linktype.LINKS:
             if parts[1] != self.link:
                 self.event(f"Link to the relay is {linktype.NAMES[parts[1]]}")
@@ -459,7 +463,7 @@ def shared_monitor(app) -> Monitor:
         if pi_login and pi_login.startswith("USER@"):
             pi_login = None
         relay = (saved.get("relay") or "").split("@")[-1]
-        mon = Monitor(pi_login, relay, cfg.gateway_host or "")
+        mon = Monitor(pi_login, relay, cfg.gateway_host or "", mode=saved.get("mode"))
         mon.start()
         app._live_chain_monitor = mon
         app.bind("<Destroy>", lambda e: mon.close() if e.widget is app else None, add="+")   # no ssh left behind

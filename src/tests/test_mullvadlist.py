@@ -22,20 +22,20 @@ def relay(name, ip, key, port, provider="hostA", **extra):
 
 class ListTests(unittest.TestCase):
     def test_parse_keeps_only_usable_active_servers(self):
-        data = [relay("au-syd-wg-101", "203.0.113.3", KEY_A, 3214),
-                relay("au-mel-wg-401", "203.0.113.4", KEY_B, 3307, provider="hostB"),
+        data = [relay("xx-aaa-wg-001", "203.0.113.3", KEY_A, 3214),
+                relay("xx-bbb-wg-002", "203.0.113.4", KEY_B, 3307, provider="hostB"),
                 relay("au-off-wg-001", "203.0.113.5", KEY_A, 3001, active=False),
                 relay("bad name", "203.0.113.6", KEY_A, 3002),
                 relay("au-v6x-wg-001", "2001:db8::1", KEY_A, 3003),
                 relay("au-key-wg-001", "203.0.113.7", "short", 3004),
                 relay("au-prt-wg-001", "203.0.113.8", KEY_A, "3005"),
                 "not a dict"]
-        self.assertEqual([s.hostname for s in mullvadlist.parse(data)], ["au-mel-wg-401", "au-syd-wg-101"])
+        self.assertEqual([s.hostname for s in mullvadlist.parse(data)], ["xx-aaa-wg-001", "xx-bbb-wg-002"])
         self.assertEqual(mullvadlist.parse({"not": "a list"}), [])
 
     def test_multihop_uses_the_entry_address_and_the_exits_port_and_key(self):
-        entry, exit_ = mullvadlist.parse([relay("au-syd-wg-101", "203.0.113.3", KEY_A, 3214),
-                                          relay("au-mel-wg-401", "203.0.113.4", KEY_B, 3307, provider="hostB")])[::-1]
+        entry, exit_ = mullvadlist.parse([relay("xx-aaa-wg-001", "203.0.113.3", KEY_A, 3214),
+                                          relay("xx-bbb-wg-002", "203.0.113.4", KEY_B, 3307, provider="hostB")])
         self.assertEqual(mullvadlist.endpoint(exit_, entry), (KEY_B, "203.0.113.3", 3307))
         self.assertEqual(mullvadlist.endpoint(exit_), (KEY_B, "203.0.113.4", 51820))
         self.assertEqual(mullvadlist.endpoint(exit_, exit_), (KEY_B, "203.0.113.4", 51820))
