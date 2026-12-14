@@ -196,6 +196,35 @@ def _update_card(app) -> None:
     button(card, "Check for updates", check).pack(anchor="w", pady=(6, 0))
     label(card, updater.TIP, MUTED, SMALL, wraplength=760).pack(anchor="w", pady=(2, 0))
     result.pack(anchor="w", pady=(4, 0))
+    _tun_update_row(app, card)
+
+
+def tun_update_words(installed: bool, build, needs: bool) -> tuple[str, str | None]:
+    """(what the TUN service row says, the action its button runs or None for no button)."""
+    if build is None:
+        return "This copy of Hydroxy has no TUN service build to install.", None
+    if not installed:
+        return "The TUN service is not installed. Install opens a PowerShell window with one Windows prompt.", "install"
+    if needs:
+        return ("The TUN service is older than this Hydroxy. Update opens a PowerShell window with two Windows "
+                "prompts; then NIC or TUN asks for its settings once."), "update"
+    return "The TUN service is up to date.", None
+
+
+def _tun_update_row(app, card) -> None:
+    import sys
+    if sys.platform != "win32":
+        return
+    from . import tunservice
+    build = tunservice.bundled()
+    words, action = tun_update_words(tunservice.installed(), build,
+                                     build is not None and tunservice.needs_update(build=build))
+    row = tk.Frame(card, bg=CARD)
+    row.pack(fill="x", pady=(10, 0))
+    if action:
+        button(row, "Install TUN service" if action == "install" else "Update TUN service",
+               lambda: app.footer.configure(text=tunservice.manage_in_console(action, build)[1])).pack(side="left")
+    label(row, words, MUTED, SMALL, wraplength=640).pack(side="left", padx=(10 if action else 0, 0))
 
 
 def _vpn_card(app) -> None:

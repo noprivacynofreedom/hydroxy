@@ -35,6 +35,16 @@ class UpdaterTests(unittest.TestCase):
         self.assertIsNone(updater.built_at())
 
 
+class TunRowTests(unittest.TestCase):
+    def test_the_tun_row_offers_install_update_or_nothing(self):
+        from hydroxy import editor
+        build = object()
+        self.assertEqual(editor.tun_update_words(False, build, False)[1], "install")
+        self.assertEqual(editor.tun_update_words(True, build, True)[1], "update")
+        self.assertIsNone(editor.tun_update_words(True, build, False)[1])
+        self.assertIsNone(editor.tun_update_words(True, None, True)[1])
+
+
 from tests import test_startup  # noqa: E402
 
 
