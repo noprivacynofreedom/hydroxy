@@ -1,6 +1,42 @@
+import json
+import os
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 from hydroxy import livechain
+
+
+class Echo(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = json.dumps({"asked for": self.path}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class FetchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Echo)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}/json"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def test_a_proxy_from_the_environment_is_not_used(self):
+        proxy = f"http://127.0.0.1:{self.server.server_address[1]}"
+        with mock.patch.dict(os.environ, {"http_proxy": proxy, "HTTP_PROXY": proxy, "no_proxy": "", "NO_PROXY": ""}):
+            self.assertEqual(livechain._fetch_json(self.url), {"asked for": "/json"})
 
 
 class Clock:
@@ -17,8 +53,8 @@ def monitor(state="on", answer=None, clock=None):
     def fetch(url):
         calls.append(url)
         if "dnsleak" in url:
-            return [{"ip": "185.65.1.1", "mullvad_dns": True}]
-        return answer if answer is not None else {"ip": "185.65.135.9", "mullvad_exit_ip": True, "city": "Sydney", "country": "Australia"}
+            return [{"ip": "198.51.100.1", "mullvad_dns": True}]
+        return answer if answer is not None else {"ip": "198.51.100.9", "mullvad_exit_ip": True, "city": "Berlin", "country": "Germany"}
     mon = livechain.Monitor("pi@192.168.1.10", "203.0.113.5", "192.168.1.10", clock=clock or Clock(),
                             tunnel_state=lambda: state, fetch=fetch, ping=lambda host: 3.0)
     return mon, calls
@@ -26,7 +62,7 @@ def monitor(state="on", answer=None, clock=None):
 
 class MaskTests(unittest.TestCase):
     def test_masks_every_address_unless_shown(self):
-        self.assertEqual(livechain.mask("relay 203.0.113.5 > 185.65.135.9"), "relay 203.•.•.• > 185.•.•.•")
+        self.assertEqual(livechain.mask("relay 203.0.113.5 > 198.51.100.9"), "relay 203.•.•.• > 198.•.•.•")
         self.assertEqual(livechain.mask("203.0.113.5", show=True), "203.0.113.5")
 
 
@@ -44,7 +80,7 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(mon.dns_state.startswith("pass"))
         self.assertEqual(len(calls), 2)
         logged = " ".join(text for _, text in mon.events)
-        self.assertNotIn("185.65.135.9", livechain.mask(logged))
+        self.assertNotIn("198.51.100.9", livechain.mask(logged))
 
     def test_exit_on_the_relay_or_not_mullvad_is_a_leak(self):
         mon, _ = monitor(answer={"ip": "203.0.113.5", "mullvad_exit_ip": False})

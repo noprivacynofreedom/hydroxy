@@ -13,6 +13,7 @@ import json
 import os
 import pkgutil
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -28,8 +29,10 @@ SERVICE = f"WireGuardTunnel${NAME}"
 SERVICES = (SERVICE, *(f"WireGuardTunnel${n}" for n in LEGACY))
 DEFAULT_GATEWAY = "10.10.0.1"                      # tools/pi/setup-wireguard.sh's address for the gateway
 GATEWAY = DEFAULT_GATEWAY                          # set from the settings by configure()
-LOG = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "hydroxy-wg.log"
+LOG = (Path(os.environ.get("USERPROFILE", str(Path.home()))) / "hydroxy-wg.log" if WINDOWS
+       else Path("/var/log/hydroxy/hydroxy-wg.log"))
 SCRIPT = "hydroxy-wg.ps1" if WINDOWS else "hydroxy-wg.sh"
+ROOT_SCRIPT = Path("/usr/libexec/hydroxy/hydroxy-wg.sh")
 _NO_SERVICE = 1060
 WAIT_S = 150.0          # the script's checks can take over a minute
 MEMORY = "pi_tunnel.json"
@@ -44,8 +47,18 @@ def configure(gateway: str) -> None:
         GATEWAY = DEFAULT_GATEWAY
 
 
+def root_owned(path: Path, st: os.stat_result) -> bool:
+    return stat.S_ISREG(st.st_mode) and not path.is_symlink() and st.st_uid == 0 and not st.st_mode & 0o022
+
+
 def script_path(app_dir: Path = APP_DIR) -> Path | None:
     """tools/pc beside the app (or one level up when running from src/); the packed app carries its own copy."""
+    if not WINDOWS:
+        try:
+            if root_owned(ROOT_SCRIPT, ROOT_SCRIPT.stat()):
+                return ROOT_SCRIPT
+        except OSError:
+            pass
     for base in (app_dir, app_dir.parent):
         path = base / "tools" / "pc" / SCRIPT
         if path.is_file():

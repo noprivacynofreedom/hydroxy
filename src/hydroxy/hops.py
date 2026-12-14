@@ -184,6 +184,8 @@ def validate(data: dict) -> dict:
         raise ValueError("profiles.json is not in the expected form.")
     data.setdefault("presets", [])
     seen: set[str] = set()
+    if not all(isinstance(h, dict) for h in data["hops"]):
+        raise ValueError("Every hop must be an entry with name, protocol, server and port.")
     names = {h.get("name") for h in data["hops"]}
     for h in data["hops"]:
         plain = {k: v for k, v in h.items() if not k.endswith("_protected")}

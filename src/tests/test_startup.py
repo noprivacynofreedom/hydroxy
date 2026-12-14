@@ -1,7 +1,10 @@
 """Tests for startup cleanup (which processes count as Hydroxy's) and for the window's buttons."""
 import dataclasses
 import gc
+import json
+import os
 import shutil
+import sys
 import tempfile
 import time
 import tkinter as tk
@@ -9,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from hydroxy import app, startup
+from hydroxy import app, startup, ui
 from hydroxy.config import Config
 from tests.test_checks import healthy_facts
 
@@ -42,6 +45,14 @@ class LeftoverMatchTests(unittest.TestCase):
         self.assertEqual(apps, [10, 14, 16])
         self.assertEqual(cores, [20])   # never Clash Verge's own core
 
+    def test_the_python_of_a_virtual_environment_counts_as_a_hydroxy_window(self):
+        running = [proc(40, "python", "python -m hydroxy"), proc(41, "python", "python server.py")]
+        killed = []
+        note = startup.clean_up(CORE, CFG_FILE, set(), lister=lambda names: [p for p in running if p["name"] in names],
+                                kill=killed.append)
+        self.assertEqual(killed, [40])
+        self.assertIn("older Hydroxy window (process 40)", note.message)
+
     def test_window_is_stopped_before_its_core(self):
         killed = []
         note = startup.clean_up(CORE, CFG_FILE, {11}, lister=lambda names: PROCS, kill=killed.append)
@@ -52,6 +63,116 @@ class LeftoverMatchTests(unittest.TestCase):
         killed = []
         note = startup.clean_up(CORE, CFG_FILE, {11}, lister=lambda names: [], kill=killed.append)
         self.assertEqual((killed, note.core_was_running, note.message), ([], False, ""))
+
+
+BROKEN_CONFIG_ERRORS = (OSError(13, "Permission denied"), ValueError("Expecting value: line 1 column 1 (char 0)"))
+
+
+class ConfigRecoveryTests(unittest.TestCase):
+    def broken_load(self, error, steps):
+        answers = iter([error, "defaults"])
+
+        def load():
+            steps.append("load")
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        return load
+
+    def test_a_config_that_loads_is_used_without_a_question(self):
+        ask, rename = mock.Mock(), mock.Mock()
+        self.assertEqual(app._load_config_or_start_over(lambda: "config", ask, rename), "config")
+        ask.assert_not_called()
+        rename.assert_not_called()
+
+    def test_a_broken_config_is_set_aside_once_then_loaded_again(self):
+        for error in BROKEN_CONFIG_ERRORS:
+            with self.subTest(error=type(error).__name__):
+                steps = []
+                ask = lambda: steps.append("ask") or True
+                rename = lambda: steps.append("rename")
+                loaded = app._load_config_or_start_over(self.broken_load(error, steps), ask, rename)
+                self.assertEqual(loaded, "defaults")
+                self.assertEqual(steps, ["load", "ask", "rename", "load"])
+
+    def test_no_keeps_the_file_and_gives_no_config(self):
+        for error in BROKEN_CONFIG_ERRORS:
+            with self.subTest(error=type(error).__name__):
+                steps = []
+                ask = lambda: steps.append("ask") or False
+                rename = lambda: steps.append("rename")
+                loaded = app._load_config_or_start_over(self.broken_load(error, steps), ask, rename)
+                self.assertIsNone(loaded)
+                self.assertEqual(steps, ["load", "ask"])
+
+    def test_a_rename_that_fails_is_not_hidden_and_nothing_is_loaded_again(self):
+        steps = []
+
+        def rename():
+            steps.append("rename")
+            raise OSError(5, "Input/output error")
+
+        with self.assertRaises(OSError):
+            app._load_config_or_start_over(self.broken_load(ValueError("broken"), steps), lambda: True, rename)
+        self.assertEqual(steps, ["load", "rename"])
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.folder = Path(self.dir.name)
+        self.config = self.folder / "config.json"
+        self.ask = self.start_patch(mock.patch("hydroxy.app.messagebox.askokcancel", return_value=True))
+        self.window = self.start_patch(mock.patch.object(app, "App"))
+        self.start_patch(mock.patch.dict(os.environ, {"PROXY_GUI_CONFIG": str(self.config)}))
+        self.start_patch(mock.patch("hydroxy.app.shutil.which", return_value=None))
+        self.start_patch(mock.patch.object(app, "_watch_exit_signals"))
+        self.addCleanup(os.umask, os.umask(0o022))
+
+    def start_patch(self, patch):
+        started = patch.start()
+        self.addCleanup(patch.stop)
+        return started
+
+    def test_a_good_config_opens_the_window_without_a_question(self):
+        self.config.write_text(json.dumps({"socks_port": 1081}), encoding="utf-8")
+        self.assertEqual(app.main(), 0)
+        self.ask.assert_not_called()
+        self.assertEqual(self.window.call_args.args[0].socks_port, 1081)
+        self.window.return_value.mainloop.assert_called_once_with()
+
+    def test_yes_sets_a_broken_config_aside_and_the_window_opens_with_defaults(self):
+        for broken in ('{"socks_port": 1081', "[]", '{"no_such_key": 1}'):
+            with self.subTest(content=broken):
+                self.config.write_text(broken, encoding="utf-8")
+                self.ask.reset_mock()
+                self.assertEqual(app.main(), 0)
+                self.ask.assert_called_once()
+                self.assertFalse(self.config.exists())
+                self.assertEqual((self.folder / "config.json.broken").read_text(encoding="utf-8"), broken)
+                self.assertEqual(self.window.call_args.args[0].socks_port, 1080)
+                self.window.return_value.core.stop.assert_called_with()
+
+    def test_no_exits_with_an_error_code_and_no_window(self):
+        self.config.write_text('{"socks_port": 1081', encoding="utf-8")
+        self.ask.return_value = False
+        self.assertEqual(app.main(), 1)
+        self.ask.assert_called_once()
+        self.window.assert_not_called()
+        self.assertEqual(self.config.read_text(encoding="utf-8"), '{"socks_port": 1081')
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["config.json"])
+
+    def test_a_config_that_cannot_be_renamed_is_reported_and_no_window_opens(self):
+        self.config.write_text('{"socks_port": 1081', encoding="utf-8")
+        error = self.start_patch(mock.patch("hydroxy.app.messagebox.showerror"))
+        self.start_patch(mock.patch("hydroxy.app.os.replace", side_effect=OSError(5, "Input/output error")))
+        self.assertEqual(app.main(), 1)
+        self.ask.assert_called_once()
+        error.assert_called_once()
+        self.window.assert_not_called()
+        self.assertEqual(self.config.read_text(encoding="utf-8"), '{"socks_port": 1081')
 
 
 class WindowBase(unittest.TestCase):
@@ -79,10 +200,16 @@ class WindowBase(unittest.TestCase):
                                return_value={"tun": False, "pi": False, "tunnel": False, "verge": False})
         self.find = quit_find.start()
         self.addCleanup(quit_find.stop)
+        scale = mock.patch("hydroxy.app.use_desktop_scale")
+        scale.start()
+        self.addCleanup(scale.stop)
         self.tmp = tempfile.mkdtemp()
+        self.cfg = dataclasses.replace(Config(gateway_host="192.168.1.10"), data_dir=self.tmp)
+        self.build_window()
+
+    def build_window(self):
         try:
-            cfg = dataclasses.replace(Config(gateway_host="192.168.1.10"), data_dir=self.tmp)
-            self.win = app.App(cfg, facts=healthy_facts(cfg))
+            self.win = app.App(self.cfg, facts=healthy_facts(self.cfg))
         except tk.TclError:
             self.skipTest("no display")
         self.win.withdraw()
@@ -110,6 +237,26 @@ class WindowBase(unittest.TestCase):
             yield from self.buttons(child)
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows keeps Tk's own scale")
+class DesktopScaleTests(WindowBase):
+    def window_scaled_by(self, dpi):
+        self.pump(lambda: not self.win.busy)
+        self.win.destroy()
+        self.win = None
+        gc.collect()
+        with mock.patch("hydroxy.app.use_desktop_scale", ui.use_desktop_scale), \
+                mock.patch.object(tk.Tk, "option_get", return_value=dpi):
+            self.build_window()
+
+    def test_without_a_desktop_dpi_the_window_is_scaled_for_96(self):
+        self.window_scaled_by("")
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 96 / 72, delta=0.02)
+
+    def test_the_desktop_dpi_sets_the_scale_of_the_window(self):
+        self.window_scaled_by("192")
+        self.assertAlmostEqual(self.win.tk.call("tk", "scaling"), 192 / 72, delta=0.04)
+
+
 class WindowTests(WindowBase):
     def test_control_tab_loads_router_details(self):
         self.win.show_tab("control")
@@ -130,6 +277,32 @@ class WindowTests(WindowBase):
         self.win._supervise_tick()
         self.assertTrue(button.winfo_exists())
         self.assertIn("new log line", self.win.core_log.get("1.0", "end"))
+
+
+@unittest.skipIf(sys.platform == "win32", "Windows runs the firewall commands")
+class PortsOnLinuxTests(WindowBase):
+    def setUp(self):
+        super().setUp()
+        for name in ("askokcancel", "askyesno", "showwarning", "showerror"):
+            patch = mock.patch(f"hydroxy.app.messagebox.{name}", side_effect=AssertionError(f"{name} is a dialog"))
+            patch.start()
+            self.addCleanup(patch.stop)
+        info = mock.patch("hydroxy.app.messagebox.showinfo")
+        self.info = info.start()
+        self.addCleanup(info.stop)
+
+    def test_port_blocks_say_they_are_for_windows_only(self):
+        self.assertFalse(self.win._run_firewall("Block from the internet", ["x"]))
+        self.info.assert_called_once_with("Block from the internet", mock.ANY)
+        self.assertIn("Windows only", self.info.call_args.args[1])
+        self.assertFalse((Path(self.tmp) / "port_limits.ps1").exists())
+
+    def test_the_undo_button_changes_nothing(self):
+        self.win.footer.configure(text="before")
+        self.win._unlimit_ports()
+        self.info.assert_called_once()
+        self.assertEqual(self.win.footer.cget("text"), "before")
+        self.assertFalse(self.win._port_limits_file().exists())
 
 
 if __name__ == "__main__":

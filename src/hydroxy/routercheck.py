@@ -13,7 +13,7 @@ import socket
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from .hoptest import Result
 
@@ -94,12 +94,22 @@ def discover(timeout: float = 2.5) -> str:
         sock.close()
 
 
+class _OnlyPrivateRedirects(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        target = urljoin(req.full_url, headers.get("location") or headers.get("uri") or "")
+        if not private_url(target):
+            return None
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 4.0) -> str:
     if not private_url(url):
         return ""
     request = urllib.request.Request(url, data=data, headers=headers or {})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
+        with urllib.request.build_opener(_OnlyPrivateRedirects).open(request, timeout=timeout) as reply:
             return reply.read(65536).decode("utf-8", "replace")
     except (OSError, ValueError):
         return ""

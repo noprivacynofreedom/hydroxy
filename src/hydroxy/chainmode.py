@@ -316,7 +316,8 @@ for step in plan["steps"]:
         continue
     if step.get("pc_check"):
         try:
-            with urllib.request.urlopen("https://am.i.mullvad.net/json", timeout=15) as resp:
+            unproxied = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with unproxied.open("https://am.i.mullvad.net/json", timeout=15) as resp:
                 info = json.load(resp)
         except Exception as exc:
             print("FAIL this PC could not reach am.i.mullvad.net: %s" % exc); ok = False; continue
@@ -511,10 +512,11 @@ def run_in_console(steps: dict) -> None:
     if sys.platform == "win32":
         subprocess.Popen(argv, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=os.environ.get("USERPROFILE"))
         return
-    for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e")):
+    for terminal, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e"),
+                           ("qterminal", "-e"), ("alacritty", "-e"), ("kitty", "")):
         found = shutil.which(terminal)
         if found:
-            subprocess.Popen([found, flag, *argv], start_new_session=True)
+            subprocess.Popen([found, *([flag] if flag else []), *argv], start_new_session=True)
             return
     raise OSError("No terminal program was found.")
 

@@ -8,6 +8,7 @@ scanned for this PC's own addresses and names: a hit stops the release. Run the 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import io
 import json
 import re
@@ -24,6 +25,15 @@ from build import build  # noqa: E402
 PACKAGING = ROOT / "packaging"
 OUT = ROOT / "dist" / "release"
 GENERIC = {"192.168.1.1", "127.0.0.1", "", "DIRECT", "PI-WARP", "PI-DIRECT", "steam.exe", "steamwebhelper.exe", "steamservice.exe", "gameoverlayui.exe"}   # app-wide words, not personal
+SHARED_IPS = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9"}   # public DNS: the same on every PC
+
+
+def public(ip: str) -> bool:
+    """An internet address saved by this PC (a relay, an exit, home). Home-network and tunnel addresses are the same on many PCs."""
+    try:
+        return ipaddress.ip_address(ip).is_global and ip not in SHARED_IPS
+    except ValueError:
+        return False
 
 
 def private_words(root: Path = ROOT) -> set[str]:
@@ -40,16 +50,20 @@ def private_words(root: Path = ROOT) -> set[str]:
             for item in value:
                 collect(item)
 
-    config = root / "config.json"
-    if config.is_file():
-        collect(json.loads(config.read_text(encoding="utf-8")))
-    for hop_file, key in ((root / "data" / "profiles.json", "hops"), (root / "data" / "routing.json", "servers")):
-        if hop_file.is_file():
-            for entry in json.loads(hop_file.read_text(encoding="utf-8")).get(key, []):
-                words.add(str(entry.get("server", "")))
-    extra = root / "data" / "release-private-words.txt"   # git-ignored
-    if extra.is_file():
-        words.update(line.strip() for line in extra.read_text(encoding="utf-8").splitlines())
+    for place in (root, root / "src"):
+        config = place / "config.json"
+        if config.is_file():
+            collect(json.loads(config.read_text(encoding="utf-8")))
+        for hop_file, key in ((place / "data" / "profiles.json", "hops"), (place / "data" / "routing.json", "servers")):
+            if hop_file.is_file():
+                for entry in json.loads(hop_file.read_text(encoding="utf-8")).get(key, []):
+                    words.add(str(entry.get("server", "")))
+        for saved in sorted((place / "data").glob("*.json")):   # every address saved by this PC (relays, home, exits)
+            text = saved.read_text(encoding="utf-8", errors="ignore")
+            words.update(ip for ip in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text) if public(ip))
+        extra = place / "data" / "release-private-words.txt"   # git-ignored
+        if extra.is_file():
+            words.update(line.strip() for line in extra.read_text(encoding="utf-8").splitlines())
     shared = ("c:" + chr(92) + "program files", "/usr/")   # standard install places are the same on every PC
     return {w for w in words if len(w) >= 3 and w not in GENERIC and not w.lower().startswith(shared)}
 
@@ -84,12 +98,16 @@ def files(app: bytes) -> dict[str, dict[str, bytes]]:
                "README.txt": text("README.txt", "\r\n")}
     service = ROOT / "tun" / "dist" / "hydroxy-tun.release.exe"     # optional: per-app rules while NIC is on
     if service.is_file():
-        windows["tun/dist/droxy-tun.release.exe"] = service.read_bytes()
+        windows["tun/dist/hydroxy-tun.release.exe"] = service.read_bytes()   # the name tun/manage.ps1 looks for
         windows["tun/manage.ps1"] = (ROOT / "tun" / "manage.ps1").read_bytes()
         windows["tun/settings.proposal.json"] = (json.dumps(TUN_START, indent=2) + "\n").encode()
+    linux = {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")}
+    script = ROOT / "tools" / "pc" / "hydroxy-wg.sh"
+    if script.is_file():
+        linux["hydroxy-wg.sh"] = script.read_bytes()
     return {
         "windows": windows,
-        "linux": {"Hydroxy.pyzw": app, "install.sh": text("install.sh", "\n"), "README.txt": text("README.txt", "\n")},
+        "linux": linux,
     }
 
 

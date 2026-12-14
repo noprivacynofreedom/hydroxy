@@ -7,11 +7,11 @@ To install a new build, follow [QUICKSTART.md](../QUICKSTART.md) in the repo roo
 ## What Hydroxy is, and what it gets you
 
 Hydroxy is your own private proxy app for Windows. It runs a proxy engine (the mihomo core), sends your traffic through
-your own Raspberry Pi, and shows you where everything goes.
+your own gateway (a Raspberry Pi or a small server), and shows you where everything goes.
 
 What it achieves:
 
-- **Your traffic leaves through your own route** (Pi direct, or Pi through WARP), not straight from your PC.
+- **Your traffic leaves through your own route** (gateway direct, or gateway through WARP), not straight from your PC.
 - **Proof, not hope:** website tests, exit address, and a live map that only claims what it has proven.
 - **TUN mode:** one switch that captures *all* programs, not only the ones set to use a proxy. While it is on,
   anything that tries to go around the tunnel is blocked, not leaked.
@@ -21,7 +21,7 @@ What it achieves:
 
 1. Install Python 3.12 with tkinter. Nothing else to install.
 2. Open Hydroxy from the Desktop shortcut. It starts the core if one is not running.
-3. The header shows **Tunnel: on** when the SSH tunnel to the Pi is up. If it says **Start tunnel**, press it.
+3. The header shows **Tunnel: on** when the SSH tunnel to the gateway is up. If it says **Start tunnel**, press it.
 4. Press **Run full check**. Green means traffic got through.
 
 > Screenshot: Overview screen with the map (add yours here)
@@ -46,8 +46,8 @@ On Overview, under the map, the **Look closer** row has four controls.
 | Control | What it does |
 |---|---|
 | **Show addresses** | Adds an address under every device on the map, in any layout. It switches itself off after a minute, is never saved or logged, and says "address not known" where it has none. |
-| **Test from this PC** | Ping and TCP connect to the Pi, a DNS lookup, and a trace to the Pi. |
-| **Test from the Pi** | Runs fixed read-only commands on the Pi over SSH: ping to its router and to the internet, DNS, and a check that the Pi's own link toward its router is inside WARP. Nothing is installed or changed. Needs `"gateway_user": "<login name>"` in `config.json`. |
+| **Test from this PC** | Ping and TCP connect to the gateway, a DNS lookup, and a trace to the gateway. |
+| **Test from the gateway** | Runs fixed read-only commands on the gateway over SSH: ping to its router and to the internet, DNS, and a check that the gateway's own link toward its router is inside WARP. Nothing is installed or changed. Needs `"gateway_user": "<login name>"` in `config.json`. |
 | **UDP / WebRTC leak test** | Sends a STUN request by UDP straight from this PC, the way a browser's WebRTC does. A reply showing an address other than your route's exit is a leak. With TUN on, UDP is refused, so no reply is the correct result. |
 
 The line under the map shows how many TCP and UDP connections are open now.
@@ -55,9 +55,9 @@ The line under the map shows how many TCP and UDP connections are open now.
 **What reaches the map.** A failed test turns the exit leg red with "LEAK FOUND" and the test's name, and adds a
 finding. Unencrypted connections already show red as "UNENCRYPTED TRAFFIC". A passing test adds nothing red.
 
-**Limits.** ICMP ping cannot cross a proxy, so beyond the Pi the tests use TCP and HTTP. "No UDP reply" only counts
+**Limits.** ICMP ping cannot cross a proxy, so beyond the gateway the tests use TCP and HTTP. "No UDP reply" only counts
 as safe if the PC has internet at that moment; otherwise the test says inconclusive. Traceroute is not installed on
-the Pi by default, so that single test is skipped there. The Pi's own ordinary traffic (updates, DNS lookups) is not
+the gateway by default, so that single test is skipped there. The gateway's own ordinary traffic (updates, DNS lookups) is not
 inside WARP by design; the test shows this as information, not as a failure.
 
 ### Router check, kill switch and timed leak test
@@ -68,14 +68,14 @@ inside WARP by design; the test shows this as information, not as a failure.
 
 ### The map and the switches
 
-- **One map:** This PC > Hydroxy > Raspberry Pi > Cloudflare WARP > VPN > Internet, always in that order. What carries traffic is lit and animated; everything else is grey and says disconnected. A chain of servers shows one stop each, and a multihop VPN reads "multihop" (click the eye for the server names).
+- **One map:** This PC > Hydroxy > Gateway > Cloudflare WARP > VPN > Internet, always in that order. What carries traffic is lit and animated; everything else is grey and says disconnected. A chain of servers shows one stop each, and a multihop VPN reads "multihop" (click the eye for the server names).
 - **Switches:** TUN, System proxy, VPN, Animations, Auto ping and Show addresses are switches. A switch shows only what the backend reports. After a click it shows STARTING or STOPPING with a spinner until the backend confirms; if the change does not arrive it says DID NOT START or DID NOT STOP for 15 seconds. The Windows administrator prompt for TUN opens in front of Hydroxy.
 - **Envelopes:** each envelope is one request Hydroxy made. A red envelope at the start of the route means Hydroxy sent a request and got no reply (it cannot tell where it stopped). Envelopes appear only while Hydroxy is carrying traffic.
 - **What TUN blocks and carries:** the button under Look closer lists what the service blocks (direct internet, DNS outside the tunnel, UDP, IPv6), what it allows, and which programs hold internet connections now.
 
 ## TUN mode
 
-TUN is a separate Windows service called `droxy-tun`. It is a program Hydroxy installs once, with your approval.
+TUN is a separate Windows service called `hydroxy-tun`. It is a program Hydroxy installs once, with your approval.
 
 **Install (once).** In a normal PowerShell:
 
@@ -93,7 +93,7 @@ codes with the ones Claude gave you, then type the confirmation it asks for.
 | Off | Not running. Normal internet. |
 | Starting | Adapter coming up. Nothing is proven yet. |
 | On | Adapter up, core alive, blocking rules counted, route answers. Only then. |
-| Route down | The Pi route is not answering. **Everything is blocked, not leaked.** |
+| Route down | The gateway route is not answering. **Everything is blocked, not leaked.** |
 | Core down / Problem / Unknown | See "When something breaks". |
 
 Turning TUN **off** needs the Windows administrator prompt again. That is on purpose.
@@ -125,21 +125,21 @@ Each step is gated by an integrity check and a typed confirmation.
 
 **Prerequisites**
 - Windows 11, Administrator rights available through the UAC prompt.
-- A built service binary at `tun\dist\droxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
+- A built service binary at `tun\dist\hydroxy-tun.release.exe` (from `cargo build --release --offline` in `tun\`).
 - An approved route in `tun\settings.proposal.json` (server, port, home ranges, direct programs).
 - Clash Verge installed at `C:\Program Files\Clash Verge`: the installer copies its `verge-mihomo.exe` as the core until Hydroxy has its own.
 - No other proxy or TUN software holding port 7897 or the adapter name.
 
 **Install**
-1. Record the SHA-256 of the binary: `Get-FileHash .\tun\dist\droxy-tun.release.exe`. Current build:
+1. Record the SHA-256 of the binary: `Get-FileHash .\tun\dist\hydroxy-tun.release.exe`. Current build:
    `7aa2bee1b76b3e11ad5316895acdaf9428e619c70b44f2676cb4c77100375680`.
 2. Run `& ".\tun\manage.ps1"` from an ordinary PowerShell (the script refuses to run from an elevated one). It starts the binary elevated through UAC.
 3. The elevated binary prints its own SHA-256, the SHA-256 of the proxy core it will copy, the owner SID, and any
    approved programs located outside Program Files or Windows. Compare the first two against the values recorded in
    step 1 and the release notes. **Stop if either differs.**
 4. Review the settings summary (route, home ranges, direct programs) and type the confirmation.
-5. The installer creates `C:\Program Files\Droxy` and `C:\ProgramData\Droxy`, sets Administrators as owner with
-   protected ACLs, registers the `droxy-tun` service with a restricted security descriptor (the operator may start
+5. The installer creates `C:\Program Files\Hydroxy` and `C:\ProgramData\Hydroxy`, sets Administrators as owner with
+   protected ACLs, registers the `hydroxy-tun` service with a restricted security descriptor (the operator may start
    and read it, not stop, reconfigure or delete it), and refuses to run if the data folder already exists.
 6. Verify: Hydroxy's TUN button reads **Not set up** before and **Off** after. Start it; the state must reach **On**
    (adapter up, core alive, blocking rules counted, route answering).
@@ -168,7 +168,7 @@ rules are not persistent, so a Windows restart also clears them.
 and reported rather than hidden.
 
 **Verification after any install or update**
-- `C:\ProgramData\Droxy\snapshot.json` is rewritten at least every 3 seconds while the service runs.
+- `C:\ProgramData\Hydroxy\snapshot.json` is rewritten at least every 3 seconds while the service runs.
 - With TUN on and the system proxy off, the exit address matches the route, not the ISP.
 - A socket bound to the physical adapter fails to connect (the blocking rules hold).
 - DNS queries resolve to the tunnel's fake-IP range and are not visible on the physical adapter.
@@ -220,11 +220,11 @@ Windows will not do that. The core's own temporary config holds the keys while i
 
 | Symptom | Do this |
 |---|---|
-| **No internet at all, TUN shows Route down** | The Pi route is down. Check the Pi is on, then the header **Tunnel** button. Rules stay on by design. |
+| **No internet at all, TUN shows Route down** | The gateway route is down. Check the gateway is on, then the header **Tunnel** button. Rules stay on by design. |
 | **No internet at all, TUN says Unknown or Core down** | Open an ordinary (not administrator) PowerShell and run `& ".\tun\manage.ps1" -Action unblock`; the script asks for administrator rights itself and refuses to run from an elevated window. If that fails, restart Windows: blocking rules do not survive a restart. |
 | **TUN button does nothing** | Service not installed (button says "Not set up"). Run the install above. |
 | **Windows says access denied on start** | The install may be incomplete. Run `& ".\tun\manage.ps1" -Action uninstall`, then install again. |
-| **Header says Start tunnel** | The SSH link to the Pi is down. Press it. If it fails, check the Pi. |
+| **Header says Start tunnel** | The SSH link to the gateway is down. Press it. If it fails, check the gateway. |
 | **Exit address shows your home address** | The proxy is not in use. Check the system proxy switch on Overview, or turn TUN on. |
 | **Map says "NOT PROVEN"** | Nothing is wrong yet; Hydroxy just has not proven it. Press **Run full check**. |
 | **Port 7897 already used** | Another proxy app (for example Clash Verge) is running. Exit it. |
@@ -240,7 +240,7 @@ Windows will not do that. The core's own temporary config holds the keys while i
 - **Random secret per run.** Any action needs a per-run random token. Inputs are validated. Secrets are never logged.
 - **TUN service protections:** settings and files are admin-owned; the service cannot be stopped or changed by your
   normal account; turning TUN off needs the Windows prompt; no shell strings are built from input.
-- **Hydroxy does not change** Clash Verge, Windows services or your Pi without you confirming.
+- **Hydroxy does not change** Clash Verge, Windows services or your gateway without you confirming.
 
 **Not guaranteed:** no software can promise "no leaks, no entry points". What Hydroxy gives you is tests that you can
 repeat. Known gaps are listed in the task board.

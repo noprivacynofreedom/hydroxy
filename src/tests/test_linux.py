@@ -1,9 +1,11 @@
 """The Linux parsers and the no-gateway setup a new user starts with. Pure: runs on any system."""
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from hydroxy import linux, routing
 from hydroxy.config import Config
@@ -56,7 +58,8 @@ class ParserTests(unittest.TestCase):
 class ProxyTests(unittest.TestCase):
     def test_set_proxy_points_at_this_computer_then_turns_manual_on(self):
         calls = []
-        linux.set_proxy(7897, runner=lambda args, **kw: calls.append(args) or SimpleNamespace(returncode=0))
+        linux.set_proxy(7897, runner=lambda args, **kw: calls.append(args) or SimpleNamespace(returncode=0),
+                        desktop="GNOME")
         self.assertIn(["gsettings", "set", "org.gnome.system.proxy.socks", "port", "7897"], calls)
         self.assertEqual(calls[-1], ["gsettings", "set", "org.gnome.system.proxy", "mode", "manual"])
 
@@ -66,8 +69,42 @@ class ProxyTests(unittest.TestCase):
 
     def test_read_proxy(self):
         values = {"mode": "'manual'\n", "host": "'127.0.0.1'\n", "port": "7897\n"}
-        self.assertEqual(linux.read_proxy(lambda args: values[args[-1]]), (True, "127.0.0.1:7897"))
-        self.assertEqual(linux.read_proxy(lambda args: ""), (False, ""))
+        self.assertEqual(linux.read_proxy(lambda args: values[args[-1]], desktop="GNOME"), (True, "127.0.0.1:7897"))
+        self.assertEqual(linux.read_proxy(lambda args: "", desktop="GNOME"), (False, ""))
+
+
+class DesktopProxyTests(unittest.TestCase):
+    FOLLOWING = ("GNOME", "ubuntu:GNOME", "pop:GNOME", "Zorin:GNOME", "ubuntu:GNOME-Flashback:Flashback",
+                 "X-Cinnamon", "Budgie:GNOME", "ubuntu:Unity", "Pantheon", "MATE")
+
+    def test_desktops_on_the_gnome_setting_are_followed(self):
+        for desktop in self.FOLLOWING:
+            with self.subTest(desktop=desktop):
+                self.assertTrue(linux.follows_gnome_proxy(desktop))
+
+    def test_desktops_with_their_own_settings_are_not(self):
+        for desktop in ("KDE", "XFCE", "LXQt", "Hyprland", "sway"):
+            with self.subTest(desktop=desktop):
+                self.assertFalse(linux.follows_gnome_proxy(desktop))
+
+    def test_an_unknown_desktop_keeps_the_gnome_setting(self):
+        self.assertTrue(linux.follows_gnome_proxy(None))
+        self.assertTrue(linux.follows_gnome_proxy(""))
+
+    def test_the_desktop_of_the_session_decides(self):
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "LXQt"}):
+            self.assertEqual(linux.read_proxy(lambda args: self.fail("gsettings was asked")), (False, ""))
+
+    def test_the_proxy_is_not_set_where_it_would_be_ignored(self):
+        calls = []
+        with self.assertRaisesRegex(RuntimeError, "does not follow"):
+            linux.set_proxy(7897, runner=lambda args, **kw: calls.append(args) or SimpleNamespace(returncode=0),
+                            desktop="LXQt")
+        self.assertEqual(calls, [])
+
+    def test_the_proxy_is_not_reported_where_it_would_be_ignored(self):
+        values = {"mode": "'manual'\n", "host": "'127.0.0.1'\n", "port": "7897\n"}
+        self.assertEqual(linux.read_proxy(lambda args: values[args[-1]], desktop="LXQt"), (False, ""))
 
 
 class MenuEntryTests(unittest.TestCase):

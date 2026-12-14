@@ -4,11 +4,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from hydroxy import procs, shutdown
+from hydroxy import app, procs, shutdown, wgpc
 from hydroxy.audit import Listener
 from hydroxy.config import Config
 from hydroxy.system import SSH
@@ -67,6 +69,22 @@ class FindTests(unittest.TestCase):
     def test_after_the_stop_a_stopped_service_with_an_old_status_file_counts_as_off(self):
         self.assertTrue(self.look("unknown")["tun"])
         self.assertFalse(self.look("unknown", stopped=True)["tun"])
+
+    def test_without_injected_facts_the_system_is_asked(self):
+        with mock.patch("hydroxy.shutdown.system_facts", return_value=Facts([ssh_on(1080)], {"clash-verge.exe"})) as facts:
+            result = shutdown.find(Config(gateway_host="192.168.1.10"), tun_read=lambda: {"state": "off"},
+                                   pi_read=lambda: {"state": "off"})
+        facts.assert_called_once_with()
+        self.assertEqual(result, found(tunnel=True, verge=True))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows asks Windows")
+    def test_on_linux_no_windows_facts_are_made(self):
+        with mock.patch("hydroxy.system.WindowsFacts", side_effect=AssertionError("Windows facts on Linux")) as windows, \
+                mock.patch("hydroxy.system.LinuxFacts", return_value=Facts([ssh_on(1080)], {"clash-verge.exe"})):
+            result = shutdown.find(Config(gateway_host="192.168.1.10"), tun_read=lambda: {"state": "off"},
+                                   pi_read=lambda: {"state": "off"})
+        windows.assert_not_called()
+        self.assertEqual(result, found(tunnel=True, verge=True))
 
 
 class CommandTests(unittest.TestCase):
@@ -168,6 +186,9 @@ class ProcessListTests(unittest.TestCase):
 class QuitTests(test_startup.WindowBase):
     def setUp(self):
         super().setUp()
+        windows = mock.patch("hydroxy.app.sys", SimpleNamespace(platform="win32"))
+        windows.start()
+        self.addCleanup(windows.stop)
         for name, answer in (("askokcancel", True), ("askyesno", False), ("showwarning", None)):
             patch = mock.patch(f"hydroxy.app.messagebox.{name}", return_value=answer)
             setattr(self, name, patch.start())
@@ -294,6 +315,102 @@ class QuitTests(test_startup.WindowBase):
             self.win.tray_events.put("exit")
             self.assertTrue(self.win._read_tray())
         quit_app.assert_called_once_with()
+
+
+class TunnelDownTests(unittest.TestCase):
+    def waited(self, states):
+        now, readings = [0.0], iter(states)
+        gone = app._tunnel_down(read=lambda: {"state": next(readings)}, clock=lambda: now[0],
+                                sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+        return gone, now[0]
+
+    def test_off_at_once_ends_the_wait(self):
+        self.assertEqual(self.waited(["off"]), (True, 0.0))
+
+    def test_it_waits_until_the_tunnel_reports_off(self):
+        self.assertEqual(self.waited(["on", "no-pi", "off"]), (True, 2.0))
+
+    def test_it_gives_up_when_the_switch_s_own_limit_has_passed(self):
+        self.assertEqual(self.waited(["on"] * 1000), (False, wgpc.WAIT_S))
+
+
+@unittest.skipIf(sys.platform == "win32", "Linux takes the tunnel down through pkexec")
+class QuitOnLinuxTests(test_startup.WindowBase):
+    def setUp(self):
+        super().setUp()
+        for name, answer in (("askokcancel", True), ("showwarning", None)):
+            patch = mock.patch(f"hydroxy.app.messagebox.{name}", return_value=answer)
+            setattr(self, name, patch.start())
+            self.addCleanup(patch.stop)
+        script = Path("hydroxy-wg.sh")
+        for target, value in (("hydroxy.wgpc.launch", (True, "asked")), ("hydroxy.wgpc.script_path", script)):
+            patch = mock.patch(target, return_value=value)
+            setattr(self, target.split(".")[-1], patch.start())
+            self.addCleanup(patch.stop)
+        for name in ("exit_app", "show_window"):
+            patch = mock.patch.object(self.win, name)
+            setattr(self, name, patch.start())
+            self.addCleanup(patch.stop)
+        for target in ("hydroxy.shutdown.launch", "hydroxy.shutdown.admin_params", "hydroxy.tunservice._foreground"):
+            patch = mock.patch(target, side_effect=AssertionError(f"{target} is for Windows"))
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_tunnel_is_taken_down_before_the_exit(self):
+        self.find.return_value = found(pi=True)
+        self.win.quit_app()
+        self.pump(lambda: not self.win.busy)
+        self.askokcancel.assert_called_once()
+        self.launch.assert_called_once_with("down", Path("hydroxy-wg.sh"), popen=subprocess.Popen)
+        self.exit_app.assert_called_once_with()
+
+    def test_what_the_tunnel_took_is_not_given_back_on_the_way_out(self):
+        self.find.return_value = found(pi=True)
+        waiting = threading.Event()
+        waits = mock.patch("hydroxy.app._tunnel_down", side_effect=lambda: waiting.wait(5) or True)
+        with waits, mock.patch("hydroxy.actions.run_action") as act:
+            self.win.quit_app()
+            self.assertIn("taking the WireGuard tunnel down", self.win.footer.cget("text"))
+            self.win.pi.took.add("vpn")
+            self.win._on_pi("off")
+            waiting.set()
+            self.pump(lambda: not self.win.busy)
+            self.win._on_pi("off")
+        act.assert_not_called()
+        self.exit_app.assert_called_once_with()
+
+    def test_a_launch_that_did_not_start_keeps_the_window_open(self):
+        self.find.return_value = found(pi=True)
+        self.launch.return_value = (False, "pkexec is not installed.")
+        self.win.quit_app()
+        self.exit_app.assert_not_called()
+        self.showwarning.assert_called_once()
+        self.assertIn("Hydroxy stays open", self.showwarning.call_args.args[1])
+        self.assertFalse(self.win.quitting)
+
+    def test_saying_no_launches_nothing(self):
+        self.find.return_value = found(pi=True)
+        self.askokcancel.return_value = False
+        self.win.quit_app()
+        self.launch.assert_not_called()
+        self.exit_app.assert_not_called()
+
+    def test_nothing_that_needs_rights_exits_at_once(self):
+        self.find.return_value = found(tunnel=True)
+        self.win.quit_app()
+        self.askokcancel.assert_not_called()
+        self.launch.assert_not_called()
+        self.exit_app.assert_called_once_with()
+
+    def test_a_tunnel_that_does_not_stop_keeps_the_window_open(self):
+        self.find.return_value = found(pi=True)
+        with mock.patch("hydroxy.app._tunnel_down", return_value=False):
+            self.win.quit_app()
+            self.pump(lambda: not self.win.busy)
+        self.exit_app.assert_not_called()
+        self.showwarning.assert_not_called()
+        self.assertFalse(self.win.quitting)
+        self.assertIn("did not stop", self.win.footer.cget("text"))
 
 
 if __name__ == "__main__":

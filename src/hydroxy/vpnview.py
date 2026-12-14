@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .system import IS_WINDOWS
 from . import modes, vpn
-from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label
+from .ui import ACCENT, BG, BOLD, CARD, FG, HOVER, MUTED, OK, SMALL, WAIT, WARN, button, label, mono_family
 
 ANY_CITY = "Any city"
 SWITCH_ROWS = [
@@ -172,7 +172,7 @@ def _route_card(app, state: dict) -> None:
     shown = "route" in app.vpn_shown
     path = tk.Frame(card, bg=CARD)
     path.pack(anchor="w", pady=(4, 8))
-    label(path, _path_words(state) if shown else f"Route locations   {HIDDEN}", FG, ("Consolas", 10)).pack(side="left")
+    label(path, _path_words(state) if shown else f"Route locations   {HIDDEN}", FG, (mono_family(), 10)).pack(side="left")
     Eye(path, app, "route").pack(side="left", padx=8)
     if not shown:   # the boxes would show the chosen places, so they stay away until asked for
         label(card, "Click the eye to see or change the locations.", MUTED, SMALL).pack(anchor="w")

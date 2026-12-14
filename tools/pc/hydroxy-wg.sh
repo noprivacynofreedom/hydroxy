@@ -29,6 +29,13 @@ case "$GW" in
   *[!0-9.]*|"") echo "bad gateway address"; exit 2 ;;
 esac
 case "$CMD" in up|down|status) ;; *) echo "usage: $0 up|down|status [gateway] [log]"; exit 2 ;; esac
+case "$LOG" in
+  /dev/null|/var/log/hydroxy/?*) ;;
+  *) echo "refused: the log must be /dev/null or a file inside /var/log/hydroxy"; exit 2 ;;
+esac
+case "$LOG" in
+  */../*|*/..) echo "refused: the log must stay inside /var/log/hydroxy"; exit 2 ;;
+esac
 
 USER_HOME=
 if [ -n "${PKEXEC_UID:-}" ]; then
@@ -40,8 +47,15 @@ log() {
   echo "$*"
 }
 finish() {
-  [ -n "${PKEXEC_UID:-}" ] && [ -f "$LOG" ] && chown "$PKEXEC_UID" "$LOG" 2>/dev/null
   exit "${1:-0}"
+}
+check_config() {
+  grep -Eq '^[[:space:]]*AllowedIPs[[:space:]]*=.*0\.0\.0\.0/0' "$1" \
+    || { log "FAIL: this config is not a full tunnel (AllowedIPs has no 0.0.0.0/0). Nothing was changed."; return 1; }
+  grep -Eq '^[[:space:]]*DNS[[:space:]]*=' "$1" \
+    || { log "FAIL: this config has no DNS line, so lookups could go around the tunnel. Add one. Nothing was changed."; return 1; }
+  ! grep -Eiq '^[[:space:]]*(preup|postup|predown|postdown)[[:space:]]*=' "$1" \
+    || { log "FAIL: this config has PreUp, PostUp, PreDown or PostDown lines, which run commands as root. Remove them. Nothing was changed."; return 1; }
 }
 
 killswitch_on() {
@@ -108,6 +122,12 @@ EOF
 killswitch_off() { nft delete table inet hydroxy_ks 2>/dev/null; nft delete table bridge hydroxy_br 2>/dev/null; true; }
 
 [ "$(id -u)" = 0 ] || { echo "run as root (pkexec)"; exit 1; }
+if [ "$LOG" != /dev/null ]; then
+  [ -L /var/log/hydroxy ] && { echo "refused: /var/log/hydroxy is a symbolic link"; exit 2; }
+  [ -d /var/log/hydroxy ] || mkdir -m 755 /var/log/hydroxy
+  [ -L "$LOG" ] && { echo "refused: $LOG is a symbolic link"; exit 2; }
+  [ -e "$LOG" ] || (umask 022; : > "$LOG")
+fi
 log "start: cmd=$CMD"
 
 case "$CMD" in
@@ -115,16 +135,15 @@ case "$CMD" in
     for tool in wg wg-quick nft curl; do
       command -v "$tool" >/dev/null 2>&1 || { log "FAIL: $tool is not installed (install wireguard-tools, nftables and curl)."; finish 1; }
     done
+    if ip link show "$NAME" >/dev/null 2>&1; then log "FAIL: the tunnel is already up. Run down first. Nothing was changed."; finish 1; fi
     if [ -n "$USER_HOME" ] && [ -f "$USER_HOME/hydroxy-pc.conf" ]; then
+      ! [ -L "$USER_HOME/hydroxy-pc.conf" ] || { log "FAIL: the WireGuard config in your home folder is a link, not a file. Import it again in Hydroxy's setup. Nothing was changed."; finish 1; }
+      check_config "$USER_HOME/hydroxy-pc.conf" || finish 1
       install -m 600 -o root -g root "$USER_HOME/hydroxy-pc.conf" "$CONF" && rm -f "$USER_HOME/hydroxy-pc.conf"
       log "config moved from your home folder into /etc/wireguard"
     fi
     [ -f "$CONF" ] || { log "FAIL: no WireGuard config. Import one in Hydroxy's setup."; finish 1; }
-    if ip link show "$NAME" >/dev/null 2>&1; then log "FAIL: the tunnel is already up. Run down first. Nothing was changed."; finish 1; fi
-    grep -Eq '^[[:space:]]*AllowedIPs[[:space:]]*=.*0\.0\.0\.0/0' "$CONF" \
-      || { log "FAIL: this config is not a full tunnel (AllowedIPs has no 0.0.0.0/0). Nothing was changed."; finish 1; }
-    grep -Eq '^[[:space:]]*DNS[[:space:]]*=' "$CONF" \
-      || { log "FAIL: this config has no DNS line, so lookups could go around the tunnel. Add one. Nothing was changed."; finish 1; }
+    check_config "$CONF" || finish 1
     if ! grep -Eq '^[[:space:]]*AllowedIPs[[:space:]]*=.*::/0' "$CONF"; then
       sed -i -E 's#^([[:space:]]*AllowedIPs[[:space:]]*=.*0\.0\.0\.0/0.*)$#\1, ::/0#' "$CONF"
       log "added ::/0 so IPv6 cannot go around the tunnel"
