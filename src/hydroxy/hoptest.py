@@ -357,8 +357,12 @@ def internet_up(connect=socket.create_connection) -> bool:
 
 def udp_leak(route_exit: str, probe=stun_probe, reach=internet_up) -> Result:
     """Judge what a UDP/WebRTC request from this PC reveals, against the exit address of the route in use."""
-    seen = [(h, probe(h, p)) for h, p in STUN_HOSTS]
-    seen = [(h, ip) for h, ip in seen if ip]
+    seen = []
+    for host, port in STUN_HOSTS:       # one server at a time: an answer from the first is enough
+        ip = probe(host, port)
+        if ip:
+            seen = [(host, ip)]
+            break
     if not seen and not reach():
         return Result("This PC", "UDP / WebRTC leak", "info", "inconclusive: this PC has no internet at the moment, "
                       "so a missing UDP answer proves nothing. Run it again when the connection is up.")

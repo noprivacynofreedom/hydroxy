@@ -1133,11 +1133,22 @@ class App(tk.Tk):
             pass
         self.after(LITE_POLL_MS if self.lite else POLL_MS, self._poll)
 
+    def _udp_guarded(self) -> bool:
+        """NIC or TUN is on, so UDP should not leave this PC outside the route."""
+        tun = getattr(getattr(self, "view", None), "_tun", None) or {}
+        return self.pi.state == "on" or tun.get("state") == "on"
+
     def _auto_leak_tick(self) -> None:
-        """The UDP / WebRTC test, run quietly. A failure turns the exit link red until a later run passes."""
+        """The UDP / WebRTC test, run quietly, only to prove NIC or TUN still holds UDP in.
+
+        Without NIC or TUN, UDP goes straight out by design, so each quiet run would show this PC's real address
+        to a STUN server for nothing. After a leak is found it stays red, and it is not asked again until the
+        owner presses UDP / WebRTC leak test."""
         self.after(AUTO_LEAK_MS, self._auto_leak_tick)
         exit_ip = (self.live.ip or {}).get("ip", "")
         if self.lite or not exit_ip:          # not while playing, and not without a known exit to compare with
+            return
+        if not self._udp_guarded() or any(title == "UDP / WebRTC leak" for title, *_ in self.hop_leaks):
             return
         self._run("hoptest-auto", lambda: [hoptest.udp_leak(exit_ip)], self.merge_hop_results)
 
