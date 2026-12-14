@@ -168,6 +168,14 @@ class UdpLeakTests(unittest.TestCase):
     def test_udp_answered_with_the_routes_exit_is_fine(self):
         self.assertEqual(hoptest.udp_leak("203.0.113.9", lambda h, p: "203.0.113.9").status, "ok")
 
+    def test_udp_asks_the_second_server_only_when_the_first_is_silent(self):
+        asked = []
+        hoptest.udp_leak("203.0.113.9", lambda h, p: asked.append(h) or "203.0.113.9")
+        self.assertEqual(asked, [hoptest.STUN_HOSTS[0][0]])
+        asked.clear()
+        hoptest.udp_leak("203.0.113.9", lambda h, p: asked.append(h) or None, lambda: True)
+        self.assertEqual(asked, [h for h, _ in hoptest.STUN_HOSTS])
+
     def test_udp_answered_with_another_address_is_a_leak(self):
         result = hoptest.udp_leak("203.0.113.9", lambda h, p: "198.51.100.77")
         self.assertEqual(result.status, "fail")

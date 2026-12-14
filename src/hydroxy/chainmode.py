@@ -27,6 +27,9 @@ from pathlib import Path
 from . import exitpick
 
 MODES = ("separate", "nested")
+MULTIHOP_TIP = ("Recommended: make this file on Mullvad's WireGuard configuration page with Multihop on, the entry and "
+                "exit servers at different hosting companies. Then no single Mullvad server sees both your relay's "
+                "address and your traffic. A plain one-server file works too.")
 HOME_KEY_FILE = "doxy-mv.conf"          # name of the uploaded Mullvad file in the gateway user's home (shredded on install)
 
 HOME_SCRIPT = r'''#!/bin/bash
@@ -124,7 +127,8 @@ EOF
   chmod 600 "$MV"
   echo "${END%:*} ${END##*:}" > "$R/etc/doxy-mv-endpoint"; chmod 644 "$R/etc/doxy-mv-endpoint"
   shred -u "$IN" 2>/dev/null || rm -f "$IN"
-  echo "Stored. Mullvad server for nested mode: $END. The file you copied over is deleted."
+  case "${END##*:}" in 51820) HOPS="one server" ;; *) HOPS="multihop: entry $END, exit chosen by the port" ;; esac
+  echo "Stored. Mullvad server for nested mode: $END ($HOPS). The file you copied over is deleted."
   ;;
 endpoint)
   [ -f "$MV" ] || { echo "NO-KEY"; exit 3; }
@@ -628,6 +632,7 @@ def open_window(app) -> None:
             shown.configure(text=Path(chosen).name)
     button(row, "Choose", browse).pack(side="left", padx=10)
     shown.pack(side="left")
+    label(window, MULTIHOP_TIP, MUTED, SMALL, bg=BG, wraplength=760, justify="left").pack(anchor="w", pady=(2, 0))
 
     label(window, "Turn the WireGuard tunnel off first if your relay only accepts SSH from your home address.\n"
                   "A window opens for the sudo passwords. Your SSH logins to the gateway and the relay are not changed.",

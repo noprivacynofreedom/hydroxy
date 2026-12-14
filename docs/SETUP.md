@@ -43,6 +43,12 @@ Optional extra hops on the gateway: `tools/homerelay/setup-ss-exit.sh` (Shadowso
 `tools/exitrelay/*.sh` (relay server that exits through a WireGuard VPN, with a kill switch). See
 [SERVER_SETUP.md](SERVER_SETUP.md).
 
+With both extra hops in place, **Chain mode > nested** gives the full chain with NIC on:
+this computer > gateway > relay > Mullvad entry > Mullvad exit > internet. For the HOP 3 file, make a WireGuard file on
+Mullvad's configuration page with **Multihop** on, and pick the entry and exit at different hosting companies, so no
+single Mullvad server sees both your relay's address and your traffic. Every hop is your own: nothing in Hydroxy
+points at anyone else's servers.
+
 ## 2. Install Hydroxy
 
 - Windows: unpack the download, double-click `Install.cmd`. Hydroxy goes to `%LOCALAPPDATA%\Programs\Hydroxy`

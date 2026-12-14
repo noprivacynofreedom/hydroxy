@@ -165,7 +165,7 @@ class MapTests(unittest.TestCase):
 class TimerTests(test_home.DashboardTests):
     def test_the_quiet_test_runs_only_with_a_known_exit_and_not_while_playing(self):
         win = self.win
-        with mock.patch.object(win, "after"), mock.patch.object(win, "_run") as run:
+        with mock.patch.object(win, "after"), mock.patch.object(win, "_run") as run,                 mock.patch.object(win, "_udp_guarded", return_value=True):
             win.lite, win.live.ip = False, {"ip": "203.0.113.5"}
             win._auto_leak_tick()
             self.assertEqual(run.call_count, 1)
@@ -174,6 +174,17 @@ class TimerTests(test_home.DashboardTests):
             win.lite, win.live.ip = False, {}
             win._auto_leak_tick()
             self.assertEqual(run.call_count, 1)
+
+    def test_the_quiet_test_asks_no_stun_server_without_nic_or_tun_or_after_a_leak(self):
+        win = self.win
+        with mock.patch.object(win, "after"), mock.patch.object(win, "_run") as run:
+            win.lite, win.live.ip = False, {"ip": "203.0.113.5"}
+            with mock.patch.object(win, "_udp_guarded", return_value=False):
+                win._auto_leak_tick()
+            win.hop_leaks = (("UDP / WebRTC leak", "fail", "x"),)
+            with mock.patch.object(win, "_udp_guarded", return_value=True):
+                win._auto_leak_tick()
+            self.assertEqual(run.call_count, 0)
 
     def test_a_failed_quiet_test_reaches_the_map_facts(self):
         win = self.win
