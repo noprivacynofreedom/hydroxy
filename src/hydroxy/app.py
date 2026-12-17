@@ -25,7 +25,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 from . import VERSION
-from . import actions, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, tunservice, vpn, vpnview, wgpc
+from . import actions, attacksource, editor, exceptions, home, hoptest, livechain, modes, routing, services, shutdown, startup, state, tray, tunservice, vpn, vpnview, wgpc
 from .audit import build_report
 from .config import Config, load_config
 from .core import CoreManager
@@ -1444,6 +1444,67 @@ class App(tk.Tk):
         btns.pack(anchor="w")
         _button(btns, "Open router page", lambda: self.do_action("open_router_admin"), primary=True).pack(side="left")
         _button(btns, "DNS steps", lambda: self.do_action("guide_router_dns")).pack(side="left", padx=8)
+
+        card = self._card()
+        _label(card, "Attack source", FG, BOLD).pack(anchor="w")
+        _label(card, "Which identity and path Parrhesia's pentest tools run from. Home PC = your own "
+                     "IP; VM = the Kali VM mirrors the host's current route; VM + Proxy Chain needs NIC "
+                     "already on (this never turns NIC on for you); VM + Proxy Chain + Persona also "
+                     "applies a named identity inside the VM through Parrhesia's own tool server.",
+               MUTED, SMALL, wraplength=640).pack(anchor="w", pady=(2, 6))
+        now = attacksource.current()
+        _label(card, f"Current: {now}", MUTED, SMALL).pack(anchor="w", pady=(0, 6))
+        btns = tk.Frame(card, bg=CARD)
+        btns.pack(anchor="w")
+        _button(btns, "Home PC", lambda: self._set_attack_source("home"), primary=now == "home").pack(side="left")
+        _button(btns, "VM", lambda: self._set_attack_source("vm"), primary=now == "vm").pack(side="left", padx=8)
+        _button(btns, "VM + Proxy Chain", lambda: self._set_attack_source("vm_proxy_chain")).pack(side="left", padx=8)
+        _button(btns, "VM + Proxy Chain + Persona...", self._pick_persona_and_apply).pack(side="left", padx=8)
+
+    def _set_attack_source(self, mode: str, persona: str | None = None) -> None:
+        if "attack_source" in self.busy:
+            return
+
+        def go():
+            try:
+                return {"ok": True, **attacksource.set_mode(mode, persona=persona)}
+            except attacksource.AttackSourceError as exc:
+                return {"ok": False, "message": str(exc)}
+        self._run("attack_source", go, self._on_attack_source)
+
+    def _on_attack_source(self, result: dict) -> None:
+        if result.get("ok"):
+            messagebox.showinfo("Attack source", f"Now: {result['mode']}")
+        else:
+            messagebox.showwarning("Attack source", result.get("message", "Nothing was changed."))
+        self.refresh_local()
+
+    def _pick_persona_and_apply(self) -> None:
+        if "attack_source_personas" in self.busy:
+            return
+
+        def go():
+            try:
+                return {"ok": True, "personas": attacksource.personas()}
+            except attacksource.AttackSourceError as exc:
+                return {"ok": False, "message": str(exc)}
+
+        def show(result: dict) -> None:
+            if not result.get("ok"):
+                messagebox.showwarning("Attack source", result.get("message", "Could not list personas."))
+                return
+            names = result["personas"]
+            if not names:
+                messagebox.showinfo("Attack source", "Parrhesia has no personas defined yet.")
+                return
+            win = tk.Toplevel(self)
+            win.title("Pick a persona")
+            win.configure(bg=BG)
+            _label(win, "Apply which persona inside the VM?", FG, BOLD).pack(anchor="w", padx=12, pady=(12, 6))
+            for name in names:
+                _button(win, name, lambda n=name: (win.destroy(), self._set_attack_source(
+                        "vm_proxy_chain_spoofed", n))).pack(fill="x", padx=12, pady=4)
+        self._run("attack_source_personas", go, show)
 
     def _view_home(self) -> None:
         self.view = home.HomeView(self)
