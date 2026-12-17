@@ -293,6 +293,20 @@ class QuitTests(test_startup.WindowBase):
         off.assert_called_once_with()
         self.win.link_declined = False
 
+    def test_declining_clears_the_marker_so_it_asks_once_not_every_launch(self):
+        self.askokcancel.return_value = False
+        with mock.patch("hydroxy.shutdown.must_start_again", return_value=True), \
+                mock.patch.object(self.win, "_route_needs_link", return_value=False), \
+                mock.patch("hydroxy.shutdown.clear_marker") as clear:
+            self.win._offer_tunnel_start()
+        clear.assert_called_once_with(self.win.cfg.data_dir)
+        # Having declined, a second offer in the same session must not reopen the dialog (the endless-window loop).
+        self.askokcancel.reset_mock()
+        with mock.patch("hydroxy.shutdown.must_start_again", return_value=True):
+            self.win._offer_tunnel_start()
+        self.askokcancel.assert_not_called()
+        self.win.link_declined = False
+
     def test_no_quit_while_the_pi_tunnel_is_still_starting(self):
         self.win.pi.want = "on"
         self.win.quit_app()

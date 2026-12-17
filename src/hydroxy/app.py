@@ -670,18 +670,29 @@ class App(tk.Tk):
     closed = False
     exit_requested = False
 
+    _offering = False        # the gateway-start dialog is open; never stack a second one
+
     def _offer_tunnel_start(self) -> None:
         """The last Quit switched the SSH proxy link off: switch it on again, which needs the administrator prompt."""
+        if self._offering or self.link_declined:
+            return
         if not shutdown.must_start_again(self.cfg):
             return
-        if not messagebox.askokcancel("Start the gateway connection?", "Quit switched off the SSH proxy link to your gateway. "
-                                      "Start it again? Windows asks for permission once."):
+        self._offering = True
+        try:
+            answer = messagebox.askokcancel("Start the gateway connection?", "Quit switched off the SSH proxy link to your "
+                                            "gateway. Start it again? Windows asks for permission once.")
+        finally:
+            self._offering = False
+        if not answer:
             # Cancel or X: nothing is started. And since the link stays off, nothing may point Windows at a route
-            # that needs it, or the internet would break.
+            # that needs it, or the internet would break. Drop the marker so this is a one-time offer, not a nag on
+            # every launch (an unanswered marker made the dialog reappear each start, which read as an endless loop).
             self.link_declined = True
+            shutdown.clear_marker(self.cfg.data_dir)
             self._leave_internet_working()
             self.footer.configure(text="The SSH proxy link stays off, so the system proxy stays off and your internet "
-                                       "goes out directly. Hydroxy will ask again next time.")
+                                       "goes out directly. Turn it back on from Hydroxy when you want it.")
             return
         if not shutdown.launch(shutdown.start_params(self.cfg), hwnd=self.winfo_id()):
             self.footer.configure(text="Windows did not give permission. The SSH proxy link stays off.")

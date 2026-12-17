@@ -152,6 +152,14 @@ def mark_stopped(data_dir: str) -> None:
         pass
 
 
+def clear_marker(data_dir: str) -> None:
+    """The owner declined to switch the SSH proxy link back on. Drop the marker so the offer is once, not every launch."""
+    try:
+        (Path(data_dir) / MARKER).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def must_start_again(cfg: Config, run=subprocess.run) -> bool:
     """At launch: did the last Quit switch the SSH proxy link off, and is it still off?"""
     marker = Path(cfg.data_dir) / MARKER
