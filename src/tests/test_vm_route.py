@@ -47,13 +47,13 @@ class StatusTests(unittest.TestCase):
 class ToggleTests(unittest.TestCase):
     @patch("hydroxy.vm_route._run")
     def test_turn_on_sets_link_state_on(self, run):
-        run.return_value = 'nic1="nat"\n'  # available() check inside turn_on
+        run.return_value = 'nic1="nat"\nVMState="running"\n'
         vm_route.turn_on()
         self.assertEqual(run.call_args_list[-1][0][0], ["controlvm", vm_route.VM_NAME, "setlinkstate1", "on"])
 
     @patch("hydroxy.vm_route._run")
     def test_turn_off_sets_link_state_off(self, run):
-        run.return_value = 'nic1="nat"\n'
+        run.return_value = 'nic1="nat"\nVMState="running"\n'
         vm_route.turn_off()
         self.assertEqual(run.call_args_list[-1][0][0], ["controlvm", vm_route.VM_NAME, "setlinkstate1", "off"])
 
@@ -82,6 +82,21 @@ class NoConsoleWindowTests(unittest.TestCase):
         vm_route._run(["showvminfo", "KaliVM"])
         flags = run.call_args.kwargs.get("creationflags", 0)
         self.assertEqual(flags, getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+class LinkStateByVmStateTests(unittest.TestCase):
+    def _calls(self, vm_state, turn):
+        info = f'nic1="nat"\ncableconnected1="on"\nVMState="{vm_state}"\n'
+        with patch("hydroxy.vm_route._run", return_value=info) as run:
+            turn()
+        return [c[0][0] for c in run.call_args_list if c[0][0][0] != "showvminfo"]
+
+    def test_running_vm_uses_controlvm(self):
+        self.assertEqual(self._calls("running", vm_route.turn_off), [["controlvm", "KaliVM", "setlinkstate1", "off"]])
+
+    def test_stopped_vm_uses_modifyvm(self):
+        self.assertEqual(self._calls("poweroff", vm_route.turn_off), [["modifyvm", "KaliVM", "--cableconnected1", "off"]])
+        self.assertEqual(self._calls("saved", vm_route.turn_on), [["modifyvm", "KaliVM", "--cableconnected1", "on"]])
 
 
 if __name__ == "__main__":

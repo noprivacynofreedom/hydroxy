@@ -14,8 +14,8 @@ whatever the host's route already is. "VM off" is the cable unplugged: the VM ha
 which is the one setting that can never leak regardless of what the host is doing. There is no
 "half-off" state where the VM has its own, unprotected route.
 
-Toggling is a live link-state change (`VBoxManage controlvm KaliVM setlinkstate1 on|off`), which works
-whether the VM is running or stopped and needs no VM restart and no admin rights.
+Toggling is `controlvm setlinkstate1` on a running VM and `modifyvm --cableconnected1` on a stopped one; no VM
+restart and no admin rights.
 """
 from __future__ import annotations
 
@@ -82,13 +82,21 @@ def status() -> str:
     return "on" if fields.get("cableconnected1", "").strip('"') == "on" else "off"
 
 
+def _set_link(state: str) -> None:
+    """controlvm only works on a running VM; a stopped one needs modifyvm."""
+    info = _run(["showvminfo", VM_NAME, "--machinereadable"])
+    vm_state = next((l.split("=", 1)[1].strip('"') for l in info.splitlines() if l.startswith("VMState=")), "")
+    if vm_state in ("running", "paused"):
+        _run(["controlvm", VM_NAME, "setlinkstate1", state])
+    else:
+        _run(["modifyvm", VM_NAME, "--cableconnected1", state])
+
+
 def turn_on() -> None:
-    if not available():
-        return
-    _run(["controlvm", VM_NAME, "setlinkstate1", "on"])
+    if available():
+        _set_link("on")
 
 
 def turn_off() -> None:
-    if not available():
-        return
-    _run(["controlvm", VM_NAME, "setlinkstate1", "off"])
+    if available():
+        _set_link("off")
