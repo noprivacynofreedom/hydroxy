@@ -50,3 +50,14 @@ Hydroxy talks to Parrhesia only over `http://127.0.0.1:8888` (`/atlas/persona*`)
 
 Steps 2 to 4 have not been run end to end on the real VM. Do not treat this guide as proof
 that they pass.
+
+## GUI test results, 2026-12-18 (real app, VM powered off)
+
+| Control | Result |
+|---|---|
+| Home PC | PASS. Dialog "Now: home". VirtualBox `cableconnected1="off"`. |
+| VM | PASS. Dialog "Now: vm". `cableconnected1="on"`. |
+| VM + Proxy Chain (NIC off) | PASS. Refuses with a clear message, does not turn NIC on, source stays VM. |
+| VM + Proxy Chain + Persona... | Picker opens and lists personas from Parrhesia's tool server. Applying one was NOT tested: it needs a running VM. |
+| Overview: Test from this PC | PASS. Shows ping, TCP, DNS and trace lines. |
+| VM switch with VM off | PASS after fix (uses `modifyvm --cableconnected1`). |
