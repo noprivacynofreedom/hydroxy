@@ -63,7 +63,7 @@ Ok "found dist\Hydroxy.pyzw ($([math]::Round((Get-Item -LiteralPath $new).Length
 $py = Get-Command python -ErrorAction SilentlyContinue
 if (-not $py) { Stop-Now 'Python 3 is not on PATH. Install Python 3.12 from python.org and tick "Add python.exe to PATH", then run this again.' }
 $ver = (& python --version) 2>&1
-if ($ver -notmatch 'Python 3\.(\d+)' -or [int]$Matches[1] -lt 10) { Stop-Now "Python 3.10 or newer is needed; found: $ver" }
+if ($ver -notmatch 'Python 3\.(\d+)' -or [int]$Matches[1] -lt 12) { Stop-Now "Python 3.12 or newer is needed; found: $ver" }
 Ok "$ver on PATH"
 
 Step 2 6 'Check Hydroxy is closed'

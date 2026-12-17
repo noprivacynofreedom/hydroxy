@@ -441,7 +441,7 @@ skipped), IPv6, a packet capture, the system-only pipe, and a long run.
 **Service built, not yet confirmed (2 December 2026).** `tun/` holds the Rust service from
 [the build plan](superpowers/plans/2026-12-02-tun-service-build.md): 8 unit tests for settings checks and core
 config, a release build, and no-administrator checks only. It has **not been installed or run**. How it works:
-`manage.ps1` runs `droxy-tun.exe install` through the Windows prompt (it prints its own SHA-256 and the core's,
+`manage.ps1` runs `hydroxy-tun.exe install` through the Windows prompt (it prints its own SHA-256 and the core's,
 shows the settings, and waits for a typed word); the service runs as the system account, starts only when started,
 and the owner can start it and ask its state but **not stop it**. At start it compares the core with the hash
 recorded at install, starts the core in a job object with a clean environment and no listening port, waits for
@@ -449,7 +449,7 @@ the adapter, then applies the blocking rules in one atomic change (core, tunnel 
 outside the tunnel, everything else blocked). If the core stops the rules stay and it restarts with a growing
 pause. State is a read-only `snapshot.json` once a second; Hydroxy shows **On** only for a fresh snapshot with the
 adapter up (`src/hydroxy/tunservice.py`, 10 tests). The Overview **TUN** button starts it; turning it off
-runs `droxy-tun.exe stop` through the Windows prompt. **First release limits:** one route per start (change it
+runs `hydroxy-tun.exe stop` through the Windows prompt. **First release limits:** one route per start (change it
 with `apply`), the route is the existing SSH tunnel port (a local port, as in the trial) rather than the core's own
 SSH link, UDP refused, IPv6 not carried. **Live numbers (built 2 December 2026, awaiting install):** the service reads the
 core's `/connections` over a system-only named pipe (`LISTEN_NAMEDPIPE_SDDL`, random 128-bit name per start, the
@@ -481,7 +481,11 @@ src/ --python build.py--> dist/Hydroxy.pyzw --tools/apply-update.ps1--> Hydroxy.
   and refreshes the shortcut.
 - To go back, exit Hydroxy and copy `_old/Hydroxy.last.pyzw` over `Hydroxy.pyzw`.
 - Running from source (`cd src; python -m hydroxy`) looks for `config.json` and `data/` inside `src/`.
-- Git: the private repository `noprivacynofreedom/droxy`. The owner's rule: commit only once Hydroxy is confirmed
+- Public download: `python tools/make_release.py` writes `dist/release/Hydroxy-<date>-windows.zip` and
+  `Hydroxy-<date>-linux.tar.gz` (app, installer, README.txt, SHA256SUMS.txt; the TUN service if it is built).
+  It refuses to write them if they hold this PC's folder, user name, settings values or any public address in `data/*.json`.
+  Add other words to block in `data/release-private-words.txt`, one per line.
+- Git: the repository `noprivacynofreedom/droxy` (private, full history); public copy `noprivacynofreedom/hydroxy`. The owner's rule: commit only once Hydroxy is confirmed
   working end to end. `.gitignore` keeps out `data/`, `config.json`, key and `.conf` files, old copies and builds.
 
 ## 13. What has been checked, and what has not

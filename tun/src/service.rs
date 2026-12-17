@@ -1,4 +1,4 @@
-//! The Windows service wrapper. The service manager starts `droxy-tun.exe service`.
+//! The Windows service wrapper. The service manager starts `hydroxy-tun.exe service`.
 //!
 //! Controls it accepts: stop (only administrators can send it; see the permissions set at install) and
 //! interrogate. Every other control number, including 128-255, is ignored and does nothing.

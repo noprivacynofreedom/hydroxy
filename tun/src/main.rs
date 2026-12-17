@@ -1,4 +1,4 @@
-//! hydroxy-tun: Droxy's own TUN service and the administrator commands that manage it.
+//! hydroxy-tun: Hydroxy's own TUN service and the administrator commands that manage it.
 //!
 //!   hydroxy-tun service                       run by the Windows service manager only
 //!   hydroxy-tun install --owner-sid S --core PATH --settings FILE

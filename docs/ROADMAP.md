@@ -9,6 +9,19 @@ Onion design (draft, not built): [superpowers/specs/2026-12-04-onion-chain-desig
 - Not done: the Oracle relay hop is off (`ORC_RELAY`), so its row says "Not tested". Next: switch it on after a test, set `relay_hop`.
 - Not done: nested Mullvad WireGuard (unverified), obfuscating Oracle to Mullvad, the onion wrap for Pi to Oracle.
 
+## Release status, 10 December 2026
+Goal: a download for friends and the public. Audit done; results:
+- Done: no keys, passwords or personal addresses in the tracked files. `data/` and `config.json` were never committed.
+- Done: the release script now also blocks any public address saved in `data/*.json`, and puts the TUN service in the
+  download under the name `tun/manage.ps1` expects (`hydroxy-tun.release.exe`).
+- Done: `tools/release.ps1` and `tools/update-all.ps1` use the Hydroxy names (they still said Droxy).
+- Done: one Python minimum everywhere: 3.12.
+- **Open, owner decides:** git history holds the owner's relay and home addresses (older commits). Before the repo is
+  made public: publish a fresh repo with one clean commit, or rewrite the history.
+- **Open:** the lab notes in `docs/` (Pi, Oracle, Mullvad, status and task board) describe the owner's own network.
+  Move them out of the public repo, or keep them as examples.
+- Open: test a release download on a clean Windows 11 PC and a clean Linux PC.
+
 ## 1. Decouple transport from Windows
 - Windows keeps only: the Layer 3 TUN (`198.18.0.1`), the firewall, and the leak monitor.
 - Retire the TCP-only SSH `-D` tunnel (drops UDP, lets Windows DNS fall back). Replace PC to Pi with a UDP-capable

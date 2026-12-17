@@ -1,4 +1,4 @@
-# Rules Droxy puts first. DIRECT means the traffic skips the Pi.
+# Rules Hydroxy puts first. DIRECT means the traffic skips the Pi.
 prepend-rules:
   - PROCESS-NAME,cs2.exe,DIRECT
   - PROCESS-NAME,League of Legends.exe,DIRECT

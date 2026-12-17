@@ -17,7 +17,7 @@ TUN design (approved, nothing built):
 Build plan for the service: [docs/superpowers/plans/2026-12-02-tun-service-build.md](docs/superpowers/plans/2026-12-02-tun-service-build.md).
 `tun/` is the Rust service (`src/settings.rs` settings checks and core config, `wfp.rs` blocking rules, `runner.rs`
 core and snapshot, `service.rs` Windows service, `admin.rs` install/apply/stop/uninstall/unblock; `manage.ps1`
-installer launcher; `settings.proposal.json`; build with `cargo build --release --offline`, copy to `tun/dist/droxy-tun.release.exe`).
+installer launcher; `settings.proposal.json`; build with `cargo build --release --offline`, copy to `tun/dist/hydroxy-tun.release.exe`).
 Hydroxy side: `src/hydroxy/tunservice.py` (state from the snapshot, start, off through the Windows prompt).
 Requirement: no loss of functionality before Clash Verge goes.
 A + B build plan (on hold, not started):
@@ -48,15 +48,15 @@ A + B build plan (on hold, not started):
 ## Commands
 
 ```powershell
-cd REDACTED\src; python -m unittest discover -s tests
+cd F:\APP-DEV\projects\hydroxy\src; python -m unittest discover -s tests
 ```
 
 ```powershell
-cd REDACTED\src; python build.py
+cd F:\APP-DEV\projects\hydroxy\src; python build.py
 ```
 
 ```powershell
-& "REDACTED\tools\apply-update.ps1"
+& "F:\APP-DEV\projects\hydroxy\tools\apply-update.ps1"
 ```
 
 ## Where to change things

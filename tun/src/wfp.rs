@@ -51,7 +51,7 @@ pub struct Plan {
     pub block_dns: bool,
 }
 
-/// The IDs of every filter that carries Droxy's provider.
+/// The IDs of every filter that carries Hydroxy's provider.
 fn list_ids(engine: &Engine) -> Result<Vec<u64>, String> {
     let mut ids = Vec::new();
     let mut handle = HANDLE::default();
@@ -74,10 +74,10 @@ fn list_ids(engine: &Engine) -> Result<Vec<u64>, String> {
     Ok(ids)
 }
 
-/// How many Droxy filters are in place right now (used to notice rules that vanished).
+/// How many Hydroxy filters are in place right now (used to notice rules that vanished).
 pub fn count(engine: &Engine) -> Result<usize, String> { Ok(list_ids(engine)?.len()) }
 
-/// Removal in ONE change: either every Droxy rule goes, or none does.
+/// Removal in ONE change: either every Hydroxy rule goes, or none does.
 pub fn clear(engine: &Engine) -> Result<usize, String> {
     check(unsafe { FwpmTransactionBegin0(engine.0, 0) }, "starting the removal")?;
     match remove_all(engine) {
@@ -86,7 +86,7 @@ pub fn clear(engine: &Engine) -> Result<usize, String> {
     }
 }
 
-/// Deletes every Droxy filter, then the sublayer and provider. Returns how many filters it removed.
+/// Deletes every Hydroxy filter, then the sublayer and provider. Returns how many filters it removed.
 pub fn remove_all(engine: &Engine) -> Result<usize, String> {
     let ids = list_ids(engine)?;
     let mut removed = 0;
@@ -154,7 +154,7 @@ impl Build<'_> {
     }
 }
 
-/// Replaces Droxy's rules with exactly `plan`, in ONE change: there is no moment with the old rules gone and the
+/// Replaces Hydroxy's rules with exactly `plan`, in ONE change: there is no moment with the old rules gone and the
 /// new ones not yet there. Returns the number of rules now in place. Nothing changes if anything fails.
 pub fn apply(engine: &Engine, plan: &Plan) -> Result<usize, String> {
     for range in &plan.ranges { parse_cidr(range)?; }

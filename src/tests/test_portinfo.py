@@ -31,7 +31,7 @@ class PortInfoTests(unittest.TestCase):
         self.assertIn(portinfo.GROUP, portinfo.undo_script()[0])
 
     def test_odd_program_names_cannot_break_the_command(self):
-        groups = portinfo.grouped([row(9999, "TCP", "evil'; Remove-Item C:\ -Recurse; '.exe")])
+        groups = portinfo.grouped([row(9999, "TCP", "evil'; Remove-Item C:\\ -Recurse; '.exe")])
         line = portinfo.limit_script(groups)[0]
         self.assertEqual(line.count("'"), 4)        # only the command's own quotes: the name cannot end one
         self.assertNotIn(";", line)

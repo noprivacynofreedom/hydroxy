@@ -21,8 +21,8 @@ Pop-Location
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $root 'dist\Hydroxy.pyzw') $stage
-$service = Join-Path $root 'tun\dist\droxy-tun.release.exe'
-if (Test-Path -LiteralPath $service) { Copy-Item $service (Join-Path $stage 'droxy-tun.release.exe') }
+$service = Join-Path $root 'tun\dist\hydroxy-tun.release.exe'
+if (Test-Path -LiteralPath $service) { Copy-Item $service (Join-Path $stage 'hydroxy-tun.release.exe') }
 Copy-Item (Join-Path $root 'tun\manage.ps1') (Join-Path $stage 'manage.ps1') -ErrorAction SilentlyContinue
 
 # --- the parts Hydroxy depends on. Each comes from vendor\ if it is there, else from its official site. ---

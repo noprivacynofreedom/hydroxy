@@ -100,3 +100,15 @@ Errors met: the Setup screen did not redraw when only `profiles.json` changed (f
 a backslash in a shell heredoc was halved, writing a null byte into `hoptest.py` (fixed, and file edits now go
 through script files).
 Not done: see the Next list in the task board. Not run by hand in the live app: a real chain end to end.
+
+## Release check (10 December 2026)
+Task: make Hydroxy ready for friends and the public.
+Checked: tracked files and full git history for keys, passwords, addresses, user names and personal paths; the build,
+installer and release scripts; README, quickstart and licence (MIT).
+Found: no secrets in tracked files; `data/` and `config.json` never committed. Older commits hold the owner's relay
+and home addresses. The release zip stored the TUN service as `droxy-tun.release.exe`, but `tun/manage.ps1` looks for
+`hydroxy-tun.release.exe`, so the TUN install from a download would fail. `release.ps1` and `update-all.ps1` still
+used the Droxy names. `Update-Hydroxy.ps1` and the quickstart accepted Python 3.10; the app needs 3.12.
+Fixed: the TUN file name in `make_release.py`, `release.ps1` and `update-all.ps1`; the release scan now blocks every public
+address saved in `data/*.json`; Python 3.12 everywhere; quickstart rewritten for a download and for a source install.
+Not done: history clean-up (owner decides), lab notes in `docs/`, a test install on a clean PC.

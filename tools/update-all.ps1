@@ -3,8 +3,8 @@
 # which prints its SHA-256 and waits for a typed confirmation. Compare the code it prints with the one shown here.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root 'tun\dist\droxy-tun.release.exe'
-$installed = Join-Path $env:ProgramFiles 'Droxy\droxy-tun.exe'
+$build = Join-Path $root 'tun\dist\hydroxy-tun.release.exe'
+$installed = Join-Path $env:ProgramFiles 'Hydroxy\hydroxy-tun.exe'
 $manage = Join-Path $root 'tun\manage.ps1'
 
 & (Join-Path $PSScriptRoot 'apply-update.ps1')
