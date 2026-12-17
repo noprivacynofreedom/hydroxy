@@ -31,6 +31,12 @@ NIC_TIP = ("NIC (network interface) = a virtual network adapter, the WireGuard t
            "sends it on down your chain (relay, VPN exit). Nothing goes around it: a kill switch blocks anything "
            "that is not in the tunnel, and bridged VMs are cut off while it is on.\n"
            "A tunnel cannot stop an app sending data inside it (telemetry still goes, just through your chain).")
+VM_ROUTE_TIP = ("VM: KaliVM's own network cable, plugged in or not. Nothing else - no new adapter, no new route.\n"
+                "On: the VM's plain NAT link is live, so it rides whatever this computer's own route already is "
+                "(if NIC/Everywhere is on, the VM is inside that same tunnel and kill switch, same as any other "
+                "program on this computer; if NIC is off, the VM goes out same as everything else does).\n"
+                "Off: the cable is unplugged. The VM has no network at all - never a route of its own, never a way "
+                "to leak around whatever this computer is doing.")
 APP_TUN_TIP = ("TUN (proxy route): Hydroxy's TUN service. Its virtual adapter captures every program and hands it to "
                "Hydroxy's core, which sends it over the route chosen in the TUN settings (SOCKS5, HTTP or SSH proxy "
                "links). It does not use WireGuard by itself. Use NIC for the WireGuard tunnel.")

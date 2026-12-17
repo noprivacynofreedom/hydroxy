@@ -934,6 +934,18 @@ class HomeView:
         if wgpc.script_path() is None and not nic.available():   # nothing to switch: no switch to offer
             nic_label.pack_forget()
             self.pi_sw.pack_forget()
+        # VM: rides whatever route is current above (NIC/Everywhere on or off) - it picks nothing of
+        # its own. Hidden the same way NIC is hidden above: no VM found means no switch to offer.
+        from . import vm_route
+        self.vm_label = label(top, "VM", NYX_ACCENT, MONO_BOLD)
+        self.vm_label.pack(side="left", padx=(16, 8))
+        self.vm_sw = Switch(top, self.toggle_vm, label_w=12, quiet=True)
+        self.vm_sw.pack(side="left")
+        Tip(self.vm_label, modes.VM_ROUTE_TIP)
+        Tip(self.vm_sw, modes.VM_ROUTE_TIP)
+        if not vm_route.available():
+            self.vm_label.pack_forget()
+            self.vm_sw.pack_forget()
         self.more_btn = button(self._bar, "Advanced modes", self.toggle_more)
         self.more_btn.pack(side="right")
         Tip(self.more_btn, "Other ways to connect: TUN (proxy route), Strict mode, and the VPN app's modes.")
@@ -1928,6 +1940,18 @@ class HomeView:
             return
         self.app.after(2000, self._nic_poll)
 
+    def toggle_vm(self):
+        """VM: KaliVM's own NAT cable, on or off. No elevation, no new adapter - see vm_route.py."""
+        from . import vm_route
+        current = vm_route.status()
+        if current == "unavailable":
+            return
+        try:
+            (vm_route.turn_off if current == "on" else vm_route.turn_on)()
+        except vm_route.VmRouteError as exc:
+            messagebox.showerror("VM", str(exc))
+        self.refresh()
+
     def toggle_pi(self):
         pi = self.app.pi
         if pi.state is None or pi.want:
@@ -2014,6 +2038,11 @@ class HomeView:
         extra = "" if words.strip().upper() in ("ON", "OFF") else words
         self.pi_sw.set(state, extra)
         self.nic_words.configure(text=extra)
+        if hasattr(self, "vm_sw"):
+            from . import vm_route
+            vm_state = vm_route.status()
+            if vm_state != "unavailable":
+                self.vm_sw.set(vm_state, "")
         for switch in self._auto_btns:
             switch.set("on" if live.auto_ping else "off",
                        f"AUTO PING EVERY {AUTO_PING_S}s" if live.auto_ping else "AUTO PING OFF")
