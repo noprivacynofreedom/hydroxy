@@ -45,7 +45,9 @@ def _vbox_path() -> str:
 def _run(args: list[str], timeout: int = 30) -> str:
     exe = _vbox_path()
     try:
-        proc = subprocess.run([exe] + args, capture_output=True, text=True, timeout=timeout)
+        # pythonw has no console: without this flag every VBoxManage call flashes its own window.
+        proc = subprocess.run([exe] + args, capture_output=True, text=True, timeout=timeout,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as exc:
         raise VmRouteError(f"VBoxManage timed out: {' '.join(args)}") from exc
     except OSError as exc:
