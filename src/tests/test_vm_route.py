@@ -1,4 +1,5 @@
 """vm_route: the VM on/off switch. No real VirtualBox calls - vm_route._run is patched."""
+import subprocess
 import unittest
 import unittest.mock
 from unittest.mock import patch
@@ -74,18 +75,13 @@ class ToggleTests(unittest.TestCase):
 
 
 class NoConsoleWindowTests(unittest.TestCase):
-    """Hydroxy runs under pythonw (no console). status() is polled every refresh, so a VBoxManage child
-    started without CREATE_NO_WINDOW flashes a new terminal window each time."""
-
     @patch("hydroxy.vm_route._vbox_path", return_value="VBoxManage")
     @patch("hydroxy.vm_route.subprocess.run")
     def test_vboxmanage_runs_without_a_console_window(self, run, _path):
         run.return_value = unittest.mock.Mock(returncode=0, stdout="", stderr="")
         vm_route._run(["showvminfo", "KaliVM"])
         flags = run.call_args.kwargs.get("creationflags", 0)
-        self.assertEqual(flags, getattr(__import__("subprocess"), "CREATE_NO_WINDOW", 0))
-        if __import__("sys").platform == "win32":
-            self.assertTrue(flags & 0x08000000)
+        self.assertEqual(flags, getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 if __name__ == "__main__":

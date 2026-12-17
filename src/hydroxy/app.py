@@ -685,9 +685,8 @@ class App(tk.Tk):
         finally:
             self._offering = False
         if not answer:
-            # Cancel or X: nothing is started. And since the link stays off, nothing may point Windows at a route
-            # that needs it, or the internet would break. Drop the marker so this is a one-time offer, not a nag on
-            # every launch (an unanswered marker made the dialog reappear each start, which read as an endless loop).
+            # Cancel or X: nothing is started, so nothing may point Windows at a route that needs the link.
+            # Drop the marker so this is a one-time offer, not a nag on every launch.
             self.link_declined = True
             shutdown.clear_marker(self.cfg.data_dir)
             self._leave_internet_working()
