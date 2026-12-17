@@ -48,15 +48,15 @@ A + B build plan (on hold, not started):
 ## Commands
 
 ```powershell
-cd F:\APP-DEV\projects\hydroxy\src; python -m unittest discover -s tests
+cd src; python -m unittest discover -s tests
 ```
 
 ```powershell
-cd F:\APP-DEV\projects\hydroxy\src; python build.py
+cd src; python build.py
 ```
 
 ```powershell
-& "F:\APP-DEV\projects\hydroxy\tools\apply-update.ps1"
+& "tools\apply-update.ps1"
 ```
 
 ## Where to change things
