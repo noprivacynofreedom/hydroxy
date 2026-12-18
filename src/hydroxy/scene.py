@@ -369,15 +369,15 @@ def shape(kind: str) -> tuple[list, list]:
         start = len(points)
         lat = math.radians(latitude)
         for i in range(steps):
-            lon = 2 * math.homerelay * i / steps
+            lon = 2 * math.pi * i / steps
             points.append((radius * math.cos(lat) * math.cos(lon), radius * math.sin(lat),
                            radius * math.cos(lat) * math.sin(lon)))
         edges += [(start + i, start + (i + 1) % steps) for i in range(steps)]
     for meridian in range(3):                # rings through the poles
         start = len(points)
-        lon = math.homerelay * meridian / 3
+        lon = math.pi * meridian / 3
         for i in range(steps):
-            a = 2 * math.homerelay * i / steps
+            a = 2 * math.pi * i / steps
             points.append((radius * math.cos(a) * math.cos(lon), radius * math.sin(a),
                            radius * math.cos(a) * math.sin(lon)))
         edges += [(start + i, start + (i + 1) % steps) for i in range(steps)]
@@ -489,14 +489,14 @@ def lane_path(link: Link, where: dict, samples: int = 24) -> list[tuple[float, f
         out = []
         for i in range(samples + 1):
             t = i / samples
-            drop = math.sin(t * math.homerelay / 2) if low_b else 1 - math.cos(t * math.homerelay / 2)
+            drop = math.sin(t * math.pi / 2) if low_b else 1 - math.cos(t * math.pi / 2)
             out.append((x1 + (x2 - x1) * t, y1 + (y2 - y1) * drop, 0.0))
         return out
     # direct lane: swings toward the viewer, so it reads as a separate road underneath
     out = []
     for i in range(samples + 1):
         t = i / samples
-        bend = math.sin(math.homerelay * t)
+        bend = math.sin(math.pi * t)
         out.append((ax + (bx - ax) * t, -0.8 - 0.12 * bend, -0.8 * bend))
     return out
 
